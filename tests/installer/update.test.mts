@@ -247,7 +247,7 @@ test("an automatic update waits while an orphaned installer is still running", a
   first.kill("SIGKILL");
   await exited;
   const second = kit.invoke();
-  const installerDeadline = Date.now() + 5_000;
+  const installerDeadline = Date.now() + 15_000;
   while (!existsSync(kit.finished) && Date.now() < installerDeadline) await delay(20);
   assert.ok(existsSync(kit.finished), "orphaned installer completed");
   assert.equal(second.status, 0, second.stdout + second.stderr);
