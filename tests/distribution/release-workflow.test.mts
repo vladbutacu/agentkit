@@ -22,6 +22,7 @@ test("Release Please proposes changes only after the current release is publishe
   assert.match(proposalJob, /needs: \[release-please, attach-package\]/);
   assert.match(proposalJob, /needs\.attach-package\.result == 'success' \|\| needs\.attach-package\.result == 'skipped'/);
   assert.match(proposalJob, /name: Verify current release is published[\s\S]+skip-github-release: true/);
+  assert.match(proposalJob, /gh release view "v\$version" --repo "\$GITHUB_REPOSITORY"/);
 });
 
 test("the release job publishes only after the archive is attached", { skip: process.platform === "win32" }, () => {
