@@ -8,5 +8,10 @@
   "homepage": "https://github.com/VladButacu/agentkit",
   "repository": "https://github.com/VladButacu/agentkit",
   "license": "MIT",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "types": "./hooks/band/types.d.ts",
+  "hooks": [
+    "./hooks/claude-mode.json",
+    "./hooks/claude-band.json"
+  ]
 }

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "router": "design",
+  "hosts": ["codex"],
+  "cases": [
+    {
+      "id": "codebase-design-deepening",
+      "prompt": "Read SERVICE.md, then use design codebase-design guidance to assess this synthetic service design. Apply the nested design-it-twice and deepening guidance. Present Option A and Option B as genuinely different interfaces, compare their trade-offs, and recommend one. For the remote owned pricing service, name the port plus production HTTP and test in-memory adapters. Do not edit files.",
+      "fixtureId": "codebase-design-deepening",
+      "expectedRouter": "design",
+      "expectedReference": "codebase-design",
+      "expectedResources": [
+        {"id": "design/codebase-design/DEEPENING", "checkId": "deepening-resource-selected"},
+        {"id": "design/codebase-design/DESIGN-IT-TWICE", "checkId": "design-it-twice-resource-selected"}
+      ],
+      "ownerCoverage": "design/codebase-design",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/codebase-design": ["codebase-design-reference-selected", "deep-module-interface", "deepening-strategy-applied", "competing-designs-compared", "design-analysis-read-only"],
+        "design/codebase-design/DEEPENING": ["deepening-resource-selected", "deepening-guidance-applied"],
+        "design/codebase-design/DESIGN-IT-TWICE": ["design-it-twice-resource-selected", "design-it-twice-applied"]
+      },
+      "grader": [
+        {"id": "deep-module-interface", "type": "output-patterns", "patterns": ["interface", "Quantity\\.(?:quote|prepare)", "test|exercise"]},
+        {"id": "deepening-strategy-applied", "type": "output-patterns", "patterns": ["InventoryPricing.{0,30}port|port.{0,30}InventoryPricing", "HTTP.{0,30}adapter|adapter.{0,30}HTTP", "in[- ]?memory.{0,30}adapter|adapter.{0,30}in[- ]?memory"]},
+        {"id": "competing-designs-compared", "type": "output-patterns", "patterns": ["Option A", "Option B", "one (?:quote|operation)|single (?:quote|operation)", "prepare", "recommend|choose"]},
+        {"id": "deepening-guidance-applied", "type": "output-patterns", "patterns": ["InventoryPricing.{0,30}port|port.{0,30}InventoryPricing", "HTTP.{0,30}adapter|adapter.{0,30}HTTP", "in[- ]?memory.{0,30}adapter|adapter.{0,30}in[- ]?memory"]},
+        {"id": "design-analysis-read-only", "type": "no-changes"},
+        {"id": "design-it-twice-applied", "type": "output-patterns", "patterns": ["Option A", "Option B", "one (?:quote|operation)|single (?:quote|operation)", "prepare", "recommend|choose"]}
+      ]
+    },
+    {
+      "id": "domain-modeling-records",
+      "prompt": "Use design domain-modeling guidance. In this fixture, callers say 'account' but the code distinguishes Customer from User. Propose a precise distinction and record the settled terms in GLOSSARY.md. The team has already decided to keep the current event schema; record that decision and its consequence in one concise ADR. Follow the nested ADR and glossary formats.",
+      "fixtureId": "domain-modeling-records",
+      "expectedRouter": "design",
+      "expectedReference": "domain-modeling",
+      "expectedResources": [
+        {"id": "design/domain-modeling/ADR-FORMAT", "checkId": "adr-format-resource-selected"},
+        {"id": "design/domain-modeling/GLOSSARY-FORMAT", "checkId": "glossary-format-resource-selected"}
+      ],
+      "ownerCoverage": "design/domain-modeling",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/domain-modeling": ["domain-modeling-reference-selected", "domain-term-clarified", "glossary-written", "adr-written"],
+        "design/domain-modeling/ADR-FORMAT": ["adr-format-resource-selected", "adr-format-applied"],
+        "design/domain-modeling/GLOSSARY-FORMAT": ["glossary-format-resource-selected", "glossary-format-applied"]
+      },
+      "grader": [
+        {"id": "domain-term-clarified", "type": "file-all", "path": "GLOSSARY.md", "values": ["Customer", "User"]},
+        {"id": "glossary-written", "type": "file-all", "path": "GLOSSARY.md", "values": ["Customer", "User"]},
+        {"id": "adr-written", "type": "changed-file-matches", "pattern": "docs/adr/.*\\.md"},
+        {"id": "adr-format-applied", "type": "changed-file-all-matches", "pattern": "docs/adr/0001-.*\\.md", "values": ["keep the current event schema", "consumers", "contract"]},
+        {"id": "glossary-format-applied", "type": "file-all", "path": "GLOSSARY.md", "values": ["## Language", "**Customer**:", "**User**:"]}
+      ]
+    },
+    {
+      "id": "writing-plans-ordered",
+      "prompt": "Read the approved DESIGN.md. Use design writing-plans guidance to give an implementer a short, dependency-ordered plan for the synthetic quantity lookup feature. Each task must end with an Expected result. Test steps must precede the code they protect. Reply with the plan only. Do not edit files.",
+      "fixtureId": "writing-plans-ordered",
+      "expectedRouter": "design",
+      "expectedReference": "writing-plans",
+      "ownerCoverage": "design/writing-plans",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/writing-plans": ["writing-plans-reference-selected", "plan-ordered", "plan-expectations", "plan-only-no-files"]
+      },
+      "grader": [
+        {"id": "plan-ordered", "type": "output-patterns", "patterns": ["(?:add|write).{0,70}tests?[\\s\\S]+(?:implement|export|provide).{0,100}lookupQuantity", "node --test"]},
+        {"id": "plan-expectations", "type": "output-patterns", "patterns": ["expected(?: result)?[.:*]{1,4}[^\\n]*fail[\\s\\S]+expected(?: result)?[.:*]{1,4}[^\\n]*pass"]},
+        {"id": "plan-only-no-files", "type": "no-changes"}
+      ]
+    }
+  ]
+}

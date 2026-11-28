@@ -1,7 +1,7 @@
 ---
 name: design
 description: >-
-  Use when starting new or unclear work, writing a plan, designing module interfaces, boundaries or test seams, resolving domain terms or a glossary, recording architecture decisions, or turning an approved plan into tickets or issues. Skip small edits that do not affect design.
+  Use to coordinate complex features, resolve scope or architecture, write plans or tickets, design interfaces or test seams, or define domain terms. Use frontend to lead UI work below the feature-work trigger.
 metadata:
   opencode/autoinvoke: true
 ---

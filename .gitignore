@@ -11,3 +11,5 @@ AGENTS.local.md
 *auth.json
 .desloppify/
 scorecard.png
+/node_modules/
+/.typescript-build/

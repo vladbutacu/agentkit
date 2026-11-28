@@ -7,7 +7,7 @@ A capability is a workflow a repository keeps as a tested project skill: a folde
 Before deterministic work that repeats:
 
 1. Read the session's project-skill listing. Every capability description is already in it.
-2. When the session lists no skills, or the store has grown past what the listing shows, search it from this skill's folder: `python3 scripts/registry/capability.py --root <project> find <term>`. `inspect <name>` prints the full record, and `list` shows every capability with its status. Where the script cannot run, `rg -l -i '<term>' .agents/skills --glob 'SKILL.md'` over the frontmatter does the same job.
+2. When the session lists no skills, or the store has grown past what the listing shows, search it from this skill's folder: `node scripts/registry/capability.mjs --root <project> find <term>`. `inspect <name>` prints the full record, and `list` shows every capability with its status. Where the script cannot run, `rg -l -i '<term>' .agents/skills --glob 'SKILL.md'` over the frontmatter does the same job.
 3. Read the matching `SKILL.md` body for the contract before running anything: inputs, outputs, side effects, exit behavior.
 4. Run the capability the way its `SKILL.md` documents, usually a script under its folder, and check the output against the task, not just the exit code.
 

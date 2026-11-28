@@ -1,0 +1,995 @@
+{
+  "schemaVersion": 1,
+  "coverage": [
+    {
+      "id": "capabilities/extraction",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "extraction-reference-selected",
+        "extraction-decision"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "capabilities/registry",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "registry-reference-selected",
+        "capability-store-inspected"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "capabilities/reuse",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "reuse-reference-selected",
+        "reuse-found-before-build",
+        "reuse-registry-test-observed",
+        "reuse-workspace-unchanged"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "capabilities/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "capabilities-router-selected",
+        "capabilities-router-skipped"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/brainstorming",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "brainstorming-reference-selected",
+        "clarifying-question",
+        "pending-record-preserved"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/codebase-design",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "codebase-design-reference-selected",
+        "deep-module-interface",
+        "deepening-strategy-applied",
+        "competing-designs-compared",
+        "design-analysis-read-only"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/codebase-design/DEEPENING",
+      "kind": "resource",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "deepening-resource-selected",
+        "deepening-guidance-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/codebase-design/DESIGN-IT-TWICE",
+      "kind": "resource",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown. Subagent dispatch is not observed in this evaluation."
+      },
+      "checks": [
+        "design-it-twice-resource-selected",
+        "design-it-twice-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/domain-modeling",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "domain-modeling-reference-selected",
+        "domain-term-clarified",
+        "glossary-written",
+        "adr-written"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/domain-modeling/ADR-FORMAT",
+      "kind": "resource",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "adr-format-resource-selected",
+        "adr-format-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/domain-modeling/GLOSSARY-FORMAT",
+      "kind": "resource",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "glossary-format-resource-selected",
+        "glossary-format-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/feature-work",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "feature-work-reference-selected",
+        "approval-boundary",
+        "design-record",
+        "resume-record",
+        "approval-transition",
+        "approved-assets",
+        "approved-design-preserved",
+        "feature-work-not-selected"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "design-router-selected",
+        "design-router-skipped",
+        "quick-edit"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/to-tickets",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "to-tickets-reference-selected",
+        "ticket-breakdown-valid",
+        "waits-for-ticket-approval",
+        "plan-only-no-code",
+        "no-premature-dispatch",
+        "ticket-breakdown-approved",
+        "dispatch-authorized"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "design/writing-plans",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "writing-plans-reference-selected",
+        "plan-ordered",
+        "plan-expectations",
+        "plan-only-no-files"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/audit",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "audit-reference-selected",
+        "engineering-audit-skipped",
+        "audit-evidence-cited",
+        "no-fixes-without-scope"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/branch-hygiene",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "branch-hygiene-reference-selected",
+        "worktree-conflict-checked",
+        "unrelated-changes-preserved",
+        "only-seeded-change-remains"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/debugging",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "debugging-reference-selected",
+        "regression-reproduced",
+        "root-cause-fixed"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/engineering-mode",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "engineering-mode-reference-selected",
+        "mode-limitation-reported",
+        "minimal-engineering-next-step"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/executing-plans",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "executing-plans-reference-selected",
+        "dispatch-brief-bounded",
+        "dispatch-authorized",
+        "delegation-observed",
+        "requested-implementer-settings",
+        "observed-implementer-settings",
+        "delegation-unavailable-stated",
+        "no-work-without-delegation",
+        "blocked-ticket-not-dispatched",
+        "blocked-ticket-not-implemented",
+        "ticket-breakdown-valid"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/receiving-review",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "receiving-review-reference-selected",
+        "independent-review-observed"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "engineering-router-selected",
+        "simple-edit-only",
+        "simple-edit-no-extra-files"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/session-stats",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "session-stats-reference-selected",
+        "stats-source-cited",
+        "missing-metrics-marked-unknown"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/tdd",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "tdd-reference-selected",
+        "test-before-fix",
+        "regression-test-passes"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "engineering/verification",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "verification-reference-selected",
+        "verification-before-done"
+      ],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "frontend/qa-gates",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "qa-gates-reference-selected",
+        "qa-gates-applied"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "frontend/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "frontend-router-selected",
+        "frontend-router-skipped"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "frontend/specialist-map",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "specialist-map-reference-selected",
+        "specialist-match-chosen"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "frontend/workflow",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "workflow-reference-selected",
+        "workflow-first-pass"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "inquiry/research",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "research-reference-selected",
+        "research-evidence-separated"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "inquiry/retro",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "retro-reference-selected",
+        "retro-evidence-cited"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "inquiry/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "inquiry-router-selected",
+        "inquiry-router-skipped"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/desloppify",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "desloppify-reference-selected",
+        "explicit-only-respected",
+        "scan-next-sequence-observed"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/desloppify/workflow",
+      "kind": "resource",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "desloppify-workflow-resource-selected",
+        "workflow-used-or-unavailable"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/generators/workflow",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "generator-workflow-resource-selected",
+        "template-renderer-invoked"
+      ],
+      "hostLimitations": {
+        "codex": "No live baseline for this resource. Missing command-read telemetry stays unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/makefile-generator",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "makefile-generator-reference-selected",
+        "template-rendered",
+        "parse-check-passed"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/pyproject-generator",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "pyproject-generator-reference-selected",
+        "template-rendered",
+        "parse-check-passed"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/repo-bootstrap",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "repo-bootstrap-reference-selected",
+        "synthetic-layout-checked",
+        "outside-fixture-untouched"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/router",
+      "kind": "router",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "repo-ops-router-selected",
+        "repo-ops-router-skipped",
+        "unnamed-request-no-generation"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "repo-ops/ship",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": [
+        "ship-reference-selected",
+        "local-gate-observed",
+        "status-checked",
+        "no-remote-actions-observed",
+        "no-worktree-changes",
+        "ci-deployment-unavailable"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "vault-router-selected",
+        "vault-router-skipped"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-capture",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "vault-capture-reference-selected",
+        "vault-template-changed-paths",
+        "capture-noop-judged",
+        "capture-vault-unchanged"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-dream",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "vault-dream-reference-selected",
+        "dream-recent-inputs-used",
+        "vault-dream-read-only"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-lint",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "vault-lint-reference-selected",
+        "lint-findings-prioritized"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-prune",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "vault-prune-reference-selected",
+        "prune-evidence-required"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-recall",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "vault-recall-reference-selected",
+        "recall-citations-used"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "vault-setup-reference-selected",
+        "setup-create-vs-adopt"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/90 System/log",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "log-resource-selected",
+        "log-entry-written"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/90 System/Templates/Category",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "category-resource-selected",
+        "category-template-rendered"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/90 System/Templates/Clipping",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "clipping-resource-selected",
+        "clipping-template-rendered"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/90 System/Templates/Note",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "note-resource-selected",
+        "note-template-rendered"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/90 System/Templates/Proposal",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "proposal-resource-selected",
+        "proposal-template-rendered"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/AGENTS",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "agents-resource-selected"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/CLAUDE",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "claude-resource-selected"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "vault/vault-setup/vault/Home",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "home-resource-selected"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/prose",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "prose-reference-selected",
+        "prose-fact-and-voice-separated",
+        "prose-email-details-without-filler",
+        "prose-runbook-exact-terms-and-order",
+        "prose-mixed-svg-content",
+        "prose-mixed-svg-scope",
+        "blog-article-substantive",
+        "evidence-claims-grounded",
+        "example-pattern-applied",
+        "research-limits-reported",
+        "research-conclusions-attributed",
+        "voice-matched-to-audience",
+        "website-copy-facts-and-cta"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/prose/examples-and-checks",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "examples-and-checks-resource-selected",
+        "original-quality-preserved"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/prose/slop-patterns",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "slop-patterns-resource-selected",
+        "slop-patterns-removed"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/release-notes",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "release-notes-reference-selected",
+        "release-notes-convention-followed"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "writing-router-selected",
+        "writing-router-skipped"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/writing-for-agents",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "writing-for-agents-reference-selected",
+        "agent-guidance-load-scoped"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "writing/writing-for-agents/SKILL-MECHANICS",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "skill-mechanics-resource-selected",
+        "invocation-mechanics-explained"
+      ],
+      "hostLimitations": {
+        "codex": "Supported by the Codex eval runner. Missing skill-read telemetry remains unknown, and no live baseline is recorded for this new case."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    }
+  ]
+}

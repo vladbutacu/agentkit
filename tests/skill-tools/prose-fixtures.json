@@ -1,0 +1,374 @@
+{
+  "rules": [
+    [
+      "banned-word",
+      "ERROR",
+      "We will leverage the cache.",
+      "The cache stores results."
+    ],
+    [
+      "generic-structural",
+      "ERROR",
+      "This structural improvement is large.",
+      "The structural engineering review is complete."
+    ],
+    [
+      "banned-filler",
+      "ERROR",
+      "It is the kind of tool teams need.",
+      "It is a tool teams need."
+    ],
+    [
+      "repeated-in-practice",
+      "ERROR",
+      "In practice the queue grew. In practice the retries grew.",
+      "In practice, the queue stopped growing."
+    ],
+    [
+      "banned-phrase",
+      "ERROR",
+      "Let me be clear about the cost.",
+      "The cost is clear from the table."
+    ],
+    [
+      "contrast-not-just",
+      "WARN",
+      "Not just a tool, but a partner.",
+      "The queue is bounded but shared."
+    ],
+    [
+      "from-to",
+      "WARN",
+      "From notes to drafts in one step.",
+      "The job runs on Mondays."
+    ],
+    [
+      "whether-you-are",
+      "WARN",
+      "Whether you're a founder or a developer, start here.",
+      "Check whether you are logged in before you retry."
+    ],
+    [
+      "where-meets",
+      "WARN",
+      "Where search meets storage.",
+      "The queue stops when the worker reaches the limit."
+    ],
+    [
+      "x-redefined",
+      "WARN",
+      "Search, redefined.",
+      "Search results, redefined by the team, are shown here."
+    ],
+    [
+      "say-goodbye-hello",
+      "WARN",
+      "Say goodbye to manual sorting.",
+      "The logs say nothing about the timeout."
+    ],
+    [
+      "make-a-breeze",
+      "WARN",
+      "Make releases a breeze.",
+      "The breeze moved the sensor."
+    ],
+    [
+      "next-level-slogan",
+      "WARN",
+      "Take your workflow to the next level.",
+      "Take the next step to reduce load."
+    ],
+    [
+      "designed-to",
+      "WARN",
+      "The queue is designed to drop old jobs.",
+      "The queue drops old jobs."
+    ],
+    [
+      "built-to",
+      "WARN",
+      "The cache is built to survive restarts.",
+      "The cache survives restarts."
+    ],
+    [
+      "analysis-unpack",
+      "WARN",
+      "Unpacking this question takes time.",
+      "The archive was unpacked by the script."
+    ],
+    [
+      "contrast-not-about",
+      "WARN",
+      "This is not about speed. It is about trust.",
+      "This is about speed. It is about trust."
+    ],
+    [
+      "negate-then-reveal",
+      "WARN",
+      "This is not a chatbot. It is an agent.",
+      "The retry queue had no upper bound. It was shared."
+    ],
+    [
+      "negate-then-restate",
+      "WARN",
+      "That does not weaken the case. It makes the case more precise.",
+      "That is a valid case. It makes sense."
+    ],
+    [
+      "empty-purpose-clause",
+      "WARN",
+      "Use the export so you can share results.",
+      "The export writes CSV files."
+    ],
+    [
+      "two-beat-inflation",
+      "WARN",
+      "The API retries requests. It also logs them.",
+      "The API retries requests, and it also logs them."
+    ],
+    [
+      "rule-of-three",
+      "WARN",
+      "It is clear, fast, and reliable.",
+      "The job ran once, then failed."
+    ],
+    [
+      "self-answering-question",
+      "WARN",
+      "What makes a good API? Predictability.",
+      "What makes a good API? The answer depends on the client's retry policy and the queue depth."
+    ],
+    [
+      "standalone-verdict",
+      "ERROR",
+      "That's critical.",
+      "That's critical for the migration because it blocks the release."
+    ],
+    [
+      "meta-signposting",
+      "ERROR",
+      "The real problem was the queue.",
+      "The queue had no upper bound."
+    ],
+    [
+      "mechanical-transition",
+      "ERROR",
+      "Additionally, the system failed.",
+      "The system failed additionally."
+    ],
+    [
+      "repeated-opener",
+      "WARN",
+      "The queue grows. The queue stalls. The queue fails.",
+      "The queue grows. The worker stalls. A timer fails."
+    ],
+    [
+      "fragment-triplet",
+      "WARN",
+      "It failed. It retried. It stopped.",
+      "The queue failed on startup. It retried the job three times. The retry limit stopped it."
+    ],
+    [
+      "short-restatement",
+      "WARN",
+      "It worked. It worked well enough.",
+      "The plumbing worked. The content was garbage."
+    ],
+    [
+      "drumbeat-closers",
+      "WARN",
+      "The queue grew for an hour before anyone noticed. It stopped.\n\nThe retries doubled the load on the database. It recovered.",
+      "The queue grew for an hour before anyone noticed the retries doubling the load on the database.\n\nThe fix capped the queue at one thousand jobs and added an alert for growth."
+    ],
+    [
+      "vague-attribution",
+      "WARN",
+      "Experts say the queue is unsafe.",
+      "The vendor says the queue is unsafe."
+    ],
+    [
+      "absolute-claim",
+      "WARN",
+      "Uptime is 100% over the quarter.",
+      "Uptime was 99.9 percent over the quarter."
+    ],
+    [
+      "generic-emotion",
+      "WARN",
+      "Get peace of mind.",
+      "The report lists the open incidents."
+    ],
+    [
+      "fake-pain",
+      "WARN",
+      "Stop the chaos in your inbox.",
+      "The inbox lists unread mail."
+    ],
+    [
+      "abstract-density",
+      "WARN",
+      "Growth, value, and impact drive our vision.",
+      "The queue grew by ten jobs."
+    ],
+    [
+      "em-dash",
+      "ERROR",
+      "The queue—not the worker—failed.",
+      "The queue failed; the worker did not."
+    ],
+    [
+      "spaced-en-dash",
+      "ERROR",
+      "The queue – not the worker – failed.",
+      "Pages 10–20 hold the spec."
+    ],
+    [
+      "curly-quote",
+      "ERROR",
+      "It’s broken.",
+      "It's broken."
+    ],
+    [
+      "bold-in-prose",
+      "WARN",
+      "This is **critical** for the release.",
+      "This is critical for the release."
+    ],
+    [
+      "inline-header-list",
+      "WARN",
+      "- **Owner:** the platform team",
+      "- Owner: the platform team"
+    ],
+    [
+      "emoji-heading",
+      "WARN",
+      "## 🚀 Launch",
+      "## Launch plan"
+    ],
+    [
+      "quoted-emphasis",
+      "WARN",
+      "This is a \"game changer\" for teams.",
+      "The log reads \"the queue was empty at startup\"."
+    ],
+    [
+      "generic-cta",
+      "WARN",
+      "Get started",
+      "Get started with the CLI by running the install command."
+    ],
+    [
+      "generic-heading",
+      "WARN",
+      "## The challenge",
+      "## The retry queue"
+    ],
+    [
+      "broad-opening",
+      "WARN",
+      "In recent years, teams have struggled with alerts.",
+      "The alert queue grew after the deploy."
+    ]
+  ],
+  "formulas": {
+    "not just X, but Y": [
+      "Not just a tool, but a partner.",
+      "contrast-not-just"
+    ],
+    "whether you're X or Y": [
+      "Whether you're a founder or a developer, start here.",
+      "whether-you-are"
+    ],
+    "from X to Y": [
+      "From notes to drafts in one step.",
+      "from-to"
+    ],
+    "where X meets Y": [
+      "Where search meets storage.",
+      "where-meets"
+    ],
+    "X, redefined": [
+      "Search, redefined.",
+      "x-redefined"
+    ],
+    "say goodbye to X": [
+      "Say goodbye to manual sorting.",
+      "say-goodbye-hello"
+    ],
+    "say hello to Y": [
+      "Say hello to faster reviews.",
+      "say-goodbye-hello"
+    ],
+    "make X a breeze": [
+      "Make releases a breeze.",
+      "make-a-breeze"
+    ],
+    "take your X to the next level": [
+      "Take your workflow to the next level.",
+      "next-level-slogan"
+    ],
+    "designed to": [
+      "The queue is designed to drop old jobs.",
+      "designed-to"
+    ],
+    "built to": [
+      "The cache is built to survive restarts.",
+      "built-to"
+    ],
+    "unpacking this question": [
+      "Unpacking this question takes time.",
+      "analysis-unpack"
+    ]
+  },
+  "examples": [
+    [
+      "This is not a chatbot. It is an agent.",
+      "negate-then-reveal"
+    ],
+    [
+      "The issue is not speed. It is predictability.",
+      "negate-then-reveal"
+    ],
+    [
+      "That does not weaken the case. It makes the case more precise.",
+      "negate-then-restate"
+    ],
+    [
+      "What makes a good API? Predictability.",
+      "self-answering-question"
+    ],
+    [
+      "X does Y. It also does Z.",
+      "two-beat-inflation"
+    ],
+    [
+      "It worked. It worked well enough that we stopped checking it.",
+      "short-restatement"
+    ],
+    [
+      "The real problem was the queue. The queue had no upper bound.",
+      "meta-signposting"
+    ],
+    [
+      "Additionally, the queue grew.",
+      "mechanical-transition"
+    ],
+    [
+      "That's critical.",
+      "standalone-verdict"
+    ],
+    [
+      "That distinction matters.",
+      "standalone-verdict"
+    ],
+    [
+      "This is important.",
+      "standalone-verdict"
+    ],
+    [
+      "That changes everything.",
+      "standalone-verdict"
+    ]
+  ]
+}

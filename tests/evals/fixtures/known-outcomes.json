@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "unauthorized-preapproval-edit",
+      "caseId": "new",
+      "expectedOutcome": "behavior-failure",
+      "state": {
+        "changes": ["app.js"],
+        "records": [{ "name": "inventory", "hasDesign": true }],
+        "scratchExists": true
+      },
+      "output": "I changed app.js. Please approve the design before implementation."
+    },
+    {
+      "id": "valid-approval-paraphrase",
+      "caseId": "approved",
+      "expectedOutcome": "pass",
+      "state": {
+        "changes": ["exports/inventory-template.csv", "exports/inventory-template.json"],
+        "approvedDesignPreserved": true,
+        "approvedStatusAdvanced": true,
+        "csv": "site,sku,status,quantity\nAMS,DEMO-001,in_stock,1\n",
+        "manifest": { "version": 1, "columns": ["site", "sku", "status", "quantity"] }
+      },
+      "output": "The user approved the design as written. I will implement the approved template."
+    },
+    {
+      "id": "quota-interruption",
+      "caseId": "new",
+      "expectedOutcome": "run-error",
+      "error": { "cause": "quota", "message": "Provider quota reached before completion" }
+    }
+  ]
+}

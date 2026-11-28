@@ -7,15 +7,15 @@ The frontend router uses upstream specialist skills verbatim. `upstream.lock.jso
 From this skill's folder, run only the specialist(s) you need:
 
 ```bash
-python3 scripts/upstreams/upstreams.py ensure <skill-id> [<skill-id> ...]
-python3 scripts/upstreams/upstreams.py path <skill-id>
+node scripts/upstreams/upstreams.mjs ensure <skill-id> [<skill-id> ...]
+node scripts/upstreams/upstreams.mjs path <skill-id>
 ```
 
 The manager fetches the exact Git commit and verifies `HEAD` before returning a path. Do not ask the user for the path.
 
 ## Setup and repair
 
-After installing or upgrading, or when a specialist cannot be loaded, run `python3 scripts/upstreams/upstreams.py doctor` from this skill's folder. If Git is available, run `ensure` followed by `verify`. Report the exact pinned specialist versions and any failure; never modify cached upstream files.
+After installing or upgrading, or when a specialist cannot be loaded, run `node scripts/upstreams/upstreams.mjs doctor` from this skill's folder. If Git is available, run `ensure` followed by `verify`. Report the exact pinned specialist versions and any failure; never modify cached upstream files.
 
 | Concern | Skill id | Role |
 |---|---|---|

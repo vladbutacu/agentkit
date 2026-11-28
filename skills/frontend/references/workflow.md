@@ -1,6 +1,6 @@
 # Frontend workflow
 
-This workflow is the orchestration layer. The user is allowed to speak in outcomes: "this looks cheap," "make it premium," "build this dashboard," "review the UI." It translates that into frontend decisions and specialist work.
+Lead UI work below the feature-work trigger in `instructions/global.md`. When [feature-work](../../design/references/feature-work.md) coordinates a complex feature, use the relevant frontend steps within its current stage and carry their findings into that stage.
 
 ## Prime directive
 
@@ -87,13 +87,13 @@ Use Transitions.dev (`transitions-dev`) when interaction motion genuinely commun
 
 ### 6. Visual QA
 
-When browser/screenshot tooling exists, inspect representative widths around **390 px**, **768–820 px**, and **1440 px**, plus critical states: focus/hover as relevant, menus/dialogs open, empty/loading/error, and the densest realistic content. For CREATE/IMPROVE, fix material problems and inspect again.
+Inspect the interface in a browser against [the frontend quality gates](qa-gates.md). For CREATE/IMPROVE, fix material problems and inspect again.
 
 If visual tooling is unavailable, perform the strongest code-level review possible and explicitly state that pixel-level inspection was unavailable.
 
 ### 7. Final quality gates
 
-Read `qa-gates.md`. Use Frontend Design Audit (`frontend-design-audit`) for the final interface/accessibility/UX review. On React/Next.js, also apply relevant React best-practice review. Review motion when motion changed. Run project tests/build/lint/typecheck that are relevant.
+Use Frontend Design Audit (`frontend-design-audit`) for the final interface/accessibility/UX review. On React/Next.js, also apply relevant React best-practice review. Review motion when motion changed. Use [engineering verification](../../engineering/references/verification.md) for the project test gate and completion evidence.
 
 Do not declare CREATE/IMPROVE complete while material findings remain unfixed unless a fix would violate explicit requirements or needs unavailable product information.
 

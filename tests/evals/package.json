@@ -1,0 +1,16 @@
+{
+  "name": "agentkit-skill-evals",
+  "private": true,
+  "engines": {
+    "node": "^26.13.1"
+  },
+  "scripts": {
+    "test": "node --test",
+    "eval": "node run.mts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@openai/codex-sdk": "0.169.1",
+    "promptfoo": "0.126.0"
+  }
+}

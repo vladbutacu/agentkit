@@ -1,6 +1,6 @@
 # Desloppify
 
-Use the installed `desloppify` CLI for evidence-based code-health work. This skill is maintained here; the CLI dependency is declared in `plugins/manifest.json`.
+Use the installed `desloppify` CLI for evidence-based code-health work. This skill is maintained here; the CLI dependency is declared in `hooks/runtime/plugins/manifest.json`.
 
 Start with `desloppify --version`. If missing, run this repository's `install.sh`; do not run upstream `setup` or `update-skill`, which can rewrite instructions or download skill content outside this repository's control.
 
