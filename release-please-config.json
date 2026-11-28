@@ -2,6 +2,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
+      "draft": true,
       "package-name": "agentkit",
       "include-component-in-tag": false,
       "extra-files": [
