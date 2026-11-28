@@ -10,6 +10,11 @@ on:
   push:
     branches: [main]
 
+# Let publication create the tag before another push runs Release Please.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:

@@ -8,6 +8,11 @@ test("Release Please creates a draft for the packaged release", () => {
   assert.equal(config.packages["."].draft, true);
 });
 
+test("release runs serialize through publishing so the next run sees the published tag", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  assert.match(workflow, /^concurrency:\n  group: release\n  cancel-in-progress: false$/m);
+});
+
 test("the release job publishes only after the archive is attached", { skip: process.platform === "win32" }, () => {
   const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const releaseStep = /        run: \|\n((?: {10}[^\n]*\n)+)/.exec(workflow)?.[1];
