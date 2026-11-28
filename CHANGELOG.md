@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/vladbutacu/agentkit/compare/v0.17.0...v0.18.0) (2026-11-28)
+
+
+### Features
+
+* migrate repository tooling to TypeScript ([#48](https://github.com/vladbutacu/agentkit/issues/48)) ([a5b1f3f](https://github.com/vladbutacu/agentkit/commit/a5b1f3fd3e0e01b96284ccea41722bfb8c69b647))
+
+
+### Bug Fixes
+
+* address vault, installer, and ticket audit findings ([#51](https://github.com/vladbutacu/agentkit/issues/51)) ([5eb4cb2](https://github.com/vladbutacu/agentkit/commit/5eb4cb21851620329112589730a8b39c182bf394))
+
 ## [0.17.0](https://github.com/vladbutacu/agentkit/compare/v0.16.0...v0.17.0) (2026-11-26)
 
 
