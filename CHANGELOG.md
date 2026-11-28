@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/vladbutacu/agentkit/compare/v0.20.1...v0.21.0) (2026-11-28)
+
+
+### Features
+
+* complete Agentkit setup and update release archives ([#67](https://github.com/vladbutacu/agentkit/issues/67)) ([53f7333](https://github.com/vladbutacu/agentkit/commit/53f733395a3c7939cb623c5dd3d730a3820c0426))
+
 ## [0.20.1](https://github.com/vladbutacu/agentkit/compare/v0.20.0...v0.20.1) (2026-11-28)
 
 
