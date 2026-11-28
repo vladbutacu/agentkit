@@ -1,6 +1,6 @@
 # release-please keeps a release PR open that bumps the versions listed in
 # release-please-config.json and writes CHANGELOG.md from Conventional Commits.
-# Merging that PR tags the version and publishes the GitHub Release.
+# Merging that PR creates a draft. The package must be attached before publishing.
 #
 # It acts as the agentkit release GitHub App. Pushes made with GITHUB_TOKEN start
 # no workflows, so the release PR would never receive its required checks.
@@ -38,7 +38,7 @@ jobs:
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,11 +49,28 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: Attach operational package
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: publisher-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Attach operational package and publish
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.publisher-token.outputs.token }}
           RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
         run: |
-          npm run package -- "$RUNNER_TEMP/agentkit"
-          tar -czf "$RUNNER_TEMP/agentkit.tar.gz" -C "$RUNNER_TEMP" agentkit
-          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/agentkit.tar.gz"
+          draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
+          uploaded="$(gh release view "$RELEASE_TAG" --json assets --jq 'any(.assets[]; .name == "agentkit.tar.gz" and .state == "uploaded")')"
+          if [ "$uploaded" != true ]; then
+            if [ "$draft" != true ]; then
+              echo "Release $RELEASE_TAG was published without agentkit.tar.gz." >&2
+              exit 1
+            fi
+            npm run package -- "$RUNNER_TEMP/agentkit"
+            tar -czf "$RUNNER_TEMP/agentkit.tar.gz" -C "$RUNNER_TEMP" agentkit
+            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/agentkit.tar.gz" --clobber
+          fi
+          if [ "$draft" = true ]; then
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi
