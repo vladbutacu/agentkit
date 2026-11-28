@@ -94,10 +94,12 @@ test("a manual archive update can recover without an automatic schedule", async 
     tag_name: "v1.2.0", draft: false, prerelease: false, immutable: true,
     assets: [{ name: "agentkit.tar.gz", state: "uploaded", size: 1, digest: "sha256:" + "0".repeat(64) }],
   };
-  const preload = "data:text/javascript," + encodeURIComponent(`globalThis.fetch = async () => Response.json(${JSON.stringify(release)});`);
+  const metadata = join(kit.root, "release.json");
+  putJson(metadata, release);
+  const preload = new URL("./archive-release-preload.mjs", import.meta.url).href;
   const entry = join(archiveBackup(kit.installed), "hooks", "runtime", "install.mjs");
   assertSuccess(spawnSync(process.execPath, ["--import", preload, entry, "--update", "--recover-archive", kit.installed], {
-    cwd: kit.root, env: kit.env, encoding: "utf8",
+    cwd: kit.root, env: { ...kit.env, AGENTKIT_TEST_RELEASE_METADATA: metadata }, encoding: "utf8",
   }));
   assert.equal(kit.rules(), "Rules for 1.2.0");
   assert.equal(existsSync(archiveBackup(kit.installed)), false);

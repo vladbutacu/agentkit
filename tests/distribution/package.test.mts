@@ -259,18 +259,14 @@ test("an extracted package uses release archives without updating an enclosing G
     tag_name: `v${version}`, draft: false, prerelease: false, immutable: true,
     assets: [{ name: "agentkit.tar.gz", state: "uploaded", size: 1, digest: "sha256:" + "0".repeat(64) }],
   };
-  const preload = "data:text/javascript," + encodeURIComponent(`
-    globalThis.fetch = async (url) => {
-      if (!String(url).endsWith("/releases/latest")) throw new Error("Unexpected release request");
-      console.log("Checked the archive release");
-      return Response.json(${JSON.stringify(release)});
-    };
-  `);
+  const metadata = join(outer, "release.json");
+  writeFileSync(metadata, JSON.stringify(release));
+  const preload = new URL("../installer/archive-release-preload.mjs", import.meta.url).href;
   const entry = join(destination, "hooks", "runtime", "install.mjs");
   const env = { ...process.env, XDG_STATE_HOME: join(outer, "state") };
   const update = spawnSync(process.execPath, ["--import", preload, entry, "--update"], {
     cwd: outer,
-    env,
+    env: { ...env, AGENTKIT_TEST_RELEASE_METADATA: metadata },
     encoding: "utf8",
   });
   assert.equal(update.status, 0, update.stderr);
