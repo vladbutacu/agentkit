@@ -64,20 +64,24 @@ export function checkout(
   return target;
 }
 
+export function enabledNativePlugins(paths: InstallPaths, tool: "claude" | "codex", name: string): string[] | undefined {
+  const config = tool === "codex" ? join(paths.codex, "config.toml") : join(paths.claude, "settings.json");
+  if (!existsSync(config)) return undefined;
+  const enabled: unknown = tool === "codex" ? parse(readText(config)).plugins : readJson(config).enabledPlugins;
+  return Object.entries(isObject(enabled) ? enabled : {})
+    .filter(([id, entry]) => id.split("@")[0] === name &&
+      (tool === "codex" ? isObject(entry) && entry.enabled === true : entry === true))
+    .map(([id]) => id);
+}
+
 export function nativePlugin(
   writer: InstallerFiles, paths: InstallPaths, tool: "claude" | "codex",
   name: string, repository: string, marketplace = name,
 ): boolean {
-  const config = join(paths.codex, "config.toml");
-  const enabled: unknown = tool === "codex"
-    ? existsSync(config) ? parse(readText(config)).plugins : {}
-    : readJson(join(paths.claude, "settings.json")).enabledPlugins;
-  const existing = Object.entries(isObject(enabled) ? enabled : {})
-    .filter(([id, entry]) => id.split("@")[0] === name &&
-      (tool === "codex" ? isObject(entry) && entry.enabled === true : entry === true));
+  const existing = enabledNativePlugins(paths, tool, name) ?? [];
   if (existing.length > 1) throw new Error(`Multiple enabled ${name} plugins in ${tool}; choose one native installation`);
   if (existing[0]) {
-    console.log(`Keep native ${tool} plugin ${existing[0][0]}; its marketplace owns updates`);
+    console.log(`Keep native ${tool} plugin ${existing[0]}; its marketplace owns updates`);
     return true;
   }
   if (!executable(tool)) {

@@ -73,20 +73,20 @@ export function nextStep(
     }
   }
 
-  if (selected.has("obsidian") && !existsSync(join(paths.state, "dream.json"))) {
+  if (selected.has("obsidian") && (answers.dream || !existsSync(join(paths.state, "dream.json")))) {
     const step = dreamSteps(answers.dream ?? {}, available);
     if (!Array.isArray(step)) return step;
     flags.push(...step);
   }
-  const kept = keptInstructionFiles(paths.state);
-  if (foreign.some((path) => !kept.has(path))) {
-    if (!answers.instructions) {
+  if (answers.instructions) flags.push("--instructions", answers.instructions);
+  else {
+    const kept = keptInstructionFiles(paths.state);
+    if (foreign.some((path) => !kept.has(path))) {
       return ask("instructions", "Some instruction files already hold your own text. What should agentkit do?",
         [option("keep", "leave them as they are, without agentkit's instructions"),
           option("append", "add agentkit's instructions below yours"),
           option("replace", "use only agentkit's; yours are backed up first")], "--instructions");
     }
-    flags.push("--instructions", answers.instructions);
   }
   return { step: "done", run_with: flags };
 }

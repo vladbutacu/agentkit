@@ -81,9 +81,9 @@ async function install(
     }
   }
   const own = { ...skills(join(paths.repo, "skills")), ...features };
-  const modes = resolveDelivery(writer, paths, selected, answers.delivery);
+  const { modes, deliveryTools } = resolveDelivery(writer, paths, selected, answers.delivery);
   const legacy = legacyPythonLauncher(paths);
-  const readers = [...selected].filter((tool) => sharedReaders.has(tool));
+  const readers = [...deliveryTools].filter((tool) => sharedReaders.has(tool));
   if (readers.length) {
     writer.syncLinks(join(paths.home, ".agents", "skills"), readers.some((tool) => modes[tool] === "links") ? own : {});
   }
@@ -96,12 +96,12 @@ async function install(
     syncHooks(settings, "claude", modes.claude === "links", paths.repo, legacy);
     writer.writeJson(config, settings);
   }
-  if (selected.has("codex")) syncCodexHooks(writer, paths, modes.codex === "links", legacy);
+  if (deliveryTools.has("codex")) syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths));
   }
   for (const tool of ["codex", "claude"] as const) {
-    if (!selected.has(tool)) continue;
+    if (!deliveryTools.has(tool)) continue;
     const fallback: Record<string, string> = {};
     for (const [name, item] of active) {
       if (item.marketplace && item.repository && !nativePlugin(writer, paths, tool, name, item.repository, item.marketplace)) {
@@ -112,7 +112,7 @@ async function install(
     const base = modes[tool] === "plugin" ? features : tool === "claude" ? own : {};
     writer.syncLinks(join(paths.tools[tool], "skills"), { ...base, ...fallback });
   }
-  if (selected.has("cursor")) {
+  if (deliveryTools.has("cursor")) {
     writer.syncLinks(join(paths.tools.cursor, "skills"), { ...allPluginSkills, ...(modes.cursor === "plugin" ? features : {}) });
     syncCursorHooks(writer, paths, modes.cursor === "links");
   }
@@ -146,7 +146,7 @@ async function install(
     const source = sources[name];
     if (item.cli && source) installDesloppify(writer, source);
   }
-  syncAgents(writer, paths, selected, modes);
+  syncAgents(writer, paths, deliveryTools, modes);
   removeVaultHooks(writer, paths);
   syncVaultSchedule(writer, paths, choices.dream);
   for (const retired of [legacy, join(paths.state, "update-check.json")]) {
@@ -225,9 +225,15 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     } : undefined;
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter(foreignInstructions);
-      console.log(JSON.stringify(nextStep(paths, loadManifest(paths), {
+      const step = nextStep(paths, loadManifest(paths), {
         plugins: values.plugins, instructions: mode, dream,
-      }, foreign, availableRunners(paths)), null, 2));
+      }, foreign, availableRunners(paths));
+      if (step.step === "done") {
+        if (values.tools) step.run_with.push("--tools", values.tools);
+        if (delivery) step.run_with.push("--delivery", delivery);
+        if (values["dry-run"]) step.run_with.push("--dry-run");
+      }
+      console.log(JSON.stringify(step, null, 2));
       return 0;
     }
     await install(paths, writer, selected, { plugins: values.plugins, mode, delivery, dream });

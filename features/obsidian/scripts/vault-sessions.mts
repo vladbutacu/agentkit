@@ -63,7 +63,8 @@ function textOf(content: unknown, kind: string): string {
 
 class Collector {
   readonly session: Session;
-  private pending = "";
+  private user?: { text: string; when: number; cwd: string };
+  private reply?: { text: string; when?: number };
   private dream = false;
 
   constructor(tool: Session["tool"], ident: string, transcript: string, private readonly since: number) {
@@ -72,24 +73,31 @@ class Collector {
 
   prompt(text: string, when: number | undefined, cwd: string): void {
     this.excludeDream(text);
-    if (when === undefined || when < this.since) return;
+    if (when === undefined) return;
     this.flush();
-    this.session.turns.push(["User", text]);
-    this.session.cwd ||= cwd;
-    this.session.started ||= when;
+    this.user = { text, when, cwd };
   }
 
   excludeDream(text: string): void {
     this.dream ||= text.includes(MARKER);
   }
 
-  answer(text: string): void {
-    if (text && this.session.turns.length) this.pending = text;
+  answer(text: string, when: number | undefined): void {
+    if (text && this.user) this.reply = { text, when };
   }
 
   private flush(): void {
-    if (this.pending) this.session.turns.push(["Agent", this.pending]);
-    this.pending = "";
+    const { user, reply } = this;
+    if (user) {
+      const activity = user.when >= this.since ? user.when : reply?.when;
+      if (activity !== undefined && activity >= this.since) {
+        this.session.turns.push(["User", user.text]);
+        if (reply) this.session.turns.push(["Agent", reply.text]);
+        this.session.cwd ||= user.cwd;
+        this.session.started ||= activity;
+      }
+    }
+    this.reply = undefined;
   }
 
   result(): Session | undefined {
@@ -113,7 +121,7 @@ function *claudeSessions(since: number): Generator<Session> {
         if (text && !text.startsWith("<") && !text.startsWith("[Request interrupted")) {
           collector.prompt(text, epoch(entry.timestamp), string(entry.cwd));
         } else collector.excludeDream(text);
-      } else if (entry.type === "assistant") collector.answer(text);
+      } else if (entry.type === "assistant") collector.answer(text, epoch(entry.timestamp));
     }
     const session = collector.result();
     if (session) yield session;
@@ -138,7 +146,7 @@ function *codexSessions(since: number): Generator<Session> {
         if (text && !text.startsWith("<") && !text.startsWith("# AGENTS.md instructions")) {
           collector.prompt(text, epoch(entry.timestamp), cwd);
         }
-      } else if (payload.role === "assistant") collector.answer(textOf(payload.content, "output_text"));
+      } else if (payload.role === "assistant") collector.answer(textOf(payload.content, "output_text"), epoch(entry.timestamp));
     }
     const session = collector.result();
     if (session) yield session;
@@ -172,7 +180,7 @@ function *kiroSessions(since: number): Generator<Session> {
       if (payload.type === "user") {
         const text = kiroPrompt(payload.content);
         if (text) collector.prompt(text, epoch(entry.timestamp), cwd);
-      } else if (payload.type === "assistant") collector.answer(string(payload.content).trim());
+      } else if (payload.type === "assistant") collector.answer(string(payload.content).trim(), epoch(entry.timestamp));
     }
     const session = collector.result();
     if (session) yield session;

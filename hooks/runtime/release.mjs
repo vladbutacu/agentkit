@@ -561,11 +561,12 @@ function executable(command) {
   }
   return void 0;
 }
+var isWindowsExecutable = (program) => /\.(?:exe|com)$/i.test(program);
 function spawnOnHost(command, args, options) {
   if (process.platform !== "win32")
     return spawnSync(command, args, options);
   const program = executable(command) ?? command;
-  if (/\.(?:exe|com)$/i.test(program))
+  if (isWindowsExecutable(program))
     return spawnSync(program, args, options);
   if ([program, ...args].some((argument) => /[\r\n]/.test(argument))) {
     throw new Error("Windows command interpreters cannot safely receive multiline arguments.");

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 const NONE = "None (can start immediately)";
 const FILE_NAME = /^(\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
@@ -77,7 +77,7 @@ export function validateTickets(texts) {
 export function checkTickets(texts) {
     return validateTickets(texts).problems;
 }
-function readFolder(folder) {
+export function readFolder(folder, onSkip) {
     let names;
     try {
         names = readdirSync(folder).sort();
@@ -95,14 +95,15 @@ function readFolder(folder) {
             continue;
         if (FILE_NAME.test(name)) {
             try {
-                texts[name] = decoder.decode(readFileSync(join(folder, name))).replace(/\r\n?/g, "\n");
+                const path = join(folder, name);
+                texts[name] = statSync(path).isFile() ? decoder.decode(readFileSync(path)).replace(/\r\n?/g, "\n") : null;
             }
             catch {
                 texts[name] = null;
             }
         }
         else {
-            console.log(`skipped ${name}`);
+            onSkip?.(name);
         }
     }
     return texts;
@@ -138,7 +139,7 @@ function main(args) {
         console.error(usage);
         return 2;
     }
-    const { problems, tickets } = validateTickets(readFolder(folder));
+    const { problems, tickets } = validateTickets(readFolder(folder, (name) => console.log(`skipped ${name}`)));
     for (const problem of problems)
         console.log(problem);
     if (problems.length)

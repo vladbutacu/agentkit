@@ -166,6 +166,21 @@ test("invalid or unreadable tickets block dispatch and non-ticket notes do not a
   assert.deepEqual(commands, []);
 });
 
+test("the validator and runner reject a directory named like a ticket", (t) => {
+  const { repo, tickets, run, approve, commands } = fixture(t);
+  const path = join(tickets, "03-ticket.md");
+  unlinkSync(path);
+  mkdirSync(path);
+  const validator = new URL("../../skills/design/scripts/to-tickets/validate-tickets.mjs", import.meta.url);
+  const result = runCommand([process.execPath, fileURLToPath(validator), tickets], { cwd: repo });
+  const problem = "03-ticket.md: could not read as UTF-8";
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout.trim(), problem);
+  assert.equal(approve(), "tickets-invalid");
+  assert.deepEqual(run.state.validation_errors, [problem]);
+  assert.deepEqual(commands, []);
+});
+
 test("approved scope fingerprints are locked to the original checkout", (t) => {
   const { run, approve, tickets, stateFile, root, brief } = fixture(t);
   assert.equal(approve(), "ready");

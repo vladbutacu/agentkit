@@ -76,7 +76,7 @@ export function archive(root: string, note: string, today: Date, reason: string)
   return target;
 }
 
-export function applyApproved(root: string): Set<string> {
+export function applyApproved(root: string, protectedPaths: ReadonlySet<string> = new Set()): Set<string> {
   const touched = new Set<string>();
   for (const proposal of matchingFiles(join(root, INBOX), "*.md").sort()) {
     const meta = properties(proposal);
@@ -85,7 +85,7 @@ export function applyApproved(root: string): Set<string> {
     const target = `${meta.target?.join(" ") ?? ""}.md`;
     const matches = matchingFiles(join(root, NOTES), "**/*.md").filter((note) => basename(note) === target);
     const note = matches[0];
-    if (matches.length !== 1 || note === undefined) continue;
+    if (matches.length !== 1 || note === undefined || protectedPaths.has(posix(root, note))) continue;
     let moved: string;
     try {
       moved = archive(root, note, new Date(), meta.description?.join(" ") ?? "");
