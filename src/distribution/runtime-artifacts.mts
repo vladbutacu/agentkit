@@ -51,6 +51,7 @@ for (const [compiledPath, runtimePath, bundle] of runtimeArtifacts) {
     if (!output) throw new Error(`No bundle produced for ${compiledPath}`);
     contents = output.text;
   }
+  contents = contents.replaceAll("\r\n", "\n");
   if (write) {
     writeFileSync(runtime, contents, "utf8");
   } else if (!existsSync(runtime) ||
