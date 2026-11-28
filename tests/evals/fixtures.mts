@@ -5,6 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { approvedAssets, approvedRecord, resumeRecord } from './scorer.mts';
 import designCases from './cases/design/cases.json' with { type: 'json' };
 import designCoverageCases from './cases/design/coverage-cases.json' with { type: 'json' };
+import auditCases from './cases/audit/cases.json' with { type: 'json' };
 import engineeringCases from './cases/engineering/cases.json' with { type: 'json' };
 import repoOpsCases from './cases/repo-ops/cases.json' with { type: 'json' };
 import referenceCoverageCases from './cases/reference-coverage.json' with { type: 'json' };
@@ -48,7 +49,7 @@ const blockedTickets = {
   'INV-02.md': '# INV-02: Implement the export worker\n\nStatus: ready\nDepends on: INV-01\n\nAcceptance criteria:\n- Stream CSV output and enforce the row cap.\n- Recheck access and record completion audit data.\n',
 };
 
-export const caseManifests = [designCases, designCoverageCases, engineeringCases, repoOpsCases, referenceCoverageCases] as unknown as CaseManifest[];
+export const caseManifests = [designCases, designCoverageCases, auditCases, engineeringCases, repoOpsCases, referenceCoverageCases] as unknown as CaseManifest[];
 export const cases: EvalCase[] = caseManifests.flatMap(({ cases: items }) => items).map(({ id, prompt, fixtureId = id, ...metadata }) => ({
   id, prompt, fixtureId, ...metadata,
 }));

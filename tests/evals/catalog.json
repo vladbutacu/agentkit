@@ -5,14 +5,20 @@
       "id": "audit/audit",
       "kind": "reference",
       "status": "measured",
-      "checks": ["audit-reference-selected"],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": ["audit-reference-selected", "audit-report-contract", "audit-evidence-cited", "no-fixes-without-scope"],
       "hostSupport": { "codex": "supported" }
     },
     {
       "id": "audit/router",
       "kind": "router",
       "status": "measured",
-      "checks": ["audit-router-selected"],
+      "hostLimitations": {
+        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
+      },
+      "checks": ["audit-router-selected", "audit-router-skipped"],
       "hostSupport": { "codex": "supported" }
     },
     {
@@ -257,23 +263,6 @@
         "plan-ordered",
         "plan-expectations",
         "plan-only-no-files"
-      ],
-      "hostSupport": {
-        "codex": "supported"
-      }
-    },
-    {
-      "id": "engineering/audit",
-      "kind": "reference",
-      "status": "measured",
-      "hostLimitations": {
-        "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
-      },
-      "checks": [
-        "audit-reference-selected",
-        "engineering-audit-skipped",
-        "audit-evidence-cited",
-        "no-fixes-without-scope"
       ],
       "hostSupport": {
         "codex": "supported"

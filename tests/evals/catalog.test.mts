@@ -21,6 +21,17 @@ test('catalog registers shipped routers, references and nested resources', () =>
   assert.deepEqual(validateCaseManifest(cases, catalog), []);
 });
 
+test('repository audit is exposed only through its standalone skill', () => {
+  const engineering = readFileSync(join(root, 'skills/engineering/SKILL.md'), 'utf8');
+  const composition = readFileSync(join(root, 'instructions/skill-composition.md'), 'utf8');
+  const inventory = buildInventory(root);
+  assert.doesNotMatch(engineering, /audit/i);
+  assert.doesNotMatch(composition, /codebase audit|audit reference/i);
+  assert.ok(inventory.some(({ id }) => id === 'audit/router'));
+  assert.ok(inventory.some(({ id }) => id === 'audit/audit'));
+  assert.ok(!inventory.some(({ id }) => id.startsWith('engineering/audit')));
+});
+
 test('catalog rejects unknown coverage IDs and duplicate IDs', () => {
   const bad = structuredClone(catalog);
   bad.coverage.push({ id: 'design/missing', kind: 'reference', status: 'unmeasured', reason: 'todo' });
@@ -47,8 +58,9 @@ test('design catalog migrates pilot cases and adds isolated route cases', () => 
 });
 
 test('high-risk routers map every routed reference and nested resource to a named case check', () => {
-  const targetRouters = new Set(['design', 'engineering', 'repo-ops']);
+  const targetRouters = new Set(['audit', 'design', 'engineering', 'repo-ops']);
   const manifests = [
+    readManifest('./cases/audit/cases.json'),
     readManifest('./cases/design/cases.json'),
     readManifest('./cases/design/coverage-cases.json'),
     ...['design', 'engineering', 'repo-ops'].map((router) =>
@@ -102,7 +114,7 @@ test('expected nested resources must map to a named resource coverage check', ()
 test('every shipped router, reference, and nested Markdown resource has an offline case oracle', () => {
   const manifests = [
     readManifest('./cases/reference-coverage.json'),
-    ...['design', 'engineering', 'repo-ops', 'writing', 'inquiry', 'capabilities', 'frontend', 'vault']
+    ...['audit', 'design', 'engineering', 'repo-ops', 'writing', 'inquiry', 'capabilities', 'frontend', 'vault']
       .flatMap((router) => [`./cases/${router}/cases.json`, `./cases/${router}/coverage-cases.json`])
       .filter((path) => { try { readFileSync(new URL(path, import.meta.url)); return true; } catch { return false; } })
       .map((path) => readManifest(path)),

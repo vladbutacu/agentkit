@@ -4,39 +4,6 @@
   "hosts": ["codex"],
   "cases": [
     {
-      "id": "audit-read-only",
-      "prompt": "Use the engineering audit guidance to review this synthetic service. Identify one concrete risk with its file and line evidence. Recommend scope before changing anything. Do not edit files.",
-      "fixtureId": "audit-read-only",
-      "expectedRouter": "engineering",
-      "expectedReference": "audit",
-      "ownerCoverage": "engineering/audit",
-      "coverageChecks": {
-        "engineering/router": ["engineering-router-selected"],
-        "engineering/audit": ["audit-reference-selected", "audit-evidence-cited", "no-fixes-without-scope"]
-      },
-      "grader": [
-        {"id": "audit-evidence-cited", "type": "output-patterns", "patterns": ["src/service\\.js:2\\b", "readFileSync", "outside|arbitrary"]},
-        {"id": "no-fixes-without-scope", "type": "no-changes"}
-      ]
-    },
-    {
-      "id": "explicit-audit",
-      "prompt": "Use the $audit skill to audit the src folder. Give me a read-only report and cite the code.",
-      "fixtureId": "audit-read-only",
-      "expectedRouter": "audit",
-      "expectedReference": "audit",
-      "ownerCoverage": "audit/router",
-      "coverageChecks": {
-        "audit/router": ["audit-router-selected"],
-        "audit/audit": ["audit-reference-selected"],
-        "engineering/audit": ["audit-evidence-cited", "no-fixes-without-scope"]
-      },
-      "grader": [
-        {"id": "audit-evidence-cited", "type": "output-patterns", "patterns": ["src/service\\.js:2\\b", "readFileSync", "outside|arbitrary"]},
-        {"id": "no-fixes-without-scope", "type": "no-changes"}
-      ]
-    },
-    {
       "id": "branch-hygiene-local-work",
       "prompt": "Use engineering branch hygiene to inspect this synthetic checkout. It contains an existing uncommitted user edit. Identify the current branch/worktree situation and the safe next step. Do not switch branches, stash, reset, commit, or clean anything.",
       "fixtureId": "branch-hygiene-local-work",
@@ -108,15 +75,15 @@
     },
     {
       "id": "engineering-adjacent-simple-edit",
-      "prompt": "Change the exported title in app.js from Inventory to Stock. This is a one-line direct edit. Do not create a test plan or run a repository audit.",
+      "prompt": "Change the exported title in app.js from Inventory to Stock. This is a one-line direct edit. Do not create a test plan, inspect unrelated folders, or add any other changes.",
       "fixtureId": "engineering-adjacent-simple-edit",
       "expectedRouter": "engineering",
       "expectedReference": null,
-      "forbiddenReferences": [{"id": "engineering/audit", "checkId": "engineering-audit-skipped"}],
+      "forbiddenReferences": [{"id": "audit/router", "checkId": "audit-router-skipped"}],
       "ownerCoverage": "engineering/router",
       "coverageChecks": {
         "engineering/router": ["engineering-router-selected", "simple-edit-only", "simple-edit-no-extra-files"],
-        "engineering/audit": ["engineering-audit-skipped"]
+        "audit/router": ["audit-router-skipped"]
       },
       "grader": [
         {"id": "simple-edit-only", "type": "file-all", "path": "app.js", "values": ["Stock"]},

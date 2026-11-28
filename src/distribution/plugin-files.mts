@@ -66,7 +66,6 @@ export const pluginFiles = [
   "skills/design/references/writing-plans.md",
   "skills/design/scripts/to-tickets/validate-tickets.mjs",
   "skills/engineering/SKILL.md",
-  "skills/engineering/references/audit.md",
   "skills/engineering/references/branch-hygiene.md",
   "skills/engineering/references/debugging.md",
   "skills/engineering/references/engineering-mode.md",

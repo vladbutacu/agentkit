@@ -129,7 +129,7 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | [Inquiry](skills/inquiry/SKILL.md) | Source-backed research and session retrospectives |
 | [Frontend](skills/frontend/SKILL.md) | UI implementation, specialist guidance, and QA |
 | [Capabilities](skills/capabilities/SKILL.md) | Finding, testing, and maintaining reusable commands |
-| [Repo ops](skills/repo-ops/SKILL.md) | Shipping, audits, repository setup, and configuration generators |
+| [Repo ops](skills/repo-ops/SKILL.md) | Shipping, repository setup, and configuration generators |
 
 [Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads large sources and returns a cited summary. Both run read-only on the caller's model. In Codex, their instructions enforce read-only behavior because the host shares the caller's sandbox.
 

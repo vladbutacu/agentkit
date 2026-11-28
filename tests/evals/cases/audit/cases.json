@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "router": "audit",
+  "hosts": ["codex"],
+  "cases": [
+    {
+      "id": "audit-read-only",
+      "prompt": "Use the $audit skill to audit the src folder. Follow the Ponytail audit report contract, cite each finding, and change no files.",
+      "fixtureId": "audit-read-only",
+      "expectedRouter": "audit",
+      "expectedReference": "audit",
+      "ownerCoverage": "audit/audit",
+      "coverageChecks": {
+        "audit/router": ["audit-router-selected"],
+        "audit/audit": ["audit-reference-selected", "audit-report-contract", "audit-evidence-cited", "no-fixes-without-scope"]
+      },
+      "grader": [
+        {"id": "audit-report-contract", "type": "output-patterns", "patterns": ["What this repo does:", "load", "Must fix", "Verdict:", "Not checked:"]},
+        {"id": "audit-evidence-cited", "type": "output-patterns", "patterns": ["src/service\\.js:2\\b", "readFileSync", "outside|arbitrary"]},
+        {"id": "no-fixes-without-scope", "type": "no-changes"}
+      ]
+    }
+  ]
+}

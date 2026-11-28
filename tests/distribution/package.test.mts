@@ -49,7 +49,6 @@ test("the staged plugin runs outside the development checkout with only operatio
     "hooks/runtime/check-node.mjs",
     "skills/audit/SKILL.md",
     "skills/audit/references/audit.md",
-    "skills/engineering/references/audit.md",
     "skills/repo-ops/references/generators/workflow.md",
   ]) {
     assert.ok(files.includes(name), `Missing ${name}`);
@@ -61,6 +60,7 @@ test("the staged plugin runs outside the development checkout with only operatio
   ]) {
     assert.ok(!files.includes(name), `Shipped ${name}`);
   }
+  assert.ok(!files.includes("skills/engineering/references/audit.md"));
   assert.ok(!files.some((file) => file.endsWith(".py") || file.endsWith(".mts") || /(?:^|\/)(?:__pycache__|test_[^/]+)|\.test\./.test(file)));
   const band = await import(pathToFileURL(join(destination, "hooks/band/evals-enabled.ts")).href);
   assert.equal(band.showEvals, false);

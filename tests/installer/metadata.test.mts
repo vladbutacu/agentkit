@@ -105,6 +105,14 @@ test("skill frontmatter uses supported keys and stays within host limits", () =>
   }
 });
 
+test("audit skill preserves Ponytail's natural language triggers", () => {
+  const audit = readText(join(root, "skills/audit/SKILL.md"));
+  const description = frontmatter(audit, "audit").get("description") ?? "";
+  for (const trigger of ["audit this codebase", "review the whole repo", "find bloat", "what can I delete"]) {
+    assert.ok(description.includes(trigger), trigger);
+  }
+});
+
 test("each skill router lists exactly its Markdown references and no nested skills", () => {
   for (const skill of skillRoots()) {
     const name = basename(skill);
