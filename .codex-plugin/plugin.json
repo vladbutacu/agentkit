@@ -9,5 +9,9 @@
   "repository": "https://github.com/VladButacu/agentkit",
   "license": "MIT",
   "skills": "./skills/",
-  "hooks": "./hooks/codex-mode.json"
+  "hooks": "./hooks/codex-mode.json",
+  "interface": {
+    "displayName": "Agentkit",
+    "shortDescription": "Repository audits, engineering workflows, and coding agent hooks."
+  }
 }

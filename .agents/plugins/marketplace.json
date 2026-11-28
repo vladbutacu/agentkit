@@ -1,6 +1,6 @@
 {
   "name": "agentkit",
-  "interface": { "displayName": "agentkit" },
+  "interface": { "displayName": "Agentkit" },
   "plugins": [
     {
       "name": "agentkit",
