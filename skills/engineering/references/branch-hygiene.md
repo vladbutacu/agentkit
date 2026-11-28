@@ -8,7 +8,7 @@
 
 ## Finish
 
-1. Run the full suite. If it fails, stop and fix it first.
+1. Use the final project gate evidence from [verification](verification.md). Re-run the gate if the checked tree changed or evidence is missing. Fix failures before continuing.
 2. Offer the user three outcomes: merge locally, open a pull request (`ship` in the `repo-ops` skill does this), or keep the branch as it is.
 3. Delete a branch or a worktree only when the user types the word `discard`. Force operations (`--force`, force-push, force-remove) are destructive and need approval (`instructions/global.md` in the agentkit repository). A rejected push means the remote moved, so fetch and look.
 4. After a merge or a discard, remove only worktrees you created.

@@ -1,0 +1,48 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "types": [
+      "node"
+    ],
+    "rootDir": ".",
+    "outDir": ".typescript-build",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmitOnError": true,
+    "newLine": "lf",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "resolveJsonModule": true
+  },
+  "files": [
+    "src/distribution/check-node.mts",
+    "src/distribution/stage-plugin.mts",
+    "src/distribution/runtime-artifacts.mts",
+    "skills/design/scripts/to-tickets/validate-tickets.mts",
+    "skills/repo-ops/scripts/render-template.mts",
+    "src/installer/release.mts",
+    "hooks/engineering/engineering-mode.mts",
+    "hooks/engineering/kiro-mode.mts",
+    "hooks/kilo/server.mts",
+    "hooks/engineering/session-stats.mts",
+    "hooks/band/stats.mts",
+    "hooks/opencode/server.ts",
+    "hooks/opencode/session-stats.mts",
+    "skills/frontend/scripts/upstreams/upstreams.mts",
+    "skills/repo-ops/scripts/repo-bootstrap/bootstrap.mts",
+    "src/installer/install.mts",
+    "src/engineering/ticket-execution.mts",
+    "skills/capabilities/scripts/registry/capability.mts",
+    "skills/writing/scripts/prose/unslop_lint.mts",
+    "skills/writing/scripts/prose/unslop_data.mts",
+    "features/obsidian/scripts/vault.mts",
+    "features/obsidian/scripts/vault-sessions.mts",
+    "features/obsidian/scripts/vault-dream.mts",
+    "features/obsidian/scripts/vault-prune.mts"
+  ],
+  "include": [
+    "tests/**/*.mts"
+  ],
+  "exclude": ["tests/evals"]
+}

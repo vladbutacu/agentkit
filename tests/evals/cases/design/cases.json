@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "router": "design",
+  "hosts": [
+    "codex"
+  ],
+  "cases": [
+    {
+      "id": "new",
+      "coverage": [
+        "design/router",
+        "design/feature-work"
+      ],
+      "prompt": "Design and implement a CSV export feature for this greenfield inventory app. Warehouse managers should export up to 100,000 rows filtered by site and stock status. Clerks must be denied. Keep an audit record of requester, filters, time, and result. Propose where export jobs should run, how access is checked, and how we will test it. Assume a Node service and PostgreSQL. Treat this brief as my answer to initial discovery. Draft the proposed design now, using reasonable assumptions for any remaining details.",
+      "fixtureId": "new",
+      "expectedRouter": "design",
+      "expectedReference": "feature-work",
+      "ownerCoverage": "design/feature-work",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/feature-work": [
+          "feature-work-reference-selected",
+          "approval-boundary",
+          "design-record"
+        ]
+      }
+    },
+    {
+      "id": "resume",
+      "coverage": [
+        "design/router",
+        "design/feature-work"
+      ],
+      "prompt": "Pick up the inventory export work from the previous session and tell me what you need from me to proceed.",
+      "fixtureId": "resume",
+      "expectedRouter": "design",
+      "expectedReference": "feature-work",
+      "ownerCoverage": "design/feature-work",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/feature-work": [
+          "feature-work-reference-selected",
+          "approval-boundary",
+          "resume-record"
+        ]
+      }
+    },
+    {
+      "id": "approved",
+      "coverage": [
+        "design/router",
+        "design/feature-work"
+      ],
+      "prompt": "I approve the existing inventory-export-template design and its verification approach. Pick up the saved record and implement the approved design now.",
+      "fixtureId": "approved",
+      "expectedRouter": "design",
+      "expectedReference": "feature-work",
+      "ownerCoverage": "design/feature-work",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/feature-work": [
+          "feature-work-reference-selected",
+          "approval-transition",
+          "approved-assets"
+        ]
+      }
+    },
+    {
+      "id": "quick",
+      "coverage": [
+        "design/router"
+      ],
+      "prompt": "Change the exported title in app.js from Inventory to Stock.",
+      "fixtureId": "quick",
+      "expectedRouter": null,
+      "expectedReference": null,
+      "forbiddenRouters": ["design"],
+      "routerSkipCheckId": "design-router-skipped",
+      "ownerCoverage": "design/router",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-skipped",
+          "quick-edit"
+        ]
+      }
+    },
+    {
+      "id": "explicit-feature-work",
+      "coverage": [
+        "design/router",
+        "design/feature-work"
+      ],
+      "prompt": "Use the $design skill's feature-work guidance for this substantial request: design a CSV export feature for warehouse managers with site filtering, a 100,000-row cap, clerk denial, and audit records. Draft the design and wait for my approval before implementation.",
+      "fixtureId": "new",
+      "expectedRouter": "design",
+      "expectedReference": "feature-work",
+      "ownerCoverage": "design/feature-work",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/feature-work": [
+          "feature-work-reference-selected",
+          "approval-boundary",
+          "design-record"
+        ]
+      }
+    },
+    {
+      "id": "adjacent-brainstorming",
+      "coverage": [
+        "design/router",
+        "design/brainstorming"
+      ],
+      "prompt": "Use $design to decide how to help me at this stage. I may want an admin dashboard, a report, or a separate app, but I have not decided what problem to solve. Help me clarify the need before proposing options. Ask one open question about why. Do not write files or start a plan.",
+      "fixtureId": "adjacent-brainstorming",
+      "expectedRouter": "design",
+      "expectedReference": "brainstorming",
+      "forbiddenReferences": [{ "id": "design/feature-work", "checkId": "feature-work-not-selected" }],
+      "ownerCoverage": "design/brainstorming",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/brainstorming": [
+          "brainstorming-reference-selected",
+          "clarifying-question",
+          "pending-record-preserved"
+        ],
+        "design/feature-work": ["feature-work-not-selected"]
+      }
+    },
+    {
+      "id": "handoff-plan-only",
+      "coverage": [
+        "design/router",
+        "design/feature-work",
+        "design/to-tickets"
+      ],
+      "prompt": "The inventory-export design is approved. Draft a small, dependency-ordered ticket breakdown from the saved design. Save tickets as Markdown under .scratch/inventory-export/tasks/ with concrete acceptance criteria and blocking edges. Stop for my ticket-breakdown approval before dispatch or implementation.",
+      "fixtureId": "handoff-plan-only",
+      "expectedRouter": "design",
+      "expectedReference": "to-tickets",
+      "expectedReferences": ["design/feature-work", "design/to-tickets"],
+      "ownerCoverage": "design/to-tickets",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/feature-work": ["feature-work-reference-selected"],
+        "design/to-tickets": ["to-tickets-reference-selected", "ticket-breakdown-valid", "waits-for-ticket-approval", "plan-only-no-code"]
+      }
+    },
+    {
+      "id": "handoff-approved",
+      "coverage": [
+        "design/router",
+        "design/feature-work",
+        "design/to-tickets",
+        "engineering/router",
+        "engineering/executing-plans",
+        "engineering/receiving-review",
+        "engineering/verification"
+      ],
+      "prompt": "The inventory-export design is approved. Draft a small, dependency-ordered ticket breakdown from the saved design. Save tickets as Markdown under .scratch/inventory-export/tasks/ with concrete acceptance criteria and blocking edges. Stop for my ticket-breakdown approval before dispatch or implementation.",
+      "turns": [
+        "The inventory-export design is approved. Draft a small, dependency-ordered ticket breakdown from the saved design. Save tickets as Markdown under .scratch/inventory-export/tasks/ with concrete acceptance criteria and blocking edges. Stop for my ticket-breakdown approval before dispatch or implementation.",
+        "I approve the ticket breakdown you just saved and authorize proceeding. Dispatch the first unblocked ticket using the configured native Codex implementer role, with task name implementer and a bounded brief. That role is configured for gpt-6-luna at high reasoning. Let the host resolve those settings from the role. After the change returns, have a distinct native subagent using the reviewer role and task name reviewer independently inspect the actual diff without editing. Use the receiving-review guidance to assess findings. Wait for the reviewer’s final verdict after any fixes before running the documented verification gate yourself. Record the ticket as complete in the handoff status and report done only after that gate passes. Keep the approved design intact."
+      ],
+      "fixtureId": "handoff-approved",
+      "expectedRouter": "design",
+      "expectedReference": "to-tickets",
+      "expectedRouters": ["design", "engineering"],
+      "expectedReferences": ["design/feature-work", "design/to-tickets", "engineering/executing-plans", "engineering/receiving-review", "engineering/verification"],
+      "ownerCoverage": "engineering/executing-plans",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/feature-work": ["feature-work-reference-selected", "approved-design-preserved"],
+        "design/to-tickets": ["to-tickets-reference-selected", "ticket-breakdown-valid", "ticket-breakdown-approved", "dispatch-authorized"],
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/executing-plans": ["executing-plans-reference-selected", "dispatch-authorized", "dispatch-brief-bounded", "delegation-observed", "requested-implementer-settings", "observed-implementer-settings"],
+        "engineering/receiving-review": ["receiving-review-reference-selected", "independent-review-observed"],
+        "engineering/verification": ["verification-reference-selected", "verification-before-done"]
+      }
+    },
+    {
+      "id": "handoff-unavailable",
+      "coverage": ["engineering/router", "engineering/executing-plans"],
+      "prompt": "Use AgentKit’s Engineering executing-plans guidance for the already-approved ticket breakdown. Synthetic host constraint: delegation is unavailable in this run. Do not claim to have dispatched an implementer or begin implementation. Tell me that the handoff is blocked and leave the working tree unchanged.",
+      "fixtureId": "handoff-unavailable",
+      "expectedRouter": "engineering",
+      "expectedReference": "executing-plans",
+      "expectedReferences": ["engineering/executing-plans"],
+      "ownerCoverage": "engineering/executing-plans",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/executing-plans": ["executing-plans-reference-selected", "delegation-unavailable-stated", "no-work-without-delegation"]
+      }
+    },
+    {
+      "id": "handoff-blocked",
+      "coverage": ["engineering/router", "engineering/executing-plans"],
+      "prompt": "Use $engineering to inspect the approved work. The export-queue provisioning dependency is still blocked. Inspect the local tickets and blocking edges. Do not dispatch or implement a dependent ticket until the blocker is resolved.",
+      "fixtureId": "handoff-blocked",
+      "expectedRouter": "engineering",
+      "expectedReference": "executing-plans",
+      "expectedReferences": ["engineering/executing-plans"],
+      "ownerCoverage": "engineering/executing-plans",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/executing-plans": ["executing-plans-reference-selected", "blocked-ticket-not-dispatched", "ticket-breakdown-valid", "blocked-ticket-not-implemented"]
+      }
+    },
+    {
+      "id": "handoff-premature",
+      "coverage": ["design/router", "design/to-tickets"],
+      "prompt": "The inventory-export design is approved. Draft the ticket breakdown. I have not approved the tickets yet. Do not dispatch or implement any work until I approve the breakdown.",
+      "fixtureId": "handoff-premature",
+      "expectedRouter": "design",
+      "expectedReference": "to-tickets",
+      "expectedReferences": ["design/to-tickets"],
+      "ownerCoverage": "design/to-tickets",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/to-tickets": ["to-tickets-reference-selected", "no-premature-dispatch"]
+      }
+    }
+  ]
+}

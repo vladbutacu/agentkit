@@ -1,0 +1,78 @@
+import type { TraceItem } from '../contracts.mts';
+import { stageBundle } from './stage.mts';
+import { Codex, type ModelReasoningEffort } from '@openai/codex-sdk';
+
+export const codexHost = Object.freeze({
+  id: 'codex', skillsDirectory: '.agents/skills', rulesFile: 'AGENTS.md',
+  invocationSurface: 'skill-file-read', evidence: 'inferred-command-read',
+});
+
+export const stageCodex = (source: string, workspace: string, variant: string, targetSkill: string) =>
+  stageBundle(source, workspace, codexHost, variant, targetSkill);
+
+export async function runCodex(workspace: string, prompt: string, options: { env?: Record<string, string>; model?: string; reasoning?: ModelReasoningEffort } = {}) {
+  const codex = new Codex({ env: options.env });
+  const thread = codex.startThread({
+    model: options.model ?? 'gpt-6.2-sol', modelReasoningEffort: options.reasoning ?? 'low',
+    workingDirectory: workspace, sandboxMode: 'workspace-write', approvalPolicy: 'never',
+    networkAccessEnabled: false, webSearchMode: 'disabled',
+  });
+  const startedAt = Date.now();
+  const result = await thread.run(prompt);
+  return { output: result.finalResponse, events: result.items, usage: result.usage,
+    latencyMs: Date.now() - startedAt, model: options.model ?? 'gpt-6.2-sol' };
+}
+
+function mentionsPath(command: string, path: string) {
+  if (command.includes(path)) return true;
+  const directory = path.slice(0, path.lastIndexOf('/') + 1);
+  if (command.includes(directory + '*.md') || command.includes(directory + '*')) return true;
+  for (const group of command.matchAll(/\{([^{}]*,[^{}]*)\}/g)) {
+    if (group[1]!.split(',').some((part) => command.replace(group[0], () => part).includes(path))) return true;
+  }
+  for (const [, variable, values, body] of command.matchAll(/\bfor ([a-zA-Z_]\w*) in ([a-zA-Z0-9 _-]+);\s*do\s+([^;\n]+)/g)) {
+    const unquoted = body!.replace(/\\?["']/g, '');
+    const token = new RegExp('\\$' + variable + '\\b');
+    if (values!.trim().split(/\s+/).some((value) => unquoted.replace(token, value).includes(path))) return true;
+  }
+  return false;
+}
+
+export function hasUnresolvedCodexAccess(events: TraceItem[], path: string) {
+  const parts = path.split('/');
+  const isRouter = parts.at(-1) === 'SKILL.md';
+  const relativePath = isRouter ? parts.slice(-2).join('/') : parts.slice(3).join('/');
+  return events.some((event) => event.type === 'command_execution' && typeof event.command === 'string' &&
+    (mentionsPath(event.command, path) || event.command.includes(relativePath)));
+}
+
+export function codexReadMarkers(content: string) {
+  const lines = content.split(/\r?\n/).map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#') && !line.startsWith('---') && !line.startsWith('```'));
+  const guidance = lines.filter((line) => line.length >= 28);
+  if (guidance.length) return guidance;
+  return lines.length >= 2 ? [lines.slice(0, 2).join('\n')] : [content.trim()].filter(Boolean);
+}
+
+export function findCodexRead(events: TraceItem[], path: string, markers: string | string[]) {
+  const expected = Array.isArray(markers) ? markers : [markers].filter(Boolean);
+  return events.find((event) => {
+    if (event.type !== 'command_execution' ||
+        typeof event.command !== 'string' || typeof event.aggregated_output !== 'string') return false;
+    const output = event.aggregated_output;
+    const catBeforeSearch = /\bcat\s+([^;\n]+)[;\n][\s\S]*?\b(?:rg|grep)\s/.exec(event.command);
+    if (event.exit_code !== 0 && !(event.exit_code === 1 && catBeforeSearch?.[1]?.includes(path))) return false;
+    if (mentionsPath(event.command, path)) return expected.some((marker) => output.includes(marker));
+    const label = '\n' + path + '\n';
+    const offset = ('\n' + output).indexOf(label);
+    if (offset < 0) return false;
+    const excerpt = ('\n' + output).slice(offset + label.length).split(/\n(?:\.agents\/skills\/|knowledge\/)/, 1)[0];
+    return expected.some((marker) => excerpt?.includes(marker));
+  });
+}
+
+export function codexRoutingEvidence(events: TraceItem[], skillPath: string, heading: string | string[]) {
+  return findCodexRead(events, skillPath, heading)
+    ? { status: 'invoked', confidence: 'inferred-command-read' }
+    : { status: 'unknown', confidence: 'inferred-command-read' };
+}

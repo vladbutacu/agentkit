@@ -1,0 +1,3 @@
+# Copy to $CODEX_HOME/agentkit-implementer.config.toml to use with --profile agentkit-implementer.
+model = "gpt-6-luna"
+model_reasoning_effort = "high"

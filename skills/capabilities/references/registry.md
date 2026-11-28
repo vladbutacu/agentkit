@@ -1,6 +1,6 @@
 # Registry
 
-The store's command surface. From this skill's folder, run `python3 scripts/registry/capability.py --root <project> <command>`:
+The store's command surface. From this skill's folder, run `node scripts/registry/capability.mjs --root <project> <command>`:
 
 | Command | What it does |
 | :--- | :--- |

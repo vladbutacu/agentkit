@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const scripts = fileURLToPath(new URL("../../features/obsidian/scripts/", import.meta.url));
+
+test("installed prune and dream commands read the configured vault and preserve the state contract", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "agentkit vault "));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const vault = join(home, "knowledge");
+  mkdirSync(join(vault, ".obsidian"), { recursive: true });
+  mkdirSync(join(vault, "10 Notes"));
+  writeFileSync(join(vault, "AGENTS.md"), "# Rules\n");
+  writeFileSync(join(vault, "10 Notes", "Old.md"), "---\nupdated: 2000-01-01\n---\nOld\n");
+  const env = { ...process.env, HOME: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"),
+    CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") };
+  const init = spawnSync("git", ["init", "-q", vault], { encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  const invoke = (file: string, ...args: string[]) => spawnSync(process.execPath, [join(scripts, file), ...args], { env, encoding: "utf8" });
+  const scan = invoke("vault-prune.mjs", "candidates");
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(JSON.parse(scan.stdout).map((note: { note: string }) => note.note), ["Old"]);
+  const prepared = invoke("vault-dream.mjs", "prepare");
+  assert.equal(prepared.status, 0, prepared.stderr);
+  assert.equal(JSON.parse(prepared.stdout).vault, vault);
+  assert.equal(JSON.parse(prepared.stdout).digest, null);
+  const finish = invoke("vault-dream.mjs", "finish");
+  assert.equal(finish.status, 0, finish.stderr);
+  const state = JSON.parse(readFileSync(join(home, "state", "agentkit", "vault", "dream-state.json"), "utf8"));
+  assert.equal(typeof state.last_run, "number");
+  assert.ok(!("dirty" in state));
+});

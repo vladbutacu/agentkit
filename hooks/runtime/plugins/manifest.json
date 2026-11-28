@@ -1,0 +1,8 @@
+{
+  "$schema": "./manifest.schema.json",
+  "desloppify": {
+    "repository": "https://github.com/peteromallet/desloppify.git",
+    "cli": true,
+    "description": "codebase health scans and the cleanup queue"
+  }
+}

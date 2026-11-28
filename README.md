@@ -5,239 +5,193 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/VladButacu/agentkit/badge)](https://scorecard.dev/viewer/?uri=github.com/VladButacu/agentkit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**agentkit** gives every coding agent on your machine the same skills, and the same instructions wherever the tool reads an instruction file.
+[Install](#install) · [Supported tools](#supported-tools) · [Skills and subagents](#skills-and-subagents) · [Runtime and features](#runtime-and-optional-features) · [Update and uninstall](#update-and-uninstall)
 
-Edit a rule or a skill once, in this repository. Every installed tool receives the parts it can read, in the form it already reads them. Tools that are not installed get nothing.
-
-<img src="assets/distribution.svg" alt="One repository delivers skills and subagents, and plugins, to every coding agent you run" width="680">
-
-## Supported tools
-
-| Tool | Skills | Native plugins | Plugin paths | Instruction file | Update hook | Subagents | Custom agent |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logos/codex-dark.svg"><img src="assets/logos/codex.svg" width="24" height="24" alt=""></picture> **Codex** | ✅ | ✅ | | ✅ | | ✅ | |
-| <img src="assets/logos/claude-code.svg" width="24" height="24" alt=""> **Claude Code** | ✅ | ✅ | | ✅ | ✅ | ✅ | |
-| <img src="assets/logos/opencode.svg" width="24" height="24" alt=""> **OpenCode** | ✅ | | ✅ | | | ✅ | |
-| <img src="assets/logos/cursor.svg" width="24" height="24" alt=""> **Cursor** | ✅ | ✅ | | | | ✅ | |
-| <img src="assets/logos/kilo-code.svg" width="24" height="24" alt=""> **Kilo Code** | ✅ | | | | | ✅ | |
-| <img src="assets/logos/kiro.svg" width="24" height="24" alt=""> **Kiro IDE** | ✅ | | | | | ✅ | |
-| <img src="assets/logos/kiro.svg" width="24" height="24" alt=""> **Kiro CLI** | ✅ | | | ✅ | | ✅ | ✅ |
-| <img src="assets/logos/kiro-crew.svg" width="24" height="24" alt=""> **Kiro Crew** | ✅ | | | | | | |
+<img src="assets/distribution.svg" alt="One Agentkit setup shares skills, instructions, and subagents across Codex, Claude Code, Cursor, Kiro, Kilo Code, and OpenCode." width="740">
 
 ## Install
 
-Requires git and Python 3.11 or later, on macOS, Linux or Windows.
+Requires **Git and Node.js 26.13.1 or newer within Node.js 26** on macOS, Linux, or Windows. Make `node` available on your coding tools' PATH.
 
-Ask your coding agent to do it:
+**Ask your coding agent** with this prompt.
 
 ```text
-Install agentkit from github.com/VladButacu/agentkit. Follow its README, including the install wizard: ask me each question yourself and never answer for me.
+Install agentkit from its GitHub release package. Follow its README and ask me each install question yourself.
 ```
 
-Or run it yourself. On macOS and Linux:
+**Install manually** by downloading `agentkit.tar.gz` from the [latest release](https://github.com/VladButacu/agentkit/releases/latest). Run the commands from your download directory. Already installed? See [Update and uninstall](#update-and-uninstall).
+
+**macOS or Linux**
 
 ```sh
-git clone https://github.com/VladButacu/agentkit ~/.agentkit
+tar -xzf agentkit.tar.gz
+mv agentkit ~/.agentkit
 sh ~/.agentkit/install.sh
 ```
 
-On Windows, in PowerShell:
+**Windows (PowerShell)**
 
 ```powershell
-git clone https://github.com/VladButacu/agentkit $HOME\.agentkit
-py $HOME\.agentkit\scripts\install.py
+tar.exe -xzf agentkit.tar.gz
+Move-Item agentkit $HOME\.agentkit
+node $HOME\.agentkit\hooks\runtime\install.mjs
 ```
 
-### Install questions
+<details>
+<summary>Install choices and wizard for agents</summary>
 
-The installer asks up to three questions and remembers the answers.
+From the install directory, run `sh install.sh --status` or, on Windows, `node hooks\runtime\install.mjs --status`. This read-only call returns the next question as JSON with `step`, `question`, `options`, and the answer `flag`. The `free_text` and `multiple` fields tell you which answers to accept.
 
-### Install wizard for agents
+1. Show the options using your question tool. Let the user choose every answer, including defaults.
+2. Rerun `--status` with all answers supplied as flags until `step` is `done`.
+3. Summarize the choices and get the user's agreement. Run the installer with the flags in `run_with`.
 
-An agent that installs agentkit walks the user through the questions, one step at a time, and never answers for them.
+Without `--status`, the installer stops and prints the first unanswered question. Ask the user and rerun with its flag. The installer remembers answers and asks once about a new plugin added by an update.
 
-1. Run `sh install.sh --status` (on Windows, `py scripts\install.py --status`). It changes nothing and prints the next unanswered question as JSON: `step`, `question`, `options`, the `flag` that carries the answer, and whether the user may type their own answer (`free_text`) or pick several options (`multiple`).
-2. Ask the user that question with your own question tool, showing the options. Do not pick for them, including the defaults.
-3. Run `--status` again with every answer so far added as flags. Repeat until `step` is `done`.
-4. Tell the user what they chose. When they agree, run `sh install.sh` with the flags in `run_with`.
-
-The steps are plugins and features, then, if the user chose the Obsidian vault, the agent that runs the nightly dream, its model and its time, then what to do with instruction files the user already wrote. The wizard offers only the agent CLIs found on the machine. An agent never offers, writes or passes `--dream-command` itself: a custom command is for a user who types it.
-
-Without `--status`, the installer stops at the first unanswered question and prints it. Ask the user, then rerun with the matching flag.
-
-| Question | Flag |
+| Choice | Flags |
 | --- | --- |
-| Which optional plugins and features to install, including the Obsidian knowledge vault. A plugin added in an update is asked about once | `--plugins ponytail,obsidian`, `all` or `none` |
-| With the Obsidian feature: which agent CLI and model run the nightly vault dream, and when | `--dream codex --dream-model <id or default> --dream-time 03:00`, `--dream-command '<command>'` or `--dream none` |
-| What to do with an `AGENTS.md` or `CLAUDE.md` you already wrote | `--instructions keep`, `append` or `replace` (yours is backed up first) |
+| Optional plugins and features | `--plugins desloppify,obsidian`, `all`, or `none` |
+| Nightly Obsidian dream | `--dream codex --dream-model <id or default> --dream-time 03:00` or `--dream none`. The wizard offers installed CLIs. A user can enter `--dream-command '<command>'` directly. Agents leave this flag to the user. |
+| Existing `AGENTS.md` or `CLAUDE.md` | Pass `--instructions` with `keep`, `append`, or `replace`. Rewrites are backed up. |
+| Install for specific tools | `--tools codex,claude` |
 
-Any clone location works. To limit the install to some tools, pass `--tools codex,claude`. If you move the clone, run the installer again.
+</details>
 
-### How agentkit itself is delivered
+<details>
+<summary>Native delivery and plugin-only installs</summary>
 
-The full installer also installs agentkit's own skills through each tool's native plugin channel, where the tool has one:
+For native delivery, the installer registers the package as a local marketplace and installs `agentkit@agentkit` in Claude Code and Codex. Cursor gets a managed copy at `~/.cursor/plugins/local/agentkit`. Run **Developer: Reload Window** in Cursor.
 
-- Claude Code and Codex get a marketplace install.
-- Cursor gets a clone pinned to your release tag at `~/.cursor/plugins/local/agentkit`. Then run Developer: Reload Window.
+Codex and Cursor use links when another installed tool already reads `~/.agents/skills`, so skills load once. Use `--delivery links` to choose links for every host. Keep the package at a permanent path.
 
-These tools version the skills themselves, show their own update notices, and list agentkit in `/plugin` like any other plugin.
-
-One rule guards the shared skills root. Codex or Cursor gets the native channel only when no other installed tool also reads `~/.agents/skills`. Otherwise a native plugin and the shared root would load every skill twice. In that case the installer says so and uses links instead. Pass `--delivery links` to opt out everywhere.
-
-To install only the plugin, without instruction files, third-party plugins or other tools, run these by hand:
+For a plugin-only install, extract to `~/.agentkit` and register the package with the host.
 
 ```sh
 # Claude Code
-claude plugin marketplace add VladButacu/agentkit
+claude plugin marketplace add "$HOME/.agentkit"
 claude plugin install agentkit@agentkit
 
-# Cursor: clone into the local plugin folder, then run Developer: Reload Window
-git clone https://github.com/VladButacu/agentkit ~/.cursor/plugins/local/agentkit
+# Codex
+codex plugin marketplace add "$HOME/.agentkit"
+codex plugin add agentkit@agentkit
 ```
 
-## What the installer changes
+For Cursor, place the extracted package at `~/.cursor/plugins/local/agentkit` and reload the window.
 
-| What | Where |
-| --- | --- |
-| Skills | Linked into each installed tool's skills folder: `~/.agents/skills` for Codex, Cursor, Kilo Code and OpenCode, `~/.claude/skills`, `~/.kiro/skills`, and Kiro Crew's `extra_paths` |
-| Subagents | Each agent in `agents/`, written in the tool's own format to `~/.codex/agents`, `~/.kiro/agents`, `~/.config/opencode/agents` and `~/.config/kilo/agents`, and to `~/.claude/agents` and `~/.cursor/agents` unless the native plugin carries them. No copy names a model |
-| Instructions | A marked `agentkit:begin` block in `~/.claude/CLAUDE.md` that imports this repository's `instructions/global.md`, a copy in `~/.codex/AGENTS.md`, and a `file://` resource in Kiro CLI's agent spec |
-| Plugins | Native plugins in Codex and Claude Code, linked skills elsewhere, checkouts in `~/.local/share/agentkit/plugins/` |
-| Desloppify CLI | An isolated venv, only when `desloppify` is not already installed |
-| Self-delivery | agentkit's own skills as a native plugin in Claude Code and Codex and a pinned clone in `~/.cursor/plugins/local/agentkit`, or plain links; the resolution is remembered in `~/.local/state/agentkit/delivery.json` |
-| Plugin pins | The commit each third-party checkout resolved to, in `~/.local/state/agentkit/checkouts.json` |
-| Update hook | A Claude Code `SessionStart` hook that checks once a day for a newer release tag, prints the notice and shows one operating-system notification |
-| Python launcher | `~/.local/share/agentkit/bin/python`, which every hook and schedule below starts. It picks the first Python 3.11 or later each time, so upgrading Python breaks nothing |
-| Vault dream | With the Obsidian feature: the nightly dream in launchd, a systemd user timer or Task Scheduler. An install also removes the vault lifecycle hooks that earlier releases registered |
-| Claude settings | Removes `skillOverrides` entries that hide agentkit skills |
+</details>
 
-Links are symlinks on macOS and Linux, and directory junctions on Windows. Neither needs admin rights. Where no link can be made, the skill is copied and refreshed on every run.
+## Supported tools
 
-The installer only replaces files and links it created. It backs up every file it rewrites to `~/.local/state/agentkit/backups/`. It prints a `PENDING` line for anything that needs you.
+All listed tools receive skills. Native delivery depends on the installer settings above.
 
-### Things to know
-
-- The update hook runs code from the clone in your Claude sessions. Whatever you pull into the clone therefore runs in those sessions. To turn the hook off, delete its entry in `~/.claude/settings.json`.
-- Uninstalling removes a native agentkit plugin through its tool's own plugin command and deletes the Cursor clone the installer created.
-
-## Skills
-
-Each skill is a domain router in `skills/<domain>/SKILL.md`; the optional vault router lives in `features/obsidian/vault/SKILL.md`. A routing table points to one reference file per task under `references/`, and an agent opens only the references that match the request. An agent loads a router when its description matches the task.
-
-`repo-ops` runs only when you name it.
-
-| Skill | References |
-| --- | --- |
-| `engineering` | `tdd` enforces a failing test first. `debugging` finds the root cause before any fix. `verification` demands fresh evidence before a done claim. `receiving-review` checks feedback against the code. `executing-plans` runs a plan task by task with a fresh review each. `branch-hygiene` covers worktrees and finishing a branch |
-| `design` | `brainstorming` agrees a design before any code. `writing-plans` turns it into a plan. `codebase-design` shapes module interfaces, boundaries and test seams. `domain-modeling` settles domain terms, keeps a glossary and records architecture decisions. `to-tickets` publishes an approved plan as tracker issues or local tickets |
-| `writing` | `prose` drafts or revises anything a person reads, with an evidence pass and a voice pass. `release-notes` turns a changelog entry into user-facing notes. `writing-for-agents` improves `AGENTS.md`, `CLAUDE.md` and other agent-facing documents |
-| `inquiry` | `research` investigates a question across primary sources. `retro` reviews a coding session for recurring mistakes and proposes fixes to the setup |
-| `frontend` | `workflow` runs the create, improve or review pipeline and picks the specialists. `specialist-map` fetches the pinned third-party specialists. `qa-gates` holds the final functional, responsive, accessibility, visual, performance and motion gates |
-| `capabilities` | `reuse` finds and runs the repository's tested capabilities before repeated deterministic work. `extraction` decides whether a finished workflow becomes one. `registry` documents the `capability` script, which tests, promotes, disables and reports them, and refuses to promote on failing tests or secret-looking files |
-| `repo-ops` | `ship` takes changes through branch, gate, pull request and CI, and stops before merge. `desloppify` runs health scans. `repo-bootstrap` sets up `AGENTS.md`, a one-line `CLAUDE.md`, `.agents/skills/` and `AGENTS.local.md`. `makefile-generator` and `pyproject-generator` render a Makefile or `pyproject.toml` from templates |
-
-## Subagents
-
-Two read-only helpers that skills dispatch when separate context helps.
-
-| Subagent | What it does |
-| --- | --- |
-| `blind-reviewer` | Judges an artifact against a rubric without seeing the conversation that produced it, with read-only tools. `prose`, `desloppify`, `vault-lint`, `brainstorming`, `executing-plans` and `verification` dispatch it |
-| `scout` | Reads a lot of code, logs or notes with read-only tools and returns a cited summary, so the raw reading stays out of the caller's context. `retro`, `to-tickets`, `vault-recall`, `vault-prune` and `vault-dream` dispatch it |
-
-Each subagent runs on the model of the session that dispatches it.
-
-In Codex, subagents have no shell. They stay read-only through their instructions alone, because a Codex agent cannot narrow its parent's sandbox.
-
-## Plugins
-
-The third-party plugins are listed in `plugins/manifest.json`:
-
-| Plugin | Role | Install |
+| Tool | Skill delivery | Also included |
 | --- | --- | --- |
-| Ponytail | smallest complete implementation, YAGNI | native plugin in Codex and Claude Code, skills elsewhere |
-| Desloppify | the CLI behind the `desloppify` reference | installed when no `desloppify` executable exists |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logos/codex-dark.svg"><img src="assets/logos/codex.svg" width="24" height="24" alt=""></picture> **Codex** | Native plugin | Instruction file, subagents |
+| <img src="assets/logos/claude-code.svg" width="24" height="24" alt=""> **Claude Code** | Native plugin | Instruction file, update hook, subagents |
+| <img src="assets/logos/opencode.svg" width="24" height="24" alt=""> **OpenCode** | Skill links | Plugin paths, subagents |
+| <img src="assets/logos/cursor.svg" width="24" height="24" alt=""> **Cursor** | Native plugin | Subagents |
+| <img src="assets/logos/kilo-code.svg" width="24" height="24" alt=""> **Kilo Code** | Skill links | Subagents |
+| <img src="assets/logos/kiro.svg" width="24" height="24" alt=""> **Kiro IDE** | Skill links | Subagents |
+| <img src="assets/logos/kiro.svg" width="24" height="24" alt=""> **Kiro CLI** | Skill links | Instruction file, subagents, custom agent |
+| <img src="assets/logos/kiro-crew.svg" width="24" height="24" alt=""> **Kiro Crew** | Extra skill paths |  |
 
-- A checkout follows its upstream unless the manifest pins a `ref`, such as `"ref": "v2.1.0"`. The commit each checkout resolved to is recorded in `~/.local/state/agentkit/checkouts.json`.
-- Native plugins in Codex and Claude Code update through their own marketplace.
-- To add a plugin, read the fields in `plugins/manifest.schema.json`. An unpinned plugin means you trust its author's current upstream.
+<details>
+<summary>Files, settings, and backups created by the installer</summary>
 
-### Obsidian knowledge vault
-
-Choosing `obsidian` installs the `vault` router from `features/obsidian/`, along with the nightly dream. It is an agentkit feature, not a third-party plugin.
-
-| Reference | What it does |
+| Item | Where |
 | --- | --- |
-| `vault-setup` | Creates or adopts the vault: layout, conventions file, templates, git and the path in `AGENTS.local.md` |
-| `vault-capture` | Files decisions, findings and sources into the vault and links them into existing notes |
-| `vault-recall` | Answers from the vault with citations before an agent researches from scratch |
-| `vault-lint` | Checks the vault for orphans, missing properties, duplicates and stale claims, and proposes convention changes |
-| `vault-prune` | Finds notes that no longer hold, keeps the ones that do and proposes retiring the rest. Retired notes move to `90 System/Archive/` with their history |
-| `vault-dream` | Files what recent sessions learned that nobody captured, corrects drifted notes and keeps the index small |
+| Skills | `~/.agents/skills` for Codex, Cursor, Kilo Code, and OpenCode. Also `~/.claude/skills`, `~/.kiro/skills`, and Kiro Crew's `extra_paths`. |
+| Subagents | Host formats in `~/.codex/agents`, `~/.kiro/agents`, `~/.config/opencode/agents`, and `~/.config/kilo/agents`. Claude Code and Cursor use their native plugin or their own `agents` directory. Each runs on the caller's model. |
+| Instructions | Marked import in `~/.claude/CLAUDE.md`, copy in `~/.codex/AGENTS.md`, and a `file://` resource in Kiro CLI's agent spec. |
+| Plugins | Native in Claude Code and Codex, linked skills elsewhere. Third-party checkouts live in `~/.local/share/agentkit/plugins/`. |
+| Installer state | `delivery.json`, `checkouts.json`, and `backups/` under `~/.local/state/agentkit/`. |
+| Hooks and settings | Git installs use a daily Claude Code update check from the install directory. Disable it in `~/.claude/settings.json`. The installer also clears Claude skill overrides that hide agentkit skills. |
+| Optional setup | The Desloppify installer uses Python for an isolated environment if the CLI is missing. The Obsidian feature schedules the nightly dream and removes legacy vault lifecycle hooks. |
 
-The vault is a plain folder of Markdown in its own git repository. It is `~/knowledge` unless `AGENTS.local.md` names another path, and it opens on `Home.md`.
+Skill links use symlinks on macOS and Linux and junctions on Windows. If links are unavailable, the installer copies skills and refreshes them on each run. No admin rights are needed.
 
-| Area | What it is for you |
+The installer backs up files it rewrites and reports anything that needs your attention as `PENDING`.
+
+</details>
+
+## Skills and subagents
+
+Each skill opens the reference that fits the request. Name **repo-ops** explicitly to run it.
+
+| Skill | Use it for |
 | --- | --- |
-| `Home.md` | Your start page, bookmarked in Obsidian. **Needs you** lists what agents filed on their own: tick `approved` to accept an item, or delete it to reject it. Below it are recent notes, categories and the current focus. The optional community plugin Homepage opens it at every launch |
-| `00 Inbox/` | Notes and proposed merges, deletions or edits that wait for your approval |
-| `10 Notes/` | The knowledge itself |
-| `20 Categories/` | One hub per category, listing its notes |
-| `30 Clippings/`, `40 Daily/` | Your sources and daily notes, which agents leave alone |
-| `90 System/` | Templates, views, attachments, the agents' log and `Archive/` for retired notes |
+| [Engineering](skills/engineering/SKILL.md) | Test-first changes, debugging, verification, reviews, and branch work |
+| [Design](skills/design/SKILL.md) | Design decisions, module boundaries, planning, and tickets |
+| [Writing](skills/writing/SKILL.md) | Prose, agent instructions, and release notes |
+| [Inquiry](skills/inquiry/SKILL.md) | Source-backed research and session retrospectives |
+| [Frontend](skills/frontend/SKILL.md) | UI implementation, specialist guidance, and QA |
+| [Capabilities](skills/capabilities/SKILL.md) | Finding, testing, and maintaining reusable commands |
+| [Repo ops](skills/repo-ops/SKILL.md) | Shipping, audits, repository setup, and configuration generators |
 
-Agents edit the files directly. While Obsidian is running, they use the Obsidian CLI for backlinks and link-safe renames. The vault's own `AGENTS.md` holds its conventions, which you and your agents extend together.
+[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads large sources and returns a cited summary. Both run read-only on the caller's model. In Codex, their instructions enforce read-only behavior because the host shares the caller's sandbox.
 
-Every night the dream reads a digest of the day's Claude Code, Codex and Kiro sessions, applies what you approved (including archiving the notes you approved for retirement), files what the sessions missed into `00 Inbox/`, tidies the vault and commits.
+## Runtime and optional features
 
-### Notes on the dream
+| Feature | How to use it |
+| --- | --- |
+| Engineering mode | Starts in `full`. Use `/engineering-mode <lite\|full\|ultra\|off>` to change it for the session. |
+| Session stats | Use the Agentkit band in Claude Code or OpenCode v2. In Codex CLI, configure native fields with `/statusline` or ask “show Agentkit stats” after trusting the hooks. |
+| Repository audit | Ask for an audit in a host that loads the engineering skill. The Claude Code band also offers an audit button. |
+| Desloppify | Select it during install to use its CLI with [the audit skill](skills/repo-ops/references/desloppify.md). |
+| Obsidian vault | Select `obsidian` to get [vault skills](features/obsidian/vault/SKILL.md) and the nightly dream. |
 
-- You pick the agent CLI and model that run the dream: `claude`, `codex`, `opencode`, `kilo`, `kiro-cli` or `cursor`.
-- For any other headless agent, pass `--dream-command`. It receives the prompt as its last argument, or in place of `{prompt}`.
-- Your operating system's scheduler starts the dream. Each run uses that model's credits.
-- The log is `~/.local/state/agentkit/vault/dream.log`.
-- Agents read the vault through the `vault` skill on demand. No hook injects notes into sessions.
+<details>
+<summary>Host hooks and third-party plugins</summary>
+
+- Cursor runs engineering mode at session start and prompt submission. Kiro CLI 3.1+ and Kiro IDE 1.4.121+ use startup, prompt, and post-compaction hooks. Cursor and Kiro lack a subagent-start injection hook. Kilo applies the mode when it builds context, including child sessions and compaction.
+- If an older Claude Code or Codex install still loads `ponytail@ponytail`, disable it when switching to Agentkit's mode and stats. The installer preserves the old entry because it cannot identify how it was installed.
+- The [plugin manifest](hooks/runtime/plugins/manifest.json) and [schema](hooks/runtime/plugins/manifest.schema.json) define third-party integrations. A checkout follows upstream unless `ref` pins it. Resolved commits are in `~/.local/state/agentkit/checkouts.json`. Native plugins update through their host marketplace.
+
+</details>
+
+<details>
+<summary>Vault layout and nightly dream</summary>
+
+The vault is a separate Git repository of Markdown files, at `~/knowledge` unless `AGENTS.local.md` names another path. Its `AGENTS.md` explains the conventions. Agents read it on demand and use the Obsidian CLI for backlinks and link-safe renames when Obsidian is running.
+
+| Area | Contents |
+| --- | --- |
+| `Home.md` | Start page and **Needs you** queue. Tick `approved` to accept an item or delete it to reject it. The optional Homepage plugin opens this file on launch. |
+| `00 Inbox/` | Notes and proposals waiting for approval |
+| `10 Notes/` and `20 Categories/` | Knowledge and its category hubs |
+| `30 Clippings/` and `40 Daily/` | Sources and daily notes that agents leave alone |
+| `90 System/` | Templates, views, attachments, agent log, and archives |
+
+The nightly dream reads digests from Claude Code, Codex, and Kiro, applies approved changes, files missed notes, and commits. The OS scheduler starts it and each run uses the selected model's credits. Choose `claude`, `codex`, `opencode`, `kilo`, `kiro-cli`, or `cursor`. A custom headless command receives the prompt through `{prompt}` or as its last argument. The log is `~/.local/state/agentkit/vault/dream.log`. See [vault setup](features/obsidian/vault/references/vault-setup.md) and [dream behavior](features/obsidian/vault/references/vault-dream.md).
+
+</details>
 
 ## Update and uninstall
 
-```sh
-make -C ~/.agentkit update      # checkout the newest release tag and reinstall with your saved answers
-make -C ~/.agentkit uninstall   # remove everything the installer created
-```
+**Update a full install from a package**
 
-The clone pins to the newest release tag, so sessions run released content, not whatever `main` holds. Work between releases reaches you only through the next tag.
+1. Install the required Node version and extract the new [release archive](https://github.com/VladButacu/agentkit/releases/latest) separately.
+2. Move your existing install aside as a backup. Put the new `agentkit` directory at the same path to preserve links and imports.
+3. Run the installer with your saved answers. For native plugins, use `claude plugin update agentkit@agentkit` or `codex plugin add agentkit@agentkit`. Reload Cursor after the installer refreshes its copy.
 
-On Windows, update in three steps:
+**Update a plugin-only install** by replacing the package at its existing path and running the host's update command above. In Cursor, replace the local plugin package and reload the window.
 
-1. `git -C $HOME\.agentkit fetch --tags origin`
-2. `git -C $HOME\.agentkit checkout --detach <tag>`, where the tag comes from `git describe --tags --abbrev=0 origin/main`
-3. `py $HOME\.agentkit\scripts\install.py`
+<details>
+<summary>Update a Git install or migrate a source-based native plugin</summary>
 
-The Windows uninstall command is `py $HOME\.agentkit\scripts\install.py --uninstall`, and it removes everything the installer created.
+- From a Node-based Git checkout, run `node hooks/runtime/install.mjs --update`. The updater checks the target release's Node requirement before checking out the tag. Use the archive procedure above for older Python-based installs.
+- For a native plugin installed from a source checkout, remove `agentkit@agentkit` and its `agentkit` marketplace using the host. In Cursor, move the old local plugin clone aside. Then run the package installer and review any new hook trust prompt.
 
-A Claude Code session checks once a day for a newer release tag. When it finds one, it prints a notice and shows one operating-system notification. A successful install clears the cached notice.
+</details>
 
-Uninstalling leaves your own files and text in place. The one exception is an instruction file you chose to replace. The installer removes that file rather than restoring it, and your original stays in the backups folder. Plugin-only installs are removed by their tool, for example `claude plugin uninstall agentkit`.
+**Uninstall** with `node hooks/runtime/install.mjs --uninstall` from the install directory. This removes installer-managed files and plugins, including Cursor's managed copy. Your own files stay in place. If you accepted `replace` for an instruction file, the installed file is removed and your original remains in the backups folder. For a plugin-only install, use the host's uninstall command, such as `claude plugin uninstall agentkit`.
 
-## Developer machines
+## Local configuration and development
 
-Develop the repository anywhere, for example `~/repos/personal/agentkit`. Never wire a development clone into your tools. It runs unreleased code in every session. The installer warns when the tree is not at a release tag.
-
-To also use agentkit as a consumer:
-
-- Keep a second clone at `~/.agentkit`, pinned to a release tag, and install from there.
-- Test unreleased work in throwaway sessions with `claude --plugin-dir ~/repos/personal/agentkit`, or by running `make test`.
-
-## Machine-specific notes
-
-Put notes for one machine, such as cluster names or budgets, in `~/.config/agentkit/AGENTS.local.md`. Agents read the file in every session where it exists.
-
-If the installer finds an `AGENTS.local.md` in the clone, it moves the file to that path.
-
-## Contributing
-
-[`CONTRIBUTING.md`](CONTRIBUTING.md) covers the test gate, pull request titles, the required commit sign-off and how releases are cut.
+- **Machine-specific notes.** Put cluster names, budgets, and similar settings in `~/.config/agentkit/AGENTS.local.md`. Agents read it where present. The installer moves an existing `AGENTS.local.md` from the install directory to that path.
+- **Development.** Keep the checkout separate from the release you use in your tools. Test in a throwaway session with `claude --plugin-dir <checkout>` or run `make test`. The installer warns when a Git checkout is outside a release tag.
+- **Contributing.** Use [the pinned Node version](.node-version), then run `npm ci --ignore-scripts` before `make test`. Run `npm run build:runtime` after changing a shipped TypeScript entry point. Use `npm run package -- <new-directory>` to build the operational package. See [CONTRIBUTING.md](CONTRIBUTING.md) for PRs, sign-off, and releases.
 
 ## License
 
-MIT. Skills adapted from third-party work keep their notices in `THIRD-PARTY-NOTICES.md` and their own `LICENSE` files.
+[MIT](LICENSE). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and the licenses shipped with adapted skills.

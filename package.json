@@ -1,0 +1,23 @@
+{
+  "name": "agentkit",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "build": "tsc",
+    "build:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs --write",
+    "prepare:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs",
+    "package": "npm run prepare:runtime && node .typescript-build/src/distribution/stage-plugin.mjs",
+    "test": "npm run prepare:runtime && node --test \"tests/!(evals)/**/*.test.mts\""
+  },
+  "devDependencies": {
+    "@types/cross-spawn": "6.0.6",
+    "@types/node": "26.6.11",
+    "cross-spawn": "7.0.6",
+    "esbuild": "0.28.2",
+    "smol-toml": "1.9.1",
+    "typescript": "7.0.2"
+  }
+}

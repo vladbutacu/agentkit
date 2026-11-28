@@ -10,21 +10,36 @@ permissions:
 
 jobs:
   test:
-    # Linux covers macOS. Windows runs separately because links there are directory junctions.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          python-version: "3.12"
-      - run: pip install --require-hashes -r .github/requirements-ci.txt
-      # Windows runners do not ship GNU make, and setup-python names the interpreter python there.
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      # Windows runners do not ship GNU make.
       - if: runner.os == 'Windows'
         run: choco install make --no-progress -y
-      - run: make test PYTHON=python
+      - run: make test
+      - name: Test offline evals and dashboard
+        if: runner.os == 'Linux'
+        run: make test-evals
+      - name: Build operational package
+        if: runner.os == 'Linux'
+        run: |
+          npm run package -- "$RUNNER_TEMP/agentkit"
+          tar -czf "$RUNNER_TEMP/agentkit.tar.gz" -C "$RUNNER_TEMP" agentkit
+      - name: Upload operational package
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/agentkit.tar.gz
+          archive: false
+          if-no-files-found: error

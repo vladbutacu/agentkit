@@ -26,3 +26,7 @@
 - Do not generate unsolicited documentation or summaries. Produce documentation when requested.
 - Keep credentials, authentication state, histories, caches, and machine state outside configuration Git repositories. Preserve native approval and sandbox policies. Obtain approval for destructive actions or security-sensitive behavioral changes.
 - Before acting on a task, invoke every skill whose description matches it, at most one of them a workflow skill. This holds in subagents too. Each agentkit skill is a domain router: read the rows of its routing table that match the task and open only those references, at most one of them a workflow. `instructions/skill-composition.md` in the agentkit repository says which reference is which and settles overlaps. Skills live in `skills/` in the agentkit repository, and the optional vault router in `features/obsidian/`.
+
+## Prose
+
+Before drafting or revising text a person will read, open and apply the writing skill's `references/prose.md`. This includes replies, labels, captions, alt text, and copy embedded in code or design assets.

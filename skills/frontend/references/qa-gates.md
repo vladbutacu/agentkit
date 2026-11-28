@@ -4,7 +4,6 @@ Apply the gates relevant to the task. In CREATE and IMPROVE modes, material find
 
 ## Functional
 
-- Relevant build/typecheck/lint/tests pass.
 - Existing behavior/data flows remain intact unless intentionally changed.
 - Links, controls, forms, dialogs, menus, navigation, and critical states remain usable.
 
@@ -13,7 +12,7 @@ Apply the gates relevant to the task. In CREATE and IMPROVE modes, material find
 - No unintended horizontal scrolling.
 - Hierarchy remains coherent around 390 px, 768–820 px, and 1440 px.
 - Controls remain reachable and comfortably tappable.
-- Long labels, realistic data, and dense states do not break layout.
+- Long labels, realistic data, and dense states do not break layout. Inspect critical interactive states, including menus and dialogs, focus and hover, and empty, loading, and error states.
 
 ## Accessibility
 

@@ -1,0 +1,67 @@
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pluginFiles } from "./plugin-files.mjs";
+
+const makefile = `ifneq ($(lastword $(MAKEFILE_LIST)),Makefile)
+$(error Run make in the Agentkit package directory)
+endif
+
+.DEFAULT_GOAL := help
+.PHONY: help update uninstall
+
+help:
+\t@echo "Targets: update, uninstall"
+
+update:
+\t$(if $(wildcard .git),,$(error To update this archive, download and extract a newer Agentkit package))
+\tnode hooks/runtime/install.mjs --update
+
+uninstall:
+\tnode hooks/runtime/install.mjs --uninstall
+`;
+
+function stagePlugin(destination: string) {
+  const root = realpathSync(".");
+  if (lstatSync(destination, { throwIfNoEntry: false })) {
+    throw new Error(`Destination already exists: ${destination}`);
+  }
+
+  const files = pluginFiles.map((name) => {
+    const source = join(root, name);
+    const stat = lstatSync(source, { throwIfNoEntry: false });
+    if (!stat) {
+      throw new Error(`Missing required plugin file: ${name}`);
+    }
+    if (!stat.isFile() || realpathSync(source) !== source) {
+      throw new Error(`Expected a regular plugin file without symlinks: ${name}`);
+    }
+    return { name, source, mode: stat.mode & 0o777 };
+  });
+
+  mkdirSync(destination);
+  try {
+    for (const { name, source, mode } of files) {
+      const target = join(destination, name);
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(source, target);
+      chmodSync(target, mode);
+    }
+    writeFileSync(join(destination, "Makefile"), makefile);
+    writeFileSync(join(destination, ".agentkit-package"), "agentkit\n");
+    writeFileSync(join(destination, "hooks/band/evals-enabled.ts"), "export const showEvals = false\n");
+  } catch (error) {
+    rmSync(destination, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+try {
+  const destination = process.argv[2];
+  if (!destination || process.argv.length !== 3) {
+    throw new Error("Usage: npm run package -- <absent-destination>");
+  }
+  stagePlugin(resolve(destination));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

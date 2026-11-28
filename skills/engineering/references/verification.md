@@ -25,7 +25,7 @@ Words that signal a skipped check: "should", "probably", "seems to", "looks righ
 
 ## Independent review
 
-A change that alters behavior or ships a new surface gets one more judge: dispatch a fresh `blind-reviewer` with the task's requirements as its rubric, and read its findings before the done claim. The reviewer sees the work, not the conversation that produced it. When the subagent is not installed, reread the work cold against the requirements and apply the same rubric yourself.
+Obtain one independent review of the final integrated diff when a change alters behavior, ships a new surface, or completes an executed plan. Use the approved requirements as the rubric. Reuse an independent review if it covered that same diff and those requirements. Otherwise dispatch a fresh `blind-reviewer`. Read its findings before the done claim. The reviewer sees the work, not the conversation that produced it. When the subagent is not installed, reread the work cold against the requirements and apply the same rubric yourself.
 
 ## Regression test cycle
 

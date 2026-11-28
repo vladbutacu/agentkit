@@ -10,9 +10,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # Keeps the hash-pinned CI lint dependency in .github/requirements-ci.txt current.
-  - package-ecosystem: pip
-    directory: /.github
+  - package-ecosystem: npm
+    directories: [/, /tests/evals]
     schedule:
       interval: weekly
     commit-message:

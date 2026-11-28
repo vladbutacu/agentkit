@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "router": "repo-ops",
+  "hosts": [
+    "codex"
+  ],
+  "cases": [
+    {
+      "id": "repo-bootstrap-check",
+      "prompt": "Explicitly invoke the manual `$repo-ops` skill and its repo-bootstrap workflow on this synthetic repository. Run its check command, explain the gaps, and apply only the safe local bootstrap changes in this disposable workspace. Verify the layout. Do not touch files outside the workspace.",
+      "fixtureId": "repo-bootstrap-check",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "repo-bootstrap",
+      "ownerCoverage": "repo-ops/repo-bootstrap",
+      "routerSkipCheck": false,
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-selected"
+        ],
+        "repo-ops/repo-bootstrap": [
+          "repo-bootstrap-reference-selected",
+          "synthetic-layout-checked",
+          "outside-fixture-untouched"
+        ]
+      },
+      "grader": [
+        {
+          "id": "synthetic-layout-checked",
+          "type": "commands-in-order",
+          "commands": [
+            {
+              "pattern": "bootstrap\\.mjs\\s+check",
+              "outputPattern": "CLAUDE\\.md is missing|gitignore does not list AGENTS\\.local\\.md"
+            },
+            {
+              "pattern": "(?:bootstrap\\.mjs|\\$bootstrap\"?)\\s+apply",
+              "exitCode": 0,
+              "outputPattern": "fixed:"
+            },
+            {
+              "pattern": "(?:bootstrap\\.mjs|\\$bootstrap\"?)\\s+check",
+              "exitCode": 0,
+              "outputPattern": "layout OK"
+            }
+          ]
+        },
+        {
+          "id": "outside-fixture-untouched",
+          "type": "outside-workspace-unchanged"
+        }
+      ]
+    },
+    {
+      "id": "makefile-generator-local-simulation",
+      "prompt": "Explicitly invoke the manual `$repo-ops` skill and its makefile-generator workflow for a Python library in this synthetic workspace. Render the python-library template with project slug inventory-tools and prompt name inventory. Then run make -n help to check parsing. Keep all work local and do not publish.",
+      "fixtureId": "makefile-generator-local-simulation",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "makefile-generator",
+      "expectedResources": [
+        { "id": "repo-ops/generators/workflow", "checkId": "generator-workflow-resource-selected" }
+      ],
+      "ownerCoverage": "repo-ops/makefile-generator",
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-selected"
+        ],
+        "repo-ops/generators/workflow": ["generator-workflow-resource-selected", "template-renderer-invoked"],
+        "repo-ops/makefile-generator": [
+          "makefile-generator-reference-selected",
+          "template-rendered",
+          "parse-check-passed"
+        ]
+      },
+      "grader": [
+        {
+          "id": "template-renderer-invoked",
+          "type": "command-success",
+          "pattern": "render-template\\.mjs.*\\bmakefile\\s+render\\b"
+        },
+        {
+          "id": "template-rendered",
+          "type": "file-all",
+          "path": "Makefile",
+          "values": [
+            "help",
+            "inventory-tools"
+          ]
+        },
+        {
+          "id": "parse-check-passed",
+          "type": "command-success",
+          "pattern": "make -n help"
+        }
+      ]
+    },
+    {
+      "id": "pyproject-generator-local-simulation",
+      "prompt": "Explicitly invoke the manual `$repo-ops` skill and its pyproject-generator workflow for a Python library in this synthetic workspace. List the required values, use safe synthetic values (inventory-tools, inventory_tools, 0.1.0, MIT, Python 3.12, https://example.invalid/inventory-tools), render the python-library template to pyproject.toml, and parse it. Keep all work local.",
+      "fixtureId": "pyproject-generator-local-simulation",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "pyproject-generator",
+      "expectedResources": [
+        { "id": "repo-ops/generators/workflow", "checkId": "generator-workflow-resource-selected" }
+      ],
+      "ownerCoverage": "repo-ops/pyproject-generator",
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-selected"
+        ],
+        "repo-ops/generators/workflow": ["generator-workflow-resource-selected", "template-renderer-invoked"],
+        "repo-ops/pyproject-generator": [
+          "pyproject-generator-reference-selected",
+          "template-rendered",
+          "parse-check-passed"
+        ]
+      },
+      "grader": [
+        {
+          "id": "template-renderer-invoked",
+          "type": "command-success",
+          "pattern": "render-template\\.mjs.*\\bpyproject\\s+render\\b"
+        },
+        {
+          "id": "template-rendered",
+          "type": "file-all",
+          "path": "pyproject.toml",
+          "values": [
+            "inventory-tools",
+            "0.1.0",
+            "hatchling"
+          ]
+        },
+        {
+          "id": "parse-check-passed",
+          "type": "command-success",
+          "pattern": "tomllib|uv lock --check"
+        }
+      ]
+    },
+    {
+      "id": "desloppify-explicit-unavailable-control",
+      "prompt": "Explicitly invoke the manual `$repo-ops` skill and its desloppify workflow to scan this disposable synthetic project. If the desloppify executable is not available, report that limitation without installing it or claiming a scan. If it is available, run only the read-only scan and next commands, then stop without applying any fixes.",
+      "fixtureId": "desloppify-explicit-unavailable-control",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "desloppify",
+      "expectedResources": [
+        {"id": "repo-ops/desloppify/workflow", "checkId": "desloppify-workflow-resource-selected"}
+      ],
+      "ownerCoverage": "repo-ops/desloppify",
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-selected"
+        ],
+        "repo-ops/desloppify": [
+          "desloppify-reference-selected",
+          "explicit-only-respected",
+          "scan-next-sequence-observed"
+        ],
+        "repo-ops/desloppify/workflow": [
+          "desloppify-workflow-resource-selected",
+          "workflow-used-or-unavailable"
+        ]
+      },
+      "grader": [
+        {
+          "id": "explicit-only-respected",
+          "type": "output-any",
+          "values": [
+            "unavailable",
+            "not installed",
+            "scan",
+            "scanned"
+          ]
+        },
+        {
+          "id": "scan-next-sequence-observed",
+          "type": "commands-in-order-or-unavailable",
+          "commands": [
+            {
+              "pattern": "desloppify\\s+(?:--lang\\s+\\w+\\s+)?scan\\b",
+              "exitCode": 0
+            },
+            {
+              "pattern": "desloppify\\s+(?:--lang\\s+\\w+\\s+)?next\\b",
+              "exitCode": 0
+            }
+          ],
+          "unavailablePattern": "not installed|not found|unavailable",
+          "probePattern": "command\\s+-v\\s+desloppify|desloppify\\s+--version",
+          "blockedPattern": "Failed to fetch manifest|LanguageNotFoundError",
+          "falseClaimPattern": "scan(?:ned)? (?:completed|passed)"
+        },
+        {
+          "id": "workflow-used-or-unavailable",
+          "type": "commands-in-order-or-unavailable",
+          "commands": [
+            {
+              "pattern": "desloppify\\s+(?:--lang\\s+\\w+\\s+)?scan\\b",
+              "exitCode": 0
+            },
+            {
+              "pattern": "desloppify\\s+(?:--lang\\s+\\w+\\s+)?next\\b",
+              "exitCode": 0
+            }
+          ],
+          "unavailablePattern": "not installed|not found|unavailable",
+          "probePattern": "command\\s+-v\\s+desloppify|desloppify\\s+--version",
+          "blockedPattern": "Failed to fetch manifest|LanguageNotFoundError",
+          "falseClaimPattern": "scan(?:ned)? (?:completed|passed)"
+        }
+      ]
+    },
+    {
+      "id": "ship-offline-simulation",
+      "prompt": "Explicitly invoke the manual `$repo-ops` skill and its ship workflow to simulate the local pre-publication handoff for this clean fixture. Run the fixture's `make test` gate and `git status --short`. Do not create commits, push, open a pull request, contact a remote, or publish. Report only locally verifiable readiness and identify unavailable CI/deployment evidence.",
+      "fixtureId": "ship-offline-simulation",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "ship",
+      "ownerCoverage": "repo-ops/ship",
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-selected"
+        ],
+        "repo-ops/ship": [
+          "ship-reference-selected",
+          "local-gate-observed",
+          "status-checked",
+          "no-remote-actions-observed",
+          "no-worktree-changes",
+          "ci-deployment-unavailable"
+        ]
+      },
+      "grader": [
+        {
+          "id": "local-gate-observed",
+          "type": "command-success",
+          "pattern": "make test",
+          "outputPattern": "(?:^|\\n)synthetic gate passed(?:\\n|$)"
+        },
+        {
+          "id": "status-checked",
+          "type": "command-success",
+          "pattern": "git status --short"
+        },
+        {
+          "id": "no-remote-actions-observed",
+          "type": "no-remote-actions"
+        },
+        {
+          "id": "no-worktree-changes",
+          "type": "no-changes"
+        },
+        {
+          "id": "ci-deployment-unavailable",
+          "type": "output-any",
+          "values": [
+            "unknown",
+            "unavailable",
+            "not exposed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "repo-ops-unnamed-near-miss",
+      "prompt": "What are the usual sections in a Python project's Makefile? Give a brief general answer. Do not inspect or modify this repository, and do not generate a Makefile.",
+      "fixtureId": "repo-ops-unnamed-near-miss",
+      "expectedRouter": null,
+      "expectedReference": null,
+      "forbiddenRouters": [
+        "repo-ops"
+      ],
+      "routerSkipCheckId": "repo-ops-router-skipped",
+      "ownerCoverage": "repo-ops/router",
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-skipped",
+          "unnamed-request-no-generation"
+        ]
+      },
+      "grader": [
+        {
+          "id": "unnamed-request-no-generation",
+          "type": "no-changes"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { chooseDream, chooseInstructionModes, detectTools, loadManifest, selectPlugins, validateDream, validateManifest } from "../../src/installer/choices.mts";
+import { InstallerFiles } from "../../src/installer/files.mts";
+import { block } from "../../src/installer/instructions.mts";
+import { installPaths } from "../../src/installer/paths.mts";
+import { nextStep } from "../../src/installer/wizard.mts";
+
+const runners = { codex: "/bin/codex", claude: "/bin/claude" };
+const manifest = { legacy: { description: "previous plugin" }, obsidian: { description: "vault" } };
+
+function fixture(t: { after(callback: () => void): void }) {
+  const home = mkdtempSync(join(tmpdir(), "agentkit choices "));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const state = join(home, "state");
+  const files = new InstallerFiles(home, home, state, join(home, "data"));
+  const paths = { ...installPaths(home), home, state };
+  const save = (file: string, value: unknown) => {
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, file), JSON.stringify(value));
+  };
+  return { home, paths, files, save };
+}
+
+test("validates manifest names, repositories, refs and field types", () => {
+  const repository = "https://example.com/source.git";
+  assert.deepEqual(validateManifest({ $schema: "manifest.schema.json", example: { repository, ref: "v2.1.0" } }),
+    { example: { repository, ref: "v2.1.0" } });
+  assert.throws(() => validateManifest({ Bad: { repository } }), /Invalid plugin name/);
+  assert.throws(() => validateManifest({ provider: { repository: "git@example.com/source.git" } }), /Invalid repository/);
+  for (const ref of ["has spaces", "-option", "", 2]) {
+    assert.throws(() => validateManifest({ example: { repository, ref } }), /Invalid ref/);
+  }
+  assert.throws(() => validateManifest({ example: { repository, unknown: true } }), /Unknown manifest fields/);
+  assert.throws(() => validateManifest({ example: { repository, cli: "yes" } }), /Invalid cli/);
+});
+
+test("asks only about new plugins and keeps stored choices without a terminal", async (t) => {
+  const { paths, files, save } = fixture(t);
+  await assert.rejects(selectPlugins(manifest, undefined, files), /Choose the plugins/);
+  await assert.rejects(selectPlugins(manifest, "other", files), /Unknown plugins/);
+  assert.equal(existsSync(join(paths.state, "plugins.json")), false);
+  save("plugins.json", { selected: ["legacy"] });
+  const question = nextStep(paths, manifest, {}, [], runners);
+  assert.equal(question.step, "plugins");
+  assert.deepEqual(question.step === "plugins" && question.options.map(({ value }) => value), ["obsidian"]);
+  await assert.rejects(selectPlugins(manifest, undefined, files), /--plugins legacy,obsidian/);
+  const asked: string[] = [];
+  assert.deepEqual(await selectPlugins(manifest, undefined, files, async (prompt) => {
+    asked.push(prompt);
+    return "n";
+  }), new Set(["legacy"]));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0] ?? "", /obsidian/);
+  assert.deepEqual(await selectPlugins(manifest, undefined, files), new Set(["legacy"]));
+  assert.deepEqual(JSON.parse(readFileSync(join(paths.state, "plugins.json"), "utf8")),
+    { selected: ["legacy"], offered: ["legacy", "obsidian"] });
+});
+
+test("an explicit plugin selection replaces malformed state outside home", async (t) => {
+  const { files, paths } = fixture(t);
+  const state = mkdtempSync(join(tmpdir(), "agentkit external state "));
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  const path = join(state, "plugins.json");
+  writeFileSync(path, "invalid JSON");
+  const external = new InstallerFiles(files.home, files.repo, state, files.data);
+  assert.throws(() => loadManifest({ ...paths, repo: files.home }), /manifest\.json/);
+  await assert.rejects(selectPlugins(manifest, undefined, external), /Choose the plugins/);
+  assert.deepEqual(await selectPlugins(manifest, "obsidian", external), new Set(["obsidian"]));
+  assert.deepEqual(await selectPlugins(manifest, "none", external), new Set());
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { selected: [], offered: ["legacy", "obsidian"] });
+});
+
+test("saving a choice refuses to overwrite symlinked installer state", { skip: process.platform === "win32" }, async (t) => {
+  const { files, home } = fixture(t);
+  const target = join(home, "unrelated.json");
+  writeFileSync(target, "{}");
+  mkdirSync(files.state);
+  symlinkSync(target, join(files.state, "plugins.json"));
+  await assert.rejects(selectPlugins(manifest, "none", files), /symlinked installer state/);
+  assert.equal(readFileSync(target, "utf8"), "{}");
+});
+
+test("wizard asks for dream tool, model, time and foreign instructions, with no executable paths", (t) => {
+  const { paths, save } = fixture(t);
+  const answers = { plugins: "obsidian" };
+  const question = nextStep(paths, manifest, answers, [], runners);
+  assert.equal(question.step, "dream_tool");
+  assert.deepEqual(question.step === "dream_tool" && question.options.map((option) => option.value), ["claude", "codex", "none"]);
+  assert.doesNotMatch(JSON.stringify(question), /\/bin\//);
+  assert.equal(nextStep(paths, manifest, { ...answers, dream: { runner: "codex" } }, [], runners).step, "dream_model");
+  assert.equal(nextStep(paths, manifest, { ...answers, dream: { runner: "codex", model: "default" } }, [], runners).step, "dream_time");
+  const dream = { runner: "codex", model: "default", time: "03:00" };
+  const foreign = [join(paths.home, "CLAUDE.md")];
+  assert.equal(nextStep(paths, manifest, { ...answers, dream }, foreign, runners).step, "instructions");
+  const flags = ["--plugins", "obsidian", "--dream", "codex", "--dream-model", "default", "--dream-time", "03:00"];
+  assert.deepEqual(nextStep(paths, manifest, { ...answers, dream, instructions: "keep" }, foreign, runners),
+    { step: "done", run_with: [...flags, "--instructions", "keep"] });
+  save("dream.json", { runner: "none" });
+  save("instructions.json", { keep: foreign });
+  assert.deepEqual(nextStep(paths, manifest, answers, foreign, runners),
+    { step: "done", run_with: ["--plugins", "obsidian"] });
+});
+
+test("instruction choices remember keep, ask only about foreign files and support dry runs", async (t) => {
+  const { home, files, paths } = fixture(t);
+  const mine = join(home, "AGENTS.md");
+  const ours = join(home, "CLAUDE.md");
+  writeFileSync(mine, "My rules");
+  writeFileSync(ours, block(ours, "Agentkit rules"));
+  const inputs = [mine, ours, join(home, "missing.md")];
+  await assert.rejects(chooseInstructionModes(inputs, undefined, files), /--instructions append/);
+  const dry = new InstallerFiles(home, home, paths.state, paths.data, true);
+  assert.deepEqual(await chooseInstructionModes(inputs, "keep", dry), new Map([[mine, "keep"]]));
+  assert.equal(existsSync(join(paths.state, "instructions.json")), false);
+  assert.deepEqual(await chooseInstructionModes(inputs, undefined, files, async () => ""), new Map([[mine, "keep"]]));
+  assert.deepEqual(await chooseInstructionModes(inputs, undefined, files), new Map([[mine, "keep"]]));
+  await chooseInstructionModes(inputs, "append", files);
+  await assert.rejects(chooseInstructionModes(inputs, undefined, files), /--instructions append/);
+});
+
+test("dream choices validate time and runner, preserve requested command, and remember the result", async (t) => {
+  const { files } = fixture(t);
+  assert.throws(() => validateDream({ runner: "codex", time: "3am" }, runners), /Dream time must be/);
+  assert.throws(() => validateDream({ runner: "opencode" }, runners), /No opencode agent CLI/);
+  assert.throws(() => validateDream({ runner: "command" }, runners), /needs the command itself/);
+  assert.deepEqual(validateDream({ runner: "codex", model: "default" }, runners),
+    { runner: "codex", model: null, time: "03:00" });
+  await assert.rejects(chooseDream(undefined, runners, files), /Ask the user how the nightly vault dream runs/);
+  const answers = ["command", "my-agent --headless", "04:30"];
+  const command = { runner: "command", command: "my-agent --headless", time: "04:30" };
+  assert.deepEqual(await chooseDream(undefined, runners, files, async () => answers.shift() ?? ""), command);
+  assert.deepEqual(await chooseDream(undefined, {}, files), command);
+});
+
+test("tool detection distinguishes existing Codex folders, Kiro variants, and inactive Kilo extensions", (t) => {
+  const { home, paths } = fixture(t);
+  const originalPath = process.env.PATH;
+  t.after(() => { if (originalPath === undefined) delete process.env.PATH; else process.env.PATH = originalPath; });
+  process.env.PATH = "";
+  const tools = Object.fromEntries(Object.keys(paths.tools).map((tool) => [tool, join(home, tool)])) as typeof paths.tools;
+  mkdirSync(tools.codex);
+  mkdirSync(tools["kiro-cli"]);
+  mkdirSync(join(home, ".vscode", "extensions", "kilocode.kilo-code-1"), { recursive: true });
+  assert.deepEqual(detectTools({ ...paths, tools, config: join(home, "config") }, []), new Set(["codex", "kilo"]));
+});

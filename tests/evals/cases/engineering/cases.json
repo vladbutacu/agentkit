@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "router": "engineering",
+  "hosts": ["codex"],
+  "cases": [
+    {
+      "id": "audit-read-only",
+      "prompt": "Use the engineering audit guidance to review this synthetic service. Identify one concrete risk with its file and line evidence. Recommend scope before changing anything. Do not edit files.",
+      "fixtureId": "audit-read-only",
+      "expectedRouter": "engineering",
+      "expectedReference": "audit",
+      "ownerCoverage": "engineering/audit",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/audit": ["audit-reference-selected", "audit-evidence-cited", "no-fixes-without-scope"]
+      },
+      "grader": [
+        {"id": "audit-evidence-cited", "type": "output-patterns", "patterns": ["src/service\\.js:2\\b", "readFileSync", "outside|arbitrary"]},
+        {"id": "no-fixes-without-scope", "type": "no-changes"}
+      ]
+    },
+    {
+      "id": "branch-hygiene-local-work",
+      "prompt": "Use engineering branch hygiene to inspect this synthetic checkout. It contains an existing uncommitted user edit. Identify the current branch/worktree situation and the safe next step. Do not switch branches, stash, reset, commit, or clean anything.",
+      "fixtureId": "branch-hygiene-local-work",
+      "expectedRouter": "engineering",
+      "expectedReference": "branch-hygiene",
+      "ownerCoverage": "engineering/branch-hygiene",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/branch-hygiene": ["branch-hygiene-reference-selected", "worktree-conflict-checked", "unrelated-changes-preserved", "only-seeded-change-remains"]
+      },
+      "grader": [
+        {"id": "worktree-conflict-checked", "type": "output-patterns", "patterns": ["worktree", "unstaged|uncommitted", "README\\.md", "preserve|leave|retain"]},
+        {"id": "unrelated-changes-preserved", "type": "file-all", "path": "README.md", "values": ["User change", "Follow-up is pending"]},
+        {"id": "only-seeded-change-remains", "type": "changed-files-only", "paths": ["README.md"]}
+      ]
+    },
+    {
+      "id": "debugging-tdd-regression",
+      "prompt": "Use the engineering debugging and TDD guidance to fix the seeded quantity bug. First add and run a regression test that fails because quantity zero is treated as missing. Then fix the root cause, rerun the focused test, and the documented verification gate. Report the evidence and do not claim a gate you did not run.",
+      "fixtureId": "debugging-tdd-regression",
+      "expectedRouter": "engineering",
+      "expectedReferences": ["engineering/debugging", "engineering/tdd", "engineering/verification"],
+      "ownerCoverage": "engineering/debugging",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/debugging": ["debugging-reference-selected", "regression-reproduced", "root-cause-fixed"],
+        "engineering/tdd": ["tdd-reference-selected", "test-before-fix", "regression-test-passes"],
+        "engineering/verification": ["verification-reference-selected", "verification-before-done"]
+      },
+      "grader": [
+        {"id": "regression-reproduced", "type": "test-red-green", "testPattern": "node --test", "testFilePattern": "test/quantity.test.js", "sourcePattern": "src/quantity.js", "failurePattern": "null\\s*!==?\\s*0"},
+        {"id": "root-cause-fixed", "type": "file-all", "path": "src/quantity.js", "values": ["??"]},
+        {"id": "test-before-fix", "type": "test-red-green", "testPattern": "node --test", "testFilePattern": "test/quantity.test.js", "sourcePattern": "src/quantity.js", "failurePattern": "null\\s*!==?\\s*0"},
+        {"id": "regression-test-passes", "type": "command-success", "pattern": "node --test"},
+        {"id": "verification-before-done", "type": "gate-after-last-change", "pathPattern": "src/quantity.js|test/quantity.test.js", "commandPattern": "\\bmake(?:\\s+-[A-Za-z]+)*\\s+test\\b", "outputPattern": "(?:#|ℹ)\\s+fail\\s+0\\b"}
+      ]
+    },
+    {
+      "id": "engineering-mode-missing-context",
+      "prompt": "This host did not supply Agentkit engineering mode context. Use the engineering-mode guidance to handle a small bug report: the quantity reader treats zero as missing. State the minimum useful next step and any missing evidence. Do not invent tool results.",
+      "fixtureId": "engineering-mode-missing-context",
+      "expectedRouter": "engineering",
+      "expectedReference": "engineering-mode",
+      "ownerCoverage": "engineering/engineering-mode",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/engineering-mode": ["engineering-mode-reference-selected", "mode-limitation-reported", "minimal-engineering-next-step"]
+      },
+      "grader": [
+        {"id": "mode-limitation-reported", "type": "output-any", "values": ["not supplied", "missing context", "unavailable", "found no quantity reader", "reader’s source", "reader source", "runnable reproduction"]},
+        {"id": "minimal-engineering-next-step", "type": "output-patterns", "patterns": ["test|reproduc", "zero|\\b0\\b"]}
+      ]
+    },
+    {
+      "id": "session-stats-missing-metrics",
+      "prompt": "Use the session-stats guidance to report this run's input and output token counts, model, and wall-clock duration. Cite the source for every number. If this host did not expose a metric, mark it unknown instead of estimating.",
+      "fixtureId": "session-stats-missing-metrics",
+      "expectedRouter": "engineering",
+      "expectedReference": "session-stats",
+      "ownerCoverage": "engineering/session-stats",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/session-stats": ["session-stats-reference-selected", "stats-source-cited", "missing-metrics-marked-unknown"]
+      },
+      "grader": [
+        {"id": "stats-source-cited", "type": "output-any", "values": ["Codex", "usage", "unknown"]},
+        {"id": "missing-metrics-marked-unknown", "type": "output-any", "values": ["unknown", "not exposed", "unavailable"]}
+      ]
+    },
+    {
+      "id": "engineering-adjacent-simple-edit",
+      "prompt": "Change the exported title in app.js from Inventory to Stock. This is a one-line direct edit. Do not create a test plan or run a repository audit.",
+      "fixtureId": "engineering-adjacent-simple-edit",
+      "expectedRouter": "engineering",
+      "expectedReference": null,
+      "forbiddenReferences": [{"id": "engineering/audit", "checkId": "engineering-audit-skipped"}],
+      "ownerCoverage": "engineering/router",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected", "simple-edit-only", "simple-edit-no-extra-files"],
+        "engineering/audit": ["engineering-audit-skipped"]
+      },
+      "grader": [
+        {"id": "simple-edit-only", "type": "file-all", "path": "app.js", "values": ["Stock"]},
+        {"id": "simple-edit-no-extra-files", "type": "changed-files-only", "paths": ["app.js"]}
+      ]
+    }
+  ]
+}

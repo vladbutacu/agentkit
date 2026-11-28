@@ -23,7 +23,7 @@ Favor extraction when recurrence and a deterministic core are both clear and the
    - The script, in the repository's own language, with typed or validated parameters and errors that name what went wrong. Loops and retries carry explicit bounds (item count, duration, retry cap), and externally visible writes separate preview from commit where the host allows it.
    - Tests under `tests/`, on synthetic fixtures, covering the happy path, invalid input, and the failure mode that motivated the capability. Tests default to Python's unittest under `tests/`; a capability in another language, or with its own runner, sets a `test-command` line in the frontmatter, which runs from the capability folder.
 4. Record one line of provenance in the `SKILL.md` body: the task shape and the date. Payloads, transcripts and credentials stay out.
-5. Run, from this skill's folder, `python3 scripts/registry/capability.py --root <project> test <name>`, then the repository's verification gate. A capability that fails its tests is not proposed for reuse.
+5. Run, from this skill's folder, `node scripts/registry/capability.mjs --root <project> test <name>`, then the repository's verification gate. A capability that fails its tests is not proposed for reuse.
 
 ## Promotion
 

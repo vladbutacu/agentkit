@@ -1,7 +1,7 @@
 ---
 name: frontend
 description: >-
-  Use when the task builds, redesigns, improves, polishes or reviews a user-facing frontend, or when a pinned frontend specialist cannot be loaded. Skip backend-only work and pure design-process planning.
+  Use for user-facing UI builds, redesigns, polish, reviews, or pinned frontend specialist setup. Lead UI work below the feature-work trigger. In complex features, provide UI guidance in the current stage.
 metadata:
   opencode/autoinvoke: true
 ---
