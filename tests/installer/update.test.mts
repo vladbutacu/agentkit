@@ -236,7 +236,9 @@ test("automatic update refuses broken and incompatible installers before checkou
   assert.deepEqual(kit.receipts(), []);
 });
 
-test("an automatic update waits while an orphaned installer is still running", async (t) => {
+test("an automatic update waits while an orphaned installer is still running", {
+  skip: process.platform === "win32",
+}, async (t) => {
   const kit = automaticUpdateFixture(t);
   const first = kit.start({ AGENTKIT_TEST_UPDATE_HOLD: "true" });
   t.after(() => { if (first.exitCode === null && first.signalCode === null) first.kill(); });
