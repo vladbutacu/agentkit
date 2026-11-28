@@ -48,7 +48,7 @@ test("the release probe uses a checkout's own HEAD and leaves enclosing reposito
   assert.equal(existsSync(marker), false);
   assert.equal(git(local, "tag", "--list"), "v1.0.0");
 
-  result = check(worktree, { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" });
+  result = check(worktree, { GIT_COMMON_DIR: root });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "");
   assert.equal(existsSync(marker), false);
