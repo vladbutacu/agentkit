@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.21.0](https://github.com/vladbutacu/agentkit/compare/v0.20.1...v0.21.0) (2026-11-28)
+
+
+### Features
+
+* add an install wizard that agents drive one question at a time ([#27](https://github.com/vladbutacu/agentkit/issues/27)) ([81a2141](https://github.com/vladbutacu/agentkit/commit/81a2141beae754b755a419cd35ce4232fdc2c351))
+* add optional Obsidian knowledge vault plugin ([#7](https://github.com/vladbutacu/agentkit/issues/7)) ([9314c47](https://github.com/vladbutacu/agentkit/commit/9314c472667927c0680e0602322f9b86cc2c8f38))
+* add per-host delivery and automatic updates ([#56](https://github.com/vladbutacu/agentkit/issues/56)) ([a12cbb3](https://github.com/vladbutacu/agentkit/commit/a12cbb304ceb502a8b3a506d031904eeb699aae2))
+* add ship skill for taking changes to a green pull request ([#23](https://github.com/vladbutacu/agentkit/issues/23)) ([92815b2](https://github.com/vladbutacu/agentkit/commit/92815b2cddbd0d72b5620aee7b932ce3463630eb))
+* add the capabilities skill with routing and README fixes ([#33](https://github.com/vladbutacu/agentkit/issues/33)) ([effa0d9](https://github.com/vladbutacu/agentkit/commit/effa0d92aea1976a0ca88cda4edd5a3994bf46d4))
+* add ticket and layout check scripts, and sharpen skill triggers ([#21](https://github.com/vladbutacu/agentkit/issues/21)) ([a2fdc0b](https://github.com/vladbutacu/agentkit/commit/a2fdc0bdb5c83f047393719d8afd720f1a5b9c55))
+* fold the frontend excellence plugin into the frontend router ([#39](https://github.com/vladbutacu/agentkit/issues/39)) ([c5ffb60](https://github.com/vladbutacu/agentkit/commit/c5ffb60e9e37073071717c267cb8eb77e931143b))
+* give the vault an approval inbox and learn from Kiro sessions ([#9](https://github.com/vladbutacu/agentkit/issues/9)) ([282cac9](https://github.com/vladbutacu/agentkit/commit/282cac9889bc026616f2a755683569d7a5cdd42f))
+* migrate repository tooling to TypeScript ([#48](https://github.com/vladbutacu/agentkit/issues/48)) ([a5b1f3f](https://github.com/vladbutacu/agentkit/commit/a5b1f3fd3e0e01b96284ccea41722bfb8c69b647))
+* **obsidian:** retire obsolete vault notes into an archive ([#20](https://github.com/vladbutacu/agentkit/issues/20)) ([6d8fcb9](https://github.com/vladbutacu/agentkit/commit/6d8fcb9c9ef1fcefe84b54ebc9dc51b4f9cfd546))
+* pin consumption to release tags and install agentkit through native plugin channels ([#14](https://github.com/vladbutacu/agentkit/issues/14)) ([60abd3f](https://github.com/vladbutacu/agentkit/commit/60abd3f009ce86441d7007dafefa3ca97c1e693d))
+* record the run mode in plans and make tickets the execution state ([#41](https://github.com/vladbutacu/agentkit/issues/41)) ([6792440](https://github.com/vladbutacu/agentkit/commit/6792440065097ac71dae8f8def580dfc8f355de1))
+* require Superpowers and route overlapping skills through one composition guide ([#16](https://github.com/vladbutacu/agentkit/issues/16)) ([061cf29](https://github.com/vladbutacu/agentkit/commit/061cf29d37e0e8808dfe03c97ea8af4959715143))
+* review follow-ups across skills and scripts ([#31](https://github.com/vladbutacu/agentkit/issues/31)) ([8741b37](https://github.com/vladbutacu/agentkit/commit/8741b37aa49fb87b8efe8e7a76db43712299db84))
+* route skills by domain, drop superpowers and vault hooks ([#29](https://github.com/vladbutacu/agentkit/issues/29)) ([3de3096](https://github.com/vladbutacu/agentkit/commit/3de309699df054639adc3ce1c31cb839092cd295))
+* ship subagents to every tool, split installed and repo rules ([#18](https://github.com/vladbutacu/agentkit/issues/18)) ([bb65a0b](https://github.com/vladbutacu/agentkit/commit/bb65a0b3e2d8bef8c8ee6abea741664cce471aef))
+* ship the obsidian vault as an optional feature, not a plugin ([#25](https://github.com/vladbutacu/agentkit/issues/25)) ([15f4822](https://github.com/vladbutacu/agentkit/commit/15f4822360f3e949e67e1f33337ae7d87c2ef235))
+* support Windows and ask before changing instruction files ([4b7064a](https://github.com/vladbutacu/agentkit/commit/4b7064a7e3ed3c5f7667ea2806e5f024c7b8064e))
+* support Windows and ask before changing instruction files ([137da52](https://github.com/vladbutacu/agentkit/commit/137da520680ceee39c533841631b2e70ed53e385))
+* support Windows and ask before changing instruction files ([8374f1e](https://github.com/vladbutacu/agentkit/commit/8374f1e6eb932a86d8068520f5a16baf2156a5d8))
+* track complex feature work from design through verification ([#46](https://github.com/vladbutacu/agentkit/issues/46)) ([81b0ed5](https://github.com/vladbutacu/agentkit/commit/81b0ed5388263abbb37334de42bd1a2b70769a18))
+* **vault-capture:** gate ADD on a nameable future task ([#36](https://github.com/vladbutacu/agentkit/issues/36)) ([995d443](https://github.com/vladbutacu/agentkit/commit/995d443f3b64728a5fc13a3e1fe6b44addce60ea))
+
+
+### Bug Fixes
+
+* address vault, installer, and ticket audit findings ([#51](https://github.com/vladbutacu/agentkit/issues/51)) ([5eb4cb2](https://github.com/vladbutacu/agentkit/commit/5eb4cb21851620329112589730a8b39c182bf394))
+* apply skill audit findings and render generator templates ([#12](https://github.com/vladbutacu/agentkit/issues/12)) ([19219c5](https://github.com/vladbutacu/agentkit/commit/19219c5668f7eedc27fbe2c4d00a6589dcbb11c8))
+* attach package before publishing immutable releases ([#53](https://github.com/vladbutacu/agentkit/issues/53)) ([fa4a988](https://github.com/vladbutacu/agentkit/commit/fa4a988d632e8b61e1d82884b89f6e14bb07d4e5))
+* keep audit standalone and Ponytail-compatible ([#57](https://github.com/vladbutacu/agentkit/issues/57)) ([bf690f5](https://github.com/vladbutacu/agentkit/commit/bf690f508ca65b5401fbc03fe479c3144d199328))
+* show Agentkit metadata in Codex desktop ([#62](https://github.com/vladbutacu/agentkit/issues/62)) ([7daefb3](https://github.com/vladbutacu/agentkit/commit/7daefb3df0f195b979bf30555e1da484bdb98d62))
+* stop the end-of-work capture prompt and raise the capture bar ([#26](https://github.com/vladbutacu/agentkit/issues/26)) ([23368f6](https://github.com/vladbutacu/agentkit/commit/23368f6edaa2cd3c13bd6e1ba7aeb3254172ed3f))
+* tag releases as vX.Y.Z so release-please finds v0.1.0 ([4b7064a](https://github.com/vladbutacu/agentkit/commit/4b7064a7e3ed3c5f7667ea2806e5f024c7b8064e))
+
 ## [0.20.1](https://github.com/vladbutacu/agentkit/compare/v0.20.0...v0.20.1) (2026-11-28)
 
 
