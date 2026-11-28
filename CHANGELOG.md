@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/vladbutacu/agentkit/compare/v0.20.0...v0.20.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* show Agentkit metadata in Codex desktop ([#62](https://github.com/vladbutacu/agentkit/issues/62)) ([7daefb3](https://github.com/vladbutacu/agentkit/commit/7daefb3df0f195b979bf30555e1da484bdb98d62))
+
 ## [0.20.0](https://github.com/vladbutacu/agentkit/compare/v0.19.0...v0.20.0) (2026-11-28)
 
 
