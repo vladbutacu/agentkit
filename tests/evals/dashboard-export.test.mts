@@ -4,11 +4,32 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Script } from 'node:vm';
+import { parse, type DefaultTreeAdapterTypes } from 'parse5';
 import { embedReports, exportDashboard } from './dashboard-export.mts';
 import { loadReports } from './dashboard-reports.mts';
 
 const dataMarker = '<script type="application/json" id="board-data">';
 const file = (path: string, contents: unknown) => ({ path, modified: 1_765_000_000_000, content: JSON.stringify(contents) });
+
+function scriptsIn(html: string): DefaultTreeAdapterTypes.Element[] {
+  const scripts: DefaultTreeAdapterTypes.Element[] = [];
+  function visit(node: DefaultTreeAdapterTypes.Node) {
+    if ('tagName' in node && node.tagName === 'script') scripts.push(node);
+    if ('childNodes' in node) node.childNodes.forEach(visit);
+  }
+  visit(parse(html));
+  return scripts;
+}
+
+function externalScriptSources(html: string): string[] {
+  return scriptsIn(html).flatMap((script) => script.attrs
+    .filter((attribute) => attribute.name === 'src')
+    .map((attribute) => attribute.value));
+}
+
+test('script source inspection handles HTML tag case and parser error recovery', () => {
+  assert.deepEqual(externalScriptSources('<SCRIPT SRC="dashboard.js"></SCRIPT foo="bar">'), ['dashboard.js']);
+});
 
 test('embedded reports preserve text without closing the data script', () => {
   const reports = [{ path: 'run-sample/results.json', modified: 0, content: '</script><script>alert("$&")</script>' }];
@@ -30,9 +51,12 @@ test('the offline dashboard embeds saved reports, browser code and evidence', (t
   const html = readFileSync(output, 'utf8');
   assert.match(html, /run-sample\/artifacts\/proof\.json/);
   assert.match(html, /\\u003c\/script>/);
-  assert.doesNotMatch(html, /not-embedded\.json|<script[^>]*src=/i);
+  assert.ok(!html.includes('not-embedded.json'));
+  assert.deepEqual(externalScriptSources(html), []);
   const dataEnd = html.indexOf('</script>', html.indexOf(dataMarker));
-  const browserCode = html.slice(dataEnd).match(/<script>([\s\S]+)<\/script>/)?.[1];
+  const browserScripts = scriptsIn(html.slice(dataEnd)).filter((script) => script.attrs.length === 0);
+  assert.equal(browserScripts.length, 1);
+  const browserCode = browserScripts[0]?.childNodes.map((node) => 'value' in node ? node.value : '').join('');
   assert.ok(browserCode);
   assert.doesNotThrow(() => new Script(browserCode));
 });
