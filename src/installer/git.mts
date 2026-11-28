@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { spawnOnHost } from "../../hooks/runtime/process.mjs";
 
@@ -23,8 +23,13 @@ export function gitCheckout(directory: string): string[] {
   const [top, discovered, expected, extra] = run("git", [
     ...checkout, "rev-parse", "--show-toplevel", "--absolute-git-dir", "--resolve-git-dir", metadata,
   ]).split(/\r?\n/);
+  const samePath = (left: string, right: string) => {
+    const a = statSync(left, { bigint: true });
+    const b = statSync(right, { bigint: true });
+    return a.dev === b.dev && a.ino === b.ino;
+  };
   if (!top || !discovered || !expected || extra !== undefined ||
-      realpathSync(top) !== root || realpathSync(discovered) !== realpathSync(expected)) {
+      !samePath(top, root) || !samePath(discovered, expected)) {
     throw new Error(`Git resolved a different checkout for ${root}`);
   }
   return checkout;

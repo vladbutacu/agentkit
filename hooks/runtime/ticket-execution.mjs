@@ -1001,6 +1001,11 @@ function resolveExisting(path) {
     return join3(resolveExisting(dirname2(absolute)), basename(absolute));
   }
 }
+function sameDirectory(left, right) {
+  const a = statSync3(left, { bigint: true });
+  const b = statSync3(right, { bigint: true });
+  return a.dev === b.dev && a.ino === b.ino;
+}
 var TicketWorktree = class {
   repository;
   run;
@@ -1024,10 +1029,10 @@ var TicketWorktree = class {
     return path;
   }
   validate(path) {
-    if (dirname2(resolveExisting(path)) !== resolveExisting(this.parent) || !statSync3(path, { throwIfNoEntry: false })?.isDirectory()) {
+    if (!sameDirectory(dirname2(resolveExisting(path)), this.parent) || !statSync3(path, { throwIfNoEntry: false })?.isDirectory()) {
       throw new Error("Persisted ticket worktree is outside its owned worktree directory");
     }
-    if (this.commonDirectory(path) !== this.commonDirectory(this.repository)) {
+    if (!sameDirectory(this.commonDirectory(path), this.commonDirectory(this.repository))) {
       throw new Error("Persisted ticket worktree belongs to a different checkout");
     }
   }
@@ -1411,7 +1416,7 @@ ${brief}
       throw new InvalidTransition("Review requires a successful worker result");
     }
     const worktree = this.ensureWorktree();
-    if (resolveExisting(attempt.worktree) !== resolveExisting(worktree)) {
+    if (!sameDirectory(attempt.worktree, worktree)) {
       throw new InvalidTransition("Review attempt does not belong to the approved worktree");
     }
     const changes = this.worktree.snapshot(worktree);
@@ -1562,7 +1567,7 @@ Approve only if the changes are correct and the repository gate is not being ass
       throw new InvalidTransition("Verification requires a passing independent review");
     }
     const worktree = this.ensureWorktree();
-    if (resolveExisting(attempt.worktree) !== resolveExisting(worktree)) {
+    if (!sameDirectory(attempt.worktree, worktree)) {
       throw new InvalidTransition("Verification attempt does not belong to the approved worktree");
     }
     const changes = this.worktree.snapshot(worktree);

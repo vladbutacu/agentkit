@@ -537,7 +537,7 @@ import { existsSync as existsSync2, mkdirSync, readFileSync, renameSync, rmSync,
 import { dirname } from "node:path";
 
 // .typescript-build/src/installer/git.mjs
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync as statSync2 } from "node:fs";
 import { join } from "node:path";
 
 // .typescript-build/hooks/runtime/process.mjs
@@ -600,7 +600,12 @@ function gitCheckout(directory) {
     "--resolve-git-dir",
     metadata
   ]).split(/\r?\n/);
-  if (!top || !discovered || !expected || extra !== void 0 || realpathSync(top) !== root || realpathSync(discovered) !== realpathSync(expected)) {
+  const samePath = (left, right) => {
+    const a = statSync2(left, { bigint: true });
+    const b = statSync2(right, { bigint: true });
+    return a.dev === b.dev && a.ino === b.ino;
+  };
+  if (!top || !discovered || !expected || extra !== void 0 || !samePath(top, root) || !samePath(discovered, expected)) {
     throw new Error(`Git resolved a different checkout for ${root}`);
   }
   return checkout;

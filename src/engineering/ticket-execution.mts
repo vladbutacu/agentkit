@@ -5,7 +5,7 @@ import { isRecord } from "../../hooks/engineering/session-stats.mjs";
 import { dispatchEvidence, loadProfile } from "./codex-implementer.mjs";
 import { ExecutionRecord } from "./ticket-execution-record.mjs";
 import { fingerprint, readTickets } from "./ticket-execution-tickets.mjs";
-import { resolveExisting, runCommand, runGate, withLogs, TicketWorktree, type CommandRunner, type WorktreeSnapshot } from "./ticket-execution-worktree.mjs";
+import { resolveExisting, runCommand, runGate, sameDirectory, withLogs, TicketWorktree, type CommandRunner, type WorktreeSnapshot } from "./ticket-execution-worktree.mjs";
 
 export { dispatchEvidence, loadProfile, ProfileUnavailable } from "./codex-implementer.mjs";
 export { runCommand, runGate, type CommandRunner } from "./ticket-execution-worktree.mjs";
@@ -315,7 +315,7 @@ export class TicketRunner {
       throw new InvalidTransition("Review requires a successful worker result");
     }
     const worktree = this.ensureWorktree();
-    if (resolveExisting(attempt.worktree) !== resolveExisting(worktree)) {
+    if (!sameDirectory(attempt.worktree, worktree)) {
       throw new InvalidTransition("Review attempt does not belong to the approved worktree");
     }
     const changes = this.worktree.snapshot(worktree);
@@ -437,7 +437,7 @@ export class TicketRunner {
       throw new InvalidTransition("Verification requires a passing independent review");
     }
     const worktree = this.ensureWorktree();
-    if (resolveExisting(attempt.worktree) !== resolveExisting(worktree)) {
+    if (!sameDirectory(attempt.worktree, worktree)) {
       throw new InvalidTransition("Verification attempt does not belong to the approved worktree");
     }
     const changes = this.worktree.snapshot(worktree);

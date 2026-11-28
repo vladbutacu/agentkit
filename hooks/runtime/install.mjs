@@ -533,7 +533,7 @@ var require_cross_spawn = __commonJS({
 });
 
 // .typescript-build/src/installer/install.mjs
-import { existsSync as existsSync13, readdirSync as readdirSync5, statSync as statSync7 } from "node:fs";
+import { existsSync as existsSync13, readdirSync as readdirSync5, statSync as statSync8 } from "node:fs";
 import { join as join17 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -1995,7 +1995,7 @@ import { existsSync as existsSync5, mkdirSync as mkdirSync2, mkdtempSync as mkdt
 import { dirname as dirname2, join as join7, resolve as resolve4 } from "node:path";
 
 // .typescript-build/src/installer/git.mjs
-import { existsSync as existsSync4, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync4, realpathSync as realpathSync2, statSync as statSync5 } from "node:fs";
 import { join as join6 } from "node:path";
 function run(command, args) {
   const result = spawnOnHost(command, args, {
@@ -2023,7 +2023,12 @@ function gitCheckout(directory) {
     "--resolve-git-dir",
     metadata
   ]).split(/\r?\n/);
-  if (!top || !discovered || !expected || extra !== void 0 || realpathSync2(top) !== root || realpathSync2(discovered) !== realpathSync2(expected)) {
+  const samePath = (left, right) => {
+    const a = statSync5(left, { bigint: true });
+    const b = statSync5(right, { bigint: true });
+    return a.dev === b.dev && a.ino === b.ino;
+  };
+  if (!top || !discovered || !expected || extra !== void 0 || !samePath(top, root) || !samePath(discovered, expected)) {
     throw new Error(`Git resolved a different checkout for ${root}`);
   }
   return checkout2;
@@ -2381,7 +2386,7 @@ function cleanDelivery(writer, paths) {
 }
 
 // .typescript-build/src/installer/host-settings.mjs
-import { cpSync as cpSync2, existsSync as existsSync9, mkdirSync as mkdirSync4, readdirSync as readdirSync4, renameSync as renameSync4, statSync as statSync6, unlinkSync as unlinkSync2 } from "node:fs";
+import { cpSync as cpSync2, existsSync as existsSync9, mkdirSync as mkdirSync4, readdirSync as readdirSync4, renameSync as renameSync4, statSync as statSync7, unlinkSync as unlinkSync2 } from "node:fs";
 import { dirname as dirname5, join as join10 } from "node:path";
 
 // .typescript-build/hooks/runtime/prose-instruction.mjs
@@ -2390,7 +2395,7 @@ function proseInstruction(rules) {
 }
 
 // .typescript-build/src/installer/subagents.mjs
-import { existsSync as existsSync8, readdirSync as readdirSync3, statSync as statSync5 } from "node:fs";
+import { existsSync as existsSync8, readdirSync as readdirSync3, statSync as statSync6 } from "node:fs";
 import { dirname as dirname4, join as join9 } from "node:path";
 var marker2 = "agentkit: generated from agents/";
 var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]);
@@ -2446,7 +2451,7 @@ function directories(paths) {
   };
 }
 function owned(path) {
-  return !isLink(path) && (statSync5(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker2);
+  return !isLink(path) && (statSync6(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker2);
 }
 function syncAgents(writer, paths, selected, modes, uninstall2 = false) {
   const places = directories(paths);
@@ -2497,7 +2502,7 @@ function instructionFiles(paths, selected) {
 function localNotes(writer, paths) {
   const old = join10(paths.repo, "AGENTS.local.md");
   const target = join10(paths.config, "agentkit", "AGENTS.local.md");
-  if (!statSync6(old, { throwIfNoEntry: false })?.isFile())
+  if (!statSync7(old, { throwIfNoEntry: false })?.isFile())
     return;
   if (present(target)) {
     console.log(`PENDING: merge ${old} into ${target}, then delete ${old}`);
@@ -2606,7 +2611,7 @@ function syncProseFile(writer, paths, file) {
   const prose = proseInstruction(readText(source));
   if (!prose)
     return false;
-  if (present(file) && (isLink(file) || !statSync6(file).isFile() || foreignInstructions(file))) {
+  if (present(file) && (isLink(file) || !statSync7(file).isFile() || foreignInstructions(file))) {
     console.log(`PENDING: Keeping unmanaged instructions at ${file}`);
     return false;
   }
@@ -2616,7 +2621,7 @@ function syncProseFile(writer, paths, file) {
 function removeProseFile(writer, file, source) {
   if (!present(file))
     return true;
-  if (isLink(file) || !statSync6(file).isFile())
+  if (isLink(file) || !statSync7(file).isFile())
     return false;
   const current = readText(file);
   if (source && !current.split("\n").includes(block(source, "").split("\n", 1)[0]))
@@ -2729,7 +2734,7 @@ function syncOpenCode(writer, paths, upstreams, remove = false) {
   if (!remove) {
     for (const [name, target] of Object.entries(upstreams)) {
       let source = target;
-      if (key === "plugin" && statSync6(source, { throwIfNoEntry: false })?.isDirectory()) {
+      if (key === "plugin" && statSync7(source, { throwIfNoEntry: false })?.isDirectory()) {
         const script = readdirSync4(source).filter((file) => file.endsWith(".mjs")).sort()[0];
         if (script)
           source = join10(source, script);
@@ -3321,7 +3326,7 @@ function uninstall(paths, writer) {
   cleanDelivery(writer, paths);
   const roots = [join17(paths.home, ".agents", "skills"), ...["claude", "kiro-cli", "cursor", "kilo", "codex"].map((tool) => join17(paths.tools[tool], "skills"))];
   for (const root of roots) {
-    if (!statSync7(root, { throwIfNoEntry: false })?.isDirectory())
+    if (!statSync8(root, { throwIfNoEntry: false })?.isDirectory())
       continue;
     for (const name of readdirSync5(root).sort())
       writer.removeOwned(join17(root, name));

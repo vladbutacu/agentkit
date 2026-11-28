@@ -6,10 +6,22 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CommandRunner, TicketRunner as Runner } from "../../src/engineering/ticket-execution.mjs";
+const { sameDirectory } = await import(new URL("../../.typescript-build/src/engineering/ticket-execution-worktree.mjs", import.meta.url).href);
 
 const { dispatchEvidence, InvalidTransition, loadProfile, ProfileUnavailable, runCommand, TicketRunner } =
   await import(new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url).href) as
     typeof import("../../src/engineering/ticket-execution.mjs");
+
+test("directory identity compares filesystem objects rather than path spellings", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentkit directories "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = join(root, "first");
+  const second = join(root, "second");
+  mkdirSync(first);
+  mkdirSync(second);
+  assert.equal(sameDirectory(first, first), true);
+  assert.equal(sameDirectory(first, second), false);
+});
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "agentkit tickets "));

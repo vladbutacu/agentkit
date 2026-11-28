@@ -33,6 +33,12 @@ export function resolveExisting(path: string): string {
 
 export type WorktreeSnapshot = { fingerprint: string; paths: string[]; tracked_diff: string; head: string };
 
+export function sameDirectory(left: string, right: string): boolean {
+  const a = statSync(left, { bigint: true });
+  const b = statSync(right, { bigint: true });
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
 export class TicketWorktree {
   private readonly parent: string;
 
@@ -54,11 +60,11 @@ export class TicketWorktree {
   }
 
   validate(path: string): void {
-    if (dirname(resolveExisting(path)) !== resolveExisting(this.parent) ||
+    if (!sameDirectory(dirname(resolveExisting(path)), this.parent) ||
       !statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
       throw new Error("Persisted ticket worktree is outside its owned worktree directory");
     }
-    if (this.commonDirectory(path) !== this.commonDirectory(this.repository)) {
+    if (!sameDirectory(this.commonDirectory(path), this.commonDirectory(this.repository))) {
       throw new Error("Persisted ticket worktree belongs to a different checkout");
     }
   }

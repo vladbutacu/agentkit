@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -96,7 +96,11 @@ function git(path: string, args: string[], env?: NodeJS.ProcessEnv): string {
 
 function dirty(path: string): Set<string> {
   const root = git(path, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
-  if (realpathSync(root) !== realpathSync(path)) throw new Error("The knowledge vault must be the root of its Git checkout");
+  const checkout = statSync(root, { bigint: true });
+  const vault = statSync(path, { bigint: true });
+  if (checkout.dev !== vault.dev || checkout.ino !== vault.ino) {
+    throw new Error("The knowledge vault must be the root of its Git checkout");
+  }
   const found = new Set<string>();
   let skip = false;
   for (const entry of git(path, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]).split("\0")) {
