@@ -30,7 +30,13 @@ test("the Node installer drives its status wizard, installs skill links and pres
   assert.equal(existsSync(skill), false);
 
   for (const extra of [["--dry-run"], []]) {
-    const install = invoke("--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", ...extra);
+    const flags = ["--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", ...extra];
+    const completed = invoke("--status", ...flags);
+    assert.equal(completed.status, 0, completed.stderr);
+    const replay = JSON.parse(completed.stdout) as { step: string; run_with: string[] };
+    assert.equal(replay.step, "done");
+    assert.deepEqual(replay.run_with.toSorted(), flags.toSorted());
+    const install = invoke(...replay.run_with);
     assert.equal(install.status, 0, install.stdout + install.stderr);
     assert.equal(existsSync(skill), !extra.length);
   }

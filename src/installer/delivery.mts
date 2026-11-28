@@ -1,6 +1,6 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { checkout, nativePlugin } from "./dependencies.mjs";
+import { checkout, enabledNativePlugins, nativePlugin } from "./dependencies.mjs";
 import { isLink, isObject, linkOrigin, readJson, resolved, type InstallerFiles } from "./files.mjs";
 import { gitCheckout, run } from "./git.mjs";
 import { executable, sharedReaders, type InstallPaths, type Tool } from "./paths.mjs";
@@ -70,49 +70,70 @@ function cursorTag(writer: InstallerFiles, paths: InstallPaths): string | undefi
   }
 }
 
-function removeNative(writer: InstallerFiles, paths: InstallPaths, tool: Tool, repository?: string): void {
+function removeNative(writer: InstallerFiles, paths: InstallPaths, tool: Tool, repository?: string): boolean {
   if (tool === "cursor") {
     const target = cursorPath(paths);
-    if (!existsSync(target)) return;
-    if (repository === paths.repo && linkOrigin(target) === resolved(paths.repo)) {
-      writer.removeOwned(target);
-    } else if (repository && !isLink(target) && origin(target) === repository) {
-      console.log(`Remove ${target}`);
-      if (!writer.dryRun) rmSync(target, { recursive: true });
-    } else console.log(`PENDING: ${target} is not this repository's clone; remove it yourself`);
-    return;
+    if (!existsSync(target)) return true;
+    const ownedCopy = repository === paths.repo && linkOrigin(target) === resolved(paths.repo);
+    const ownedClone = repository && !isLink(target) && origin(target) === repository;
+    if (!ownedCopy && !ownedClone) {
+      console.log(`PENDING: ${target} is not this repository's clone; move it yourself`);
+      return false;
+    }
+    const backup = join(writer.backup, "cursor-plugin");
+    console.log(`Move ${target} to ${backup}`);
+    if (!writer.dryRun) {
+      mkdirSync(writer.backup, { mode: 0o700, recursive: true });
+      renameSync(target, backup);
+    }
+    return true;
   }
-  if (tool !== "claude" && tool !== "codex") return;
+  if (tool !== "claude" && tool !== "codex") return false;
   const verb = tool === "claude" ? "uninstall" : "remove";
   if (!executable(tool)) {
-    console.log(`PENDING: remove the agentkit plugin from ${tool} yourself`);
-    return;
+    if (enabledNativePlugins(paths, tool, marketplace)?.length === 0) return true;
+    const config = tool === "codex" ? join(paths.codex, "config.toml") : join(paths.claude, "settings.json");
+    console.log(`PENDING: restore the ${tool} CLI to PATH or disable the native agentkit plugin in ${config}`);
+    return false;
   }
   console.log(`Remove native ${tool} plugin agentkit@agentkit`);
-  if (writer.dryRun) return;
+  if (writer.dryRun) return true;
   try {
     run(tool, ["plugin", verb, "agentkit@agentkit"]);
+    return true;
   } catch (error) {
     console.log(`PENDING: ${tool} plugin removal failed (${error instanceof Error ? error.message : error})`);
+    return false;
   }
 }
 
 export function resolveDelivery(
   writer: InstallerFiles, paths: InstallPaths, selected: ReadonlySet<Tool>, override?: Preference,
-): Partial<Record<Tool, Delivery>> {
+): { modes: Partial<Record<Tool, Delivery>>; deliveryTools: ReadonlySet<Tool> } {
   const saved = persisted(paths);
   const preference = override ?? saved.preference;
   const installed = new Set(Object.keys(saved.resolved) as Tool[]);
-  const plan = deliveryModes(selected, preference, installed);
+  const readers = [...new Set([...selected, ...installed])].filter((tool) => sharedReaders.has(tool));
+  const deliveryTools = new Set(selected);
+  if (readers.length > 1 && readers.some((tool) => selected.has(tool))) {
+    for (const tool of readers) if (installed.has(tool) && nativeChannels.has(tool)) deliveryTools.add(tool);
+  }
+  const plan = deliveryModes(deliveryTools, preference, installed);
   const repository = packageSource(paths.repo);
   if (!repository) console.log("PENDING: no marketplace source found, so agentkit installs as skills everywhere");
   const resolved = { ...saved.resolved };
-  const readers = [...new Set([...selected, ...installed])].filter((tool) => sharedReaders.has(tool));
-  for (const tool of selected) {
+  for (const tool of deliveryTools) {
+    if (saved.resolved[tool] !== "plugin" || (plan[tool] === "plugin" && repository)) continue;
+    if (!removeNative(writer, paths, tool, repository)) {
+      throw new Error(`Retry the install after removing the native Agentkit plugin from ${tool}.`);
+    }
+    resolved[tool] = "links";
+  }
+  for (const tool of deliveryTools) {
     if (preference === "native" && nativeChannels.has(tool) && readers.includes(tool) && readers.length > 1) {
       console.log(`agentkit stays as skills for ${tool} because ${readers.filter((reader) => reader !== tool).sort().join(", ")} also reads ~/.agents/skills and a native plugin would load every skill twice`);
     }
-    resolved[tool] = "links";
+    resolved[tool] ??= "links";
     if (plan[tool] !== "plugin" || !repository) continue;
     if (tool === "claude" || tool === "codex") {
       if (nativePlugin(writer, paths, tool, marketplace, repository)) resolved[tool] = "plugin";
@@ -136,11 +157,8 @@ export function resolveDelivery(
       }
     }
   }
-  for (const tool of selected) {
-    if (saved.resolved[tool] === "plugin" && resolved[tool] === "links") removeNative(writer, paths, tool, repository);
-  }
   writer.writeStateJson("delivery.json", { preference, resolved: Object.fromEntries(Object.entries(resolved).sort()) });
-  return resolved;
+  return { modes: resolved, deliveryTools };
 }
 
 export function cleanDelivery(writer: InstallerFiles, paths: InstallPaths): void {

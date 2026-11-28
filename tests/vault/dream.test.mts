@@ -43,7 +43,7 @@ function fixture(t: TestContext) {
   const prepare = () => {
     const result = invoke("prepare");
     assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout) as { digest: string | null; sessions: number; stale: { note: string; missing_paths: string[] }[] };
+    return JSON.parse(result.stdout) as { vault: string; digest: string | null; sessions: number; stale: { note: string; missing_paths: string[] }[] };
   };
   const transcript = (file: string, entries: object[]) => write(home, file, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
   const readState = () => JSON.parse(readFileSync(join(state, "dream-state.json"), "utf8")) as { last_run?: number; digest?: string };
@@ -100,12 +100,40 @@ test("dream digests keep recent prompts and final answers from Claude, Codex and
   }
 });
 
+test("late replies keep their prompts even after the digest cutoff", (t) => {
+  const { transcript, prepare, write, state } = fixture(t);
+  write(state, "dream-state.json", JSON.stringify({ last_run: Date.now() / 1000 - 3600 }));
+  const codex = (role: string, text: string, hours: number) => ({ type: "response_item", timestamp: stamp(hours),
+    payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
+  const kiro = (type: string, content: string, hours: number) => ({ timestamp: stamp(hours), payload: { type, content } });
+  transcript(".claude/projects/app/late.jsonl", [
+    claude("user", "Earlier completed question", -3),
+    claude("assistant", "Earlier completed answer", -2.5),
+    claude("user", "Question for Claude", -2),
+    claude("assistant", "Late Claude answer", -0.5),
+  ]);
+  transcript(".codex/sessions/late/rollout-late.jsonl", [
+    codex("user", "Question for Codex", -2), codex("assistant", "Late Codex answer", -0.5),
+  ]);
+  transcript(".kiro/sessions/work/sess_late/messages.jsonl", [
+    kiro("user", "Question for Kiro", -2), kiro("assistant", "Late Kiro answer", -0.5),
+  ]);
+  const { digest, sessions } = prepare();
+  assert.equal(sessions, 3);
+  assert.ok(digest);
+  const text = readFileSync(digest, "utf8");
+  for (const host of ["Claude", "Codex", "Kiro"]) {
+    assert.ok(text.includes(`User: Question for ${host}\nAgent: Late ${host} answer`));
+  }
+  assert.doesNotMatch(text, /Earlier completed/);
+});
+
 test("long sessions keep their first prompt and newest turns, and a full digest resumes where it stopped", (t) => {
   const { invoke, prepare, transcript } = fixture(t);
   for (let n = 0; n < 8; n++) {
     const entries = Array.from({ length: 60 }, (_, k) => [
       claude("user", `session ${n} question ${String(k).padStart(2, "0")} ${"x".repeat(800)}`, n - 8 + k / 100),
-      claude("assistant", `answer ${k} ${"y".repeat(1200)}`),
+      claude("assistant", `answer ${k} ${"y".repeat(1200)}`, n - 8 + k / 100 + 0.001),
     ]).flat();
     transcript(`.claude/projects/s${n}/s.jsonl`, entries);
   }
@@ -150,6 +178,21 @@ test("prepare applies only owner-approved notes and archive proposals, and finis
   assert.equal(git("status", "--porcelain"), "");
 });
 
+test("an approved retirement waits for uncommitted changes to its target", (t) => {
+  const { git, invoke, put, commit, prepare, root } = fixture(t);
+  const target = "10 Notes/Old.md";
+  put(target, "Committed note\n");
+  commit();
+  const note = put(target, "Uncommitted owner edit\n");
+  const proposal = put("00 Inbox/Retire.md", "---\nkind: proposal\naction: archive\ntarget: Old\napproved: true\n---\n");
+  prepare();
+  assert.equal(invoke("finish").status, 0);
+  assert.equal(readFileSync(note, "utf8"), "Uncommitted owner edit\n");
+  assert.ok(existsSync(proposal));
+  assert.ok(!existsSync(join(root, "90 System/Archive/Old.md")));
+  assert.equal(git("log", "-1", "--format=%s").trim(), "setup");
+});
+
 test("a successful scheduled command commits with the dream identity, keeps owner edits and skips a quiet week", (t) => {
   const { git, invoke, put, readState, runner, state } = fixture(t);
   put("Owner note.md", "mine\n");
@@ -169,6 +212,111 @@ writeFileSync("A finding.md", "Notes.\\n");`);
   assert.match(readFileSync(join(state, "dream.log"), "utf8"), /skipped: no new sessions/);
 });
 
+test("a quiet day still applies a newly approved inbox note", (t) => {
+  const { root, put, invoke, runner } = fixture(t);
+  const config = runner("");
+  assert.equal(invoke("run", "--config", config).status, 0);
+  const approved = put("00 Inbox/Approved.md", "---\napproved: true\n---\nReady\n");
+  assert.equal(invoke("run", "--config", config).status, 0);
+  assert.ok(!existsSync(approved));
+  assert.match(readFileSync(join(root, "10 Notes/Approved.md"), "utf8"), /Ready/);
+});
+
+test("finish commits only isolated output and leaves concurrent owner changes staged or unstaged", (t) => {
+  const { git, invoke, put, prepare, write, root } = fixture(t);
+  const { vault } = prepare();
+  write(vault, "Dream note.md", "dream\n");
+  put("Owner note.md", "owner\n");
+  git("add", "Owner note.md");
+  put("Another owner note.md", "owner\n");
+  assert.equal(invoke("finish").status, 0);
+  assert.equal(git("show", "--format=", "--name-only").trim(), "Dream note.md");
+  assert.equal(readFileSync(join(root, "Dream note.md"), "utf8"), "dream\n");
+  assert.match(git("status", "--porcelain"), /^A  "?Owner note.md"?$/m);
+  assert.match(git("status", "--porcelain"), /^\?\? "?Another owner note.md"?$/m);
+});
+
+test("an unrelated owner commit does not strand isolated dream changes", (t) => {
+  const { git, invoke, put, prepare, write, root } = fixture(t);
+  const { vault } = prepare();
+  write(vault, "Dream.md", "dream\n");
+  put("Owner.md", "owner\n");
+  git("add", "Owner.md");
+  git("-c", "user.name=Owner", "-c", "user.email=owner@localhost", "commit", "-qm", "Owner edit");
+  const result = invoke("finish");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git("log", "-2", "--format=%an").trim(), "agentkit dream\nOwner");
+  assert.equal(readFileSync(join(root, "Owner.md"), "utf8"), "owner\n");
+  assert.equal(readFileSync(join(root, "Dream.md"), "utf8"), "dream\n");
+});
+
+test("finish can retry an isolated correction after a committed owner conflict", (t) => {
+  const { git, invoke, put, commit, prepare, write, root } = fixture(t);
+  put("Note.md", "base\n");
+  commit();
+  const { vault } = prepare();
+  write(vault, "Note.md", "dream\n");
+  write(vault, "Other dream note.md", "dream output\n");
+  put("Note.md", "owner\n");
+  commit();
+  assert.equal(invoke("finish").status, 1);
+  assert.equal(readFileSync(join(root, "Note.md"), "utf8"), "owner\n");
+  write(vault, "Note.md", "owner and dream\n");
+  git("-C", vault, "add", "Note.md");
+  const retry = invoke("finish");
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(readFileSync(join(root, "Note.md"), "utf8"), "owner and dream\n");
+  assert.equal(readFileSync(join(root, "Other dream note.md"), "utf8"), "dream output\n");
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("POSIX Markdown filenames with colons survive the pending state round trip", { skip: process.platform === "win32" }, (t) => {
+  const { git, invoke, put, prepare } = fixture(t);
+  put("Owner: topic.md", "owner\n");
+  prepare();
+  const result = invoke("finish");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(git("status", "--porcelain"), /Owner: topic/);
+});
+
+test("a concurrent edit to the same note blocks publication until the conflict is resolved", (t) => {
+  const { git, invoke, put, commit, prepare, write } = fixture(t);
+  const note = put("Note.md", "base\n");
+  commit();
+  const { vault } = prepare();
+  write(vault, "Note.md", "dream\n");
+  put("Note.md", "owner\n");
+  assert.equal(invoke("finish").status, 1);
+  assert.equal(readFileSync(note, "utf8"), "owner\n");
+  put("Note.md", "base\n");
+  assert.equal(invoke("finish").status, 0);
+  assert.equal(readFileSync(note, "utf8"), "dream\n");
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("a blocked publication keeps approved inputs and their staged changes available for retry", (t) => {
+  const { git, invoke, put, prepare, write, commit, root } = fixture(t);
+  const file = "00 Inbox/Approved.md";
+  const approval = "---\napproved: true\n---\nReady\n";
+  put(file, approval.replace("true", "false"));
+  commit();
+  const approved = put(file, approval);
+  git("add", file);
+  const { vault } = prepare();
+  write(vault, "Folder/Dream.md", "dream\n");
+  const blocker = put("Folder", "owner\n");
+  assert.equal(invoke("finish").status, 1);
+  assert.equal(readFileSync(approved, "utf8"), approval);
+  assert.equal(git("show", `:${file}`).replaceAll("\r\n", "\n"), approval);
+  assert.equal(readFileSync(blocker, "utf8"), "owner\n");
+  rmSync(blocker);
+  const retry = invoke("finish");
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.ok(!existsSync(approved));
+  assert.match(readFileSync(join(root, "10 Notes/Approved.md"), "utf8"), /Ready/);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
 test("an unsuccessful agent still commits partial work and leaves the digest window", (t) => {
   const { git, invoke, readState, runner, state } = fixture(t);
   const config = runner('import { writeFileSync } from "node:fs"; writeFileSync("Half.md", "partial"); console.error("model unavailable"); process.exit(1);');
@@ -180,15 +328,20 @@ test("an unsuccessful agent still commits partial work and leaves the digest win
 });
 
 test("a rejected commit leaves the digest window unchanged", (t) => {
-  const { git, invoke, readState, runner, state, put } = fixture(t);
+  const { git, invoke, readState, runner, state, put, root } = fixture(t);
   const hook = put(".git/hooks/pre-commit", "#!/bin/sh\necho blocked by hook >&2\nexit 1\n");
   chmodSync(hook, 0o755);
-  const config = runner('import { writeFileSync } from "node:fs"; writeFileSync("Half.md", "partial");');
+  const config = runner('import { appendFileSync } from "node:fs"; appendFileSync("Half.md", "partial");');
   assert.equal(invoke("run", "--config", config).status, 1);
   assert.equal(git("log", "-1", "--format=%s").trim(), "setup");
   assert.equal(readState().last_run, undefined);
   assert.equal(readState().digest, undefined);
   assert.match(readFileSync(join(state, "dream.log"), "utf8"), /blocked by hook/);
+  rmSync(hook);
+  const retry = invoke("run", "--config", config);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(readFileSync(join(root, "Half.md"), "utf8"), "partial");
+  assert.equal(git("status", "--porcelain"), "");
 });
 
 test("finish without a pending preparation never commits the owner's edits", (t) => {
@@ -218,7 +371,8 @@ test("runner choices preserve their model arguments, stdin, skills and stale not
   for (const phrase of [MARKER, "# Vault dream", "# Vault capture", "# Vault lint", "# Vault prune", "Old gear"]) {
     assert.ok(input.includes(phrase), phrase);
   }
-  assert.equal(runnerInput({ runner: "codex" }, info), undefined);
+  assert.equal(runnerCommand({ runner: "codex" }, info).at(-1), "-");
+  assert.ok(runnerInput({ runner: "codex" }, info)?.includes(MARKER));
   assert.throws(() => runnerCommand({ runner: "unknown" }, info), /Unknown dream runner/);
   const command = runnerCommand({ runner: "command", command: "quux-agent {prompt} --fast" }, info);
   assert.equal(command[2], "--fast");

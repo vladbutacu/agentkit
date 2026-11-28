@@ -78,7 +78,7 @@ test("systemd escapes executable and argument paths and enables the timer", (t) 
 
 test("Task Scheduler quotes paths with spaces and keeps its existing registration name", (t) => {
   const { paths, calls, sync } = fixture(t);
-  sync("win32", dream);
+  sync("win32", { ...dream, command: '"C:\\Program Files\\Quux\\quux.exe" --fast' });
   const create = calls.find((args) => args.includes("/Create"));
   assert.ok(create);
   const invocation = create[create.indexOf("/TR") + 1];
@@ -87,6 +87,14 @@ test("Task Scheduler quotes paths with spaces and keeps its existing registratio
   assert.ok(invocation?.includes(`"${join(paths.repo, "features", "obsidian", "scripts", "vault-dream.mjs")}"`));
   sync("win32", disabled);
   assert.ok(calls.some((args) => args.includes("/Delete")));
+});
+
+test("Task Scheduler rejects launchers that cannot accept a multiline dream prompt", (t) => {
+  const { calls, paths, sync } = fixture(t);
+  assert.throws(() => sync("win32", { ...dream, command: '"C:\\Program Files\\Quux\\quux.cmd" --fast' }),
+    /Windows.*multiline/);
+  assert.deepEqual(calls, []);
+  assert.ok(!existsSync(join(paths.state, "dream-runner.json")));
 });
 
 test("dry run does not register a schedule or write state", (t) => {

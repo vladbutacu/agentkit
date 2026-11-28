@@ -553,18 +553,66 @@ function executable(command) {
   }
   return void 0;
 }
+var isWindowsExecutable = (program) => /\.(?:exe|com)$/i.test(program);
 function spawnOnHost(command, args, options) {
   if (process.platform !== "win32")
     return spawnSync(command, args, options);
   const program = executable(command) ?? command;
-  if (/\.(?:exe|com)$/i.test(program))
+  if (isWindowsExecutable(program))
     return spawnSync(program, args, options);
   if ([program, ...args].some((argument) => /[\r\n]/.test(argument))) {
     throw new Error("Windows command interpreters cannot safely receive multiline arguments.");
   }
   return import_cross_spawn.default.sync(program, args, options);
 }
+function splitCommand(command, windows = process.platform === "win32") {
+  const words = [];
+  let quote = "";
+  let word = "";
+  let started = false;
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index];
+    if (character === void 0)
+      break;
+    if (character === "\\" && !windows && quote !== "'") {
+      const next = command[++index];
+      if (next === void 0)
+        throw new Error("No escaped character");
+      if (quote === '"' && next !== "\\" && next !== '"')
+        word += "\\";
+      word += next;
+    } else if (quote) {
+      if (character === quote) {
+        quote = "";
+        if (windows) {
+          words.push(word);
+          word = "";
+          started = false;
+          continue;
+        }
+      } else
+        word += character;
+    } else if (/^[ \t\r\n]$/.test(character)) {
+      if (started)
+        words.push(word);
+      word = "";
+      started = false;
+      continue;
+    } else if ((character === '"' || character === "'") && (!windows || !started)) {
+      quote = character;
+    } else
+      word += character;
+    started = true;
+  }
+  if (quote)
+    throw new Error("No closing quotation");
+  if (started)
+    words.push(word);
+  return words;
+}
 export {
   executable,
-  spawnOnHost
+  isWindowsExecutable,
+  spawnOnHost,
+  splitCommand
 };

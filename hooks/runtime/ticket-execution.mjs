@@ -2,8 +2,8 @@ import { createRequire as requireForBundle } from "node:module"; const require =
 
 // .typescript-build/src/engineering/ticket-execution.mjs
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync5, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname3, join as join4 } from "node:path";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync4, rmSync as rmSync2, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname3, join as join3 } from "node:path";
 
 // .typescript-build/hooks/engineering/session-stats.mjs
 function isRecord(value) {
@@ -928,35 +928,13 @@ var ExecutionRecord = class {
 
 // .typescript-build/src/engineering/ticket-execution-tickets.mjs
 import { createHash } from "node:crypto";
-import { readFileSync as readFileSync3, readdirSync, statSync as statSync2 } from "node:fs";
 import { createRequire } from "node:module";
-import { join as join2 } from "node:path";
-var { validateTickets } = createRequire(import.meta.url)("../../skills/design/scripts/to-tickets/validate-tickets.mjs");
+var { readFolder, validateTickets } = createRequire(import.meta.url)("../../skills/design/scripts/to-tickets/validate-tickets.mjs");
 function fingerprint(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 function readTickets(directory) {
-  const texts = {};
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  let files;
-  try {
-    files = readdirSync(directory).sort();
-  } catch (error) {
-    if (error.code !== "ENOENT")
-      throw error;
-    files = [];
-  }
-  for (const name of files) {
-    if (!name.endsWith(".md"))
-      continue;
-    const path = join2(directory, name);
-    try {
-      if (statSync2(path).isFile())
-        texts[name] = decoder.decode(readFileSync3(path)).replace(/\r\n?/g, "\n");
-    } catch {
-      texts[name] = null;
-    }
-  }
+  const texts = readFolder(directory);
   const { problems, tickets: validated } = validateTickets(texts);
   const tickets = {};
   const payload = [];
@@ -973,8 +951,8 @@ function readTickets(directory) {
 // .typescript-build/src/engineering/ticket-execution-worktree.mjs
 import { spawnSync } from "node:child_process";
 import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
-import { closeSync as closeSync2, lstatSync, mkdirSync as mkdirSync2, openSync as openSync2, readFileSync as readFileSync4, readlinkSync, realpathSync, statSync as statSync3 } from "node:fs";
-import { basename, dirname as dirname2, isAbsolute, join as join3, relative, resolve, sep } from "node:path";
+import { closeSync as closeSync2, lstatSync, mkdirSync as mkdirSync2, openSync as openSync2, readFileSync as readFileSync3, readlinkSync, realpathSync, statSync as statSync2 } from "node:fs";
+import { basename, dirname as dirname2, isAbsolute, join as join2, relative, resolve, sep } from "node:path";
 var runCommand = ([binary, ...args], options) => {
   if (!binary)
     throw new Error("Command is required");
@@ -998,12 +976,12 @@ function resolveExisting(path) {
   } catch (error) {
     if (error.code !== "ENOENT")
       throw error;
-    return join3(resolveExisting(dirname2(absolute)), basename(absolute));
+    return join2(resolveExisting(dirname2(absolute)), basename(absolute));
   }
 }
 function sameDirectory(left, right) {
-  const a = statSync3(left, { bigint: true });
-  const b = statSync3(right, { bigint: true });
+  const a = statSync2(left, { bigint: true });
+  const b = statSync2(right, { bigint: true });
   return a.dev === b.dev && a.ino === b.ino;
 }
 var TicketWorktree = class {
@@ -1013,14 +991,14 @@ var TicketWorktree = class {
   constructor(repository, run) {
     this.repository = repository;
     this.run = run;
-    this.parent = join3(dirname2(repository), `.${basename(repository)}-ticket-worktrees`);
+    this.parent = join2(dirname2(repository), `.${basename(repository)}-ticket-worktrees`);
   }
   ensure(existing) {
     if (existing) {
       this.validate(existing);
       return existing;
     }
-    const path = join3(this.parent, randomUUID2());
+    const path = join2(this.parent, randomUUID2());
     mkdirSync2(this.parent, { recursive: true });
     const result = this.run(["git", "worktree", "add", "--detach", path, "HEAD"], { cwd: this.repository });
     if (result.exitCode)
@@ -1029,7 +1007,7 @@ var TicketWorktree = class {
     return path;
   }
   validate(path) {
-    if (!sameDirectory(dirname2(resolveExisting(path)), this.parent) || !statSync3(path, { throwIfNoEntry: false })?.isDirectory()) {
+    if (!sameDirectory(dirname2(resolveExisting(path)), this.parent) || !statSync2(path, { throwIfNoEntry: false })?.isDirectory()) {
       throw new Error("Persisted ticket worktree is outside its owned worktree directory");
     }
     if (!sameDirectory(this.commonDirectory(path), this.commonDirectory(this.repository))) {
@@ -1047,7 +1025,7 @@ var TicketWorktree = class {
     hashPart(head);
     hashPart(tracked);
     for (const name of paths) {
-      const entry = join3(path, name);
+      const entry = join2(path, name);
       const isOutside = (target2) => {
         const offset = relative(path, target2);
         return !offset || isAbsolute(offset) || offset === ".." || offset.startsWith(`..${sep}`);
@@ -1063,7 +1041,7 @@ var TicketWorktree = class {
         hashPart(target);
       } else if (stat.isFile()) {
         hashPart(stat.mode & 64 ? "executable" : "file");
-        hashPart(readFileSync4(entry));
+        hashPart(readFileSync3(entry));
       } else {
         hashPart("other");
       }
@@ -1107,7 +1085,7 @@ function runGate(repository, command, { commandRunner = runCommand, outputPath }
   if (!command.length)
     throw new Error("Verification command is required");
   const result = outputPath === void 0 ? commandRunner(command, { cwd: repository }) : withLogs(outputPath, void 0, (stdout, stderr) => commandRunner(command, { cwd: repository, stdout, stderr }));
-  const output = outputPath === void 0 ? result.stdout + result.stderr : readFileSync4(outputPath, "utf8");
+  const output = outputPath === void 0 ? result.stdout + result.stderr : readFileSync3(outputPath, "utf8");
   return { passed: result.exitCode === 0, exit_code: result.exitCode, command, output, log: outputPath ?? "" };
 }
 
@@ -1319,7 +1297,7 @@ var TicketRunner = class {
       return void 0;
     }
     const attemptId = randomUUID3();
-    const log = join4(dirname3(this.statePath), "attempts", `${number}-${attemptId}.jsonl`);
+    const log = join3(dirname3(this.statePath), "attempts", `${number}-${attemptId}.jsonl`);
     const stderr = relatedLog(log, ".stderr.log");
     const command = [
       this.codexBinary,
@@ -1421,7 +1399,7 @@ ${brief}
     }
     const changes = this.worktree.snapshot(worktree);
     const { baseline } = item;
-    const log = join4(dirname3(this.statePath), "attempts", `${ticket}-${attemptId}.review.jsonl`);
+    const log = join3(dirname3(this.statePath), "attempts", `${ticket}-${attemptId}.review.jsonl`);
     const schema = relatedLog(log, ".schema.json");
     const resultPath = relatedLog(log, ".result.json");
     mkdirSync3(dirname3(schema), { recursive: true });
@@ -1499,9 +1477,9 @@ Approve only if the changes are correct and the repository gate is not being ass
     };
     if (this.worktree.snapshot(worktree).fingerprint !== changes.fingerprint) {
       evidence.error = "Ticket changes changed during review";
-    } else if (result.exitCode === 0 && statSync4(resultPath, { throwIfNoEntry: false })?.isFile()) {
+    } else if (result.exitCode === 0 && statSync3(resultPath, { throwIfNoEntry: false })?.isFile()) {
       try {
-        const verdict = JSON.parse(readFileSync5(resultPath, "utf8"));
+        const verdict = JSON.parse(readFileSync4(resultPath, "utf8"));
         if (!isRecord(verdict) || typeof verdict.approved !== "boolean" || !isTextList(verdict.findings)) {
           throw new Error("Invalid review verdict");
         }
@@ -1529,7 +1507,7 @@ Approve only if the changes are correct and the repository gate is not being ass
       if (attempt.status !== "dispatching" && attempt.status !== "worker-interrupted") {
         throw new InvalidTransition("Only an interrupted or unknown worker attempt can be reconciled");
       }
-      if (!statSync4(attempt.dispatch_log, { throwIfNoEntry: false })?.isFile() || !evidence.trim()) {
+      if (!statSync3(attempt.dispatch_log, { throwIfNoEntry: false })?.isFile() || !evidence.trim()) {
         throw new Error("Reconciliation requires the preserved worker log and evidence");
       }
       Object.assign(attempt, {
@@ -1578,7 +1556,7 @@ Approve only if the changes are correct and the repository gate is not being ass
       this.setStatus("review-required");
       return { passed: false, error: "Ticket changes changed after review", command };
     }
-    const log = join4(dirname3(this.statePath), "attempts", `${ticket}-${attemptId}.verification.log`);
+    const log = join3(dirname3(this.statePath), "attempts", `${ticket}-${attemptId}.verification.log`);
     let result;
     try {
       result = runGate(worktree, command, { commandRunner: this.commandRunner, outputPath: log });

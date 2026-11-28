@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { spawnOnHost } from "../../../hooks/runtime/process.mjs";
+import { spawnOnHost, splitCommand } from "../../../hooks/runtime/process.mjs";
 import binaries from "./runner-binaries.json" with { type: "json" };
 import { INBOX, NOTES, isProperty, localDate, locate, matchingFiles, properties, stateDir } from "./vault.mjs";
 import { applyApproved as approveArchive, candidates, type Candidate } from "./vault-prune.mjs";
@@ -22,13 +23,13 @@ const digestPath = () => join(stateDir(), "dream", "digest.md");
 const statePath = () => join(stateDir(), "dream-state.json");
 const fail = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-type Runner = { binary: string; before: string[]; after: string[]; modelFlag: string; stdin?: boolean };
+type Runner = { binary: string; before: string[]; after: string[]; modelFlag: string; stdin?: "full" | "prompt" };
 
 export const RUNNERS: Readonly<Record<string, Runner | undefined>> = {
   claude: { binary: binaries.claude, before: ["-p"], after: ["--permission-mode", "acceptEdits",
     "--allowedTools", "Read,Write,Edit,Glob,Grep,Bash(rg *)", "--setting-sources", "project",
-    "--no-session-persistence"], modelFlag: "--model", stdin: true },
-  codex: { binary: binaries.codex, before: ["exec"], after: ["--sandbox", "workspace-write", "--cd", "{vault}", "--ephemeral"], modelFlag: "-m" },
+    "--no-session-persistence"], modelFlag: "--model", stdin: "full" },
+  codex: { binary: binaries.codex, before: ["exec"], after: ["--sandbox", "workspace-write", "--cd", "{vault}", "--ephemeral", "-"], modelFlag: "-m", stdin: "prompt" },
   opencode: { binary: binaries.opencode, before: ["run"], after: ["--dir", "{vault}", "--auto"], modelFlag: "-m" },
   kilo: { binary: binaries.kilo, before: ["run"], after: ["--dir", "{vault}", "--auto"], modelFlag: "-m" },
   "kiro-cli": { binary: binaries["kiro-cli"], before: ["chat", "--no-interactive"], after: ["--trust-all-tools"], modelFlag: "--model" },
@@ -37,7 +38,10 @@ export const RUNNERS: Readonly<Record<string, Runner | undefined>> = {
 
 type Config = { runner?: string; model?: string | null; executable?: string; command?: string };
 type Info = { vault: string; digest: string | null; skill: string; sessions: number; stale: Candidate[] };
-type State = Record<string, unknown> & { last_run?: number; until?: number; dirty?: string[]; digest?: string | null };
+type WorkingInput = { path: string; hash: string | null; approved: boolean };
+type Pending = { root: string; base: string; until: number; digest: string | null; inputs: WorkingInput[]; unborn?: true; failed?: boolean; published?: true; target?: string };
+type State = { last_run?: number; pending?: Pending };
+const worktreePath = () => join(stateDir(), "dream", "worktree");
 
 function jsonObject(path: string): Record<string, unknown> {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -48,11 +52,23 @@ function jsonObject(path: string): Record<string, unknown> {
 function loadState(): State {
   if (!existsSync(statePath())) return {};
   const value = jsonObject(statePath());
-  const { last_run, until, dirty, digest } = value;
+  const { last_run, pending } = value;
+  const sha = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{40,64}$/.test(value);
   if ((last_run !== undefined && (typeof last_run !== "number" || !Number.isFinite(last_run))) ||
-      (until !== undefined && (typeof until !== "number" || !Number.isFinite(until))) ||
-      (dirty !== undefined && (!Array.isArray(dirty) || dirty.some((path) => typeof path !== "string"))) ||
-      (digest !== undefined && digest !== null && typeof digest !== "string")) {
+      (pending !== undefined && (typeof pending !== "object" || pending === null ||
+        !("root" in pending) || typeof pending.root !== "string" ||
+        !("base" in pending) || !sha(pending.base) ||
+        !("until" in pending) || typeof pending.until !== "number" || !Number.isFinite(pending.until) ||
+        !("digest" in pending) || (pending.digest !== null && pending.digest !== digestPath()) ||
+        !("inputs" in pending) || !Array.isArray(pending.inputs) || pending.inputs.some((item) =>
+          !item || typeof item.path !== "string" || !item.path.endsWith(".md") ||
+          item.path.split("/").some((part: string) => !part || part === "." || part === ".." || part.includes("\0") ||
+            (process.platform === "win32" && /[\\:]/.test(part))) ||
+          (item.hash !== null && !sha(item.hash)) || typeof item.approved !== "boolean" ||
+          (item.approved && !/^00 Inbox\/[^/]+\.md$/.test(item.path))) ||
+        ("target" in pending && !sha(pending.target)) ||
+        ("unborn" in pending && pending.unborn !== true) || ("published" in pending && pending.published !== true) ||
+        ("failed" in pending && typeof pending.failed !== "boolean")))) {
     throw new TypeError(`Invalid dream state in ${statePath()}`);
   }
   return value as State;
@@ -71,7 +87,13 @@ function loadConfig(path: string): Config {
 
 function saveState(state: State): void {
   mkdirSync(stateDir(), { recursive: true });
-  writeFileSync(statePath(), JSON.stringify(state), "utf8");
+  const temporary = `${statePath()}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(state), { encoding: "utf8", mode: 0o600 });
+    renameSync(temporary, statePath());
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 }
 
 function log(line: string): void {
@@ -87,32 +109,58 @@ function located(): string {
   return path;
 }
 
-function git(path: string, args: string[], env?: NodeJS.ProcessEnv): string {
-  const result = spawnSync("git", ["-C", path, "--literal-pathspecs", ...args], { encoding: "utf8", env, maxBuffer: MAX_OUTPUT });
+function git(path: string, args: string[], { env, input = "", allowMissing = false }:
+  { env?: NodeJS.ProcessEnv; input?: string; allowMissing?: boolean } = {}): string {
+  const result = spawnSync("git", ["-C", path, "--literal-pathspecs", ...args],
+    { encoding: "utf8", input, maxBuffer: MAX_OUTPUT, env: { ...process.env, ...env,
+      GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_COMMON_DIR: undefined, GIT_INDEX_FILE: undefined } });
   if (result.error) throw result.error;
+  if (allowMissing && result.status === 1) return "";
   if (result.status !== 0) throw new Error(result.stderr.trim() || `git ${args[0]} exited ${result.status}`);
   return result.stdout;
 }
 
-function dirty(path: string): Set<string> {
+function checkRoot(path: string): void {
   const root = git(path, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
   const checkout = statSync(root, { bigint: true });
   const vault = statSync(path, { bigint: true });
   if (checkout.dev !== vault.dev || checkout.ino !== vault.ino) {
     throw new Error("The knowledge vault must be the root of its Git checkout");
   }
-  const found = new Set<string>();
-  let skip = false;
-  for (const entry of git(path, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]).split("\0")) {
-    if (skip || !entry) { skip = false; continue; }
-    found.add(entry.slice(3));
-    skip = /^[RC]/.test(entry);
-  }
-  return found;
 }
 
-function applyApproved(path: string): Set<string> {
-  const moved = approveArchive(path);
+const headOf = (path: string, ref = "HEAD") =>
+  git(path, ["rev-parse", "--verify", "--quiet", ref], { allowMissing: true }).trim();
+
+function dirty(path: string, base = "HEAD"): string[] {
+  return [...new Set([
+    ...git(path, ["diff", "--name-only", "--no-renames", "-z", base]).split("\0"),
+    ...git(path, ["diff", "--cached", "--name-only", "--no-renames", "-z", base]).split("\0"),
+    ...git(path, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0"),
+  ].filter(Boolean))];
+}
+
+function workingInputs(root: string, worktree: string, base: string): WorkingInput[] {
+  return dirty(root, base).filter((file) => file.endsWith(".md")).flatMap<WorkingInput>((path) => {
+    const live = join(root, path);
+    const target = join(worktree, path);
+    const stat = lstatSync(live, { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) return [];
+    if (!stat) {
+      if (existsSync(target)) unlinkSync(target);
+      return [{ path, hash: null, approved: false }];
+    }
+    const content = readFileSync(live);
+    mkdirSync(dirname(target), { recursive: true });
+    if (existsSync(target)) unlinkSync(target);
+    writeFileSync(target, content, { flag: "wx", mode: stat.mode });
+    return [{ path, hash: createHash("sha256").update(content).digest("hex"),
+      approved: /^00 Inbox\/[^/]+\.md$/.test(path) && isProperty(properties(target), "approved", "true") }];
+  });
+}
+
+function applyApproved(path: string, protectedPaths: ReadonlySet<string>): void {
+  approveArchive(path, protectedPaths);
   for (const note of matchingFiles(join(path, INBOX), "*.md").sort()) {
     const meta = properties(note);
     const target = join(path, NOTES, relative(join(path, INBOX), note));
@@ -125,88 +173,173 @@ function applyApproved(path: string): Set<string> {
       throw error;
     }
     unlinkSync(note);
-    for (const file of [note, target]) moved.add(relative(path, file).split(sep).join("/"));
   }
-  return moved;
 }
 
 export function prepare(found?: Session[]): Info {
-  const path = located();
+  const root = located();
   const state = loadState();
+  if (state.pending) throw new Error("A vault dream is pending. Run finish before starting another.");
+  checkRoot(root);
+  const head = headOf(root);
+  const base = head || git(root, ["commit-tree", git(root, ["mktree"]).trim(), "-m", "Initial vault"],
+    { env: IDENTITY }).trim();
+  const path = worktreePath();
   const started = now();
   const ordered = [...(found ?? sessions(state.last_run ?? started - DAY))].sort((left, right) => left.started - right.started);
   const kept = digest(ordered);
-  const snapshot = dirty(path);
   const pathToDigest = kept.count ? digestPath() : null;
-  if (pathToDigest) {
-    mkdirSync(dirname(pathToDigest), { recursive: true });
-    writeFileSync(pathToDigest, kept.text, "utf8");
+  mkdirSync(dirname(path), { mode: 0o700, recursive: true });
+  git(root, ["worktree", "add", "--quiet", "--detach", path, base]);
+  try {
+    const inputs = workingInputs(root, path, base);
+    applyApproved(path, new Set(inputs.map((input) => input.path)));
+    if (pathToDigest) writeFileSync(pathToDigest, kept.text, { encoding: "utf8", mode: 0o600 });
+    const stale = candidates(path);
+    state.pending = { root, base, until: ordered[kept.count]?.started ?? started, digest: pathToDigest, inputs, ...(!head && { unborn: true as const }) };
+    saveState(state);
+    return { vault: path, digest: pathToDigest, skill: SKILL, sessions: kept.count, stale };
+  } catch (error) {
+    git(root, ["worktree", "remove", "--force", path]);
+    if (pathToDigest) rmSync(pathToDigest, { force: true });
+    throw error;
   }
-  const moved = applyApproved(path);
-  state.until = ordered[kept.count]?.started ?? started;
-  state.dirty = [...snapshot].filter((file) => !moved.has(file)).sort();
-  state.digest = pathToDigest;
-  saveState(state);
-  return { vault: path, digest: pathToDigest, skill: SKILL, sessions: kept.count, stale: candidates(path) };
+}
+
+function publish(state: State, pending: Pending): void {
+  const { root, base, inputs, unborn } = pending;
+  const path = worktreePath();
+  const head = headOf(root);
+  const resolveConflict = () => new Error(`Resolve and stage the vault merge conflicts in ${path}, then rerun finish.`);
+  if (headOf(path, "MERGE_HEAD")) {
+    if (git(path, ["ls-files", "--unmerged"])) throw resolveConflict();
+    git(path, ["commit", "--quiet", "--no-edit"], { env: IDENTITY });
+  }
+  const current = headOf(path);
+  if (!head && !unborn) throw new Error("The vault no longer has a committed HEAD.");
+  const consumed = inputs.filter((item) => item.approved && !lstatSync(join(path, item.path), { throwIfNoEntry: false }));
+  if (current === base || (current !== head && pending.target !== head)) {
+    const ignored = new Set(inputs.filter((item) => !consumed.includes(item)).map((item) => item.path));
+    const changed = dirty(path).filter((file) => !ignored.has(file));
+    if (changed.length) {
+      git(path, ["add", "-A", "--", ...changed]);
+      const message = current === base ? ["-m", `dream: ${localDate()}`] : ["--amend", "--no-edit", "--allow-empty"];
+      git(path, ["commit", "--quiet", ...message, "--", ...changed], { env: IDENTITY });
+    }
+  }
+  const isolated = headOf(path);
+  let target = isolated === base ? head : isolated;
+  if (isolated !== base && head && head !== base && head !== isolated) {
+    if (pending.target === head) target = head;
+    else {
+      const tree = git(root, ["merge-tree", "--write-tree", head, isolated], { allowMissing: true }).trim();
+      if (!tree) {
+        git(path, ["merge", "--no-ff", "--no-commit", "--no-autostash", head], { env: IDENTITY, allowMissing: true });
+        if (headOf(path, "MERGE_HEAD")) throw resolveConflict();
+        throw new Error(`Could not prepare a merge in ${path}. The isolated dream changes are still available.`);
+      }
+      target = tree === git(root, ["rev-parse", `${head}^{tree}`]).trim() ? head :
+        git(root, ["commit-tree", tree, "-p", head, "-m", `dream: ${localDate()}`], { env: IDENTITY }).trim();
+    }
+  }
+  const changed = new Set(git(root, ["diff", "--name-only", "--no-renames", "-z", base, isolated]).split("\0"));
+  const local = new Set(dirty(root, head || base));
+  const backupDir = join(root, INBOX, `.agentkit-dream-${base.slice(0, 12)}`);
+  const backupFor = (file: string) => join(backupDir, basename(file));
+  const approvalExists = (location: string, { path: file, hash }: WorkingInput): boolean => {
+    const stat = lstatSync(location, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || createHash("sha256").update(readFileSync(location)).digest("hex") !== hash)) {
+      throw new Error(`Approved inbox item changed during the dream: ${file}`);
+    }
+    return stat !== undefined;
+  };
+  const index = new Map<string, string>();
+  for (const item of consumed) {
+    const file = item.path;
+    const live = join(root, file);
+    const backup = backupFor(file);
+    const onDisk = approvalExists(live, item);
+    const saved = approvalExists(backup, item);
+    if (onDisk && saved) throw new Error(`Approved inbox item was recreated during the dream: ${file}`);
+    const entry = git(root, ["ls-files", "--stage", "-z", "--", file]);
+    if (entry) {
+      if (git(root, ["diff", "--cached", "--name-only", "--", file])) {
+        const source = onDisk ? live : saved ? backup : undefined;
+        const staged = /^[0-7]+ ([a-f0-9]+) 0\t/.exec(entry)?.[1];
+        if (!source || !staged || staged !== git(root, ["hash-object", `--path=${file}`, source]).trim()) {
+          throw new Error(`Approved inbox item has distinct staged edits: ${file}`);
+        }
+      }
+      index.set(file, entry);
+    }
+    local.delete(file);
+  }
+  if (head !== target) {
+    const conflict = [...changed].find((file) => local.has(file));
+    if (conflict) throw new Error(`Vault file changed during the dream: ${conflict}`);
+  }
+
+  if (target && pending.target !== target) {
+    pending.target = target;
+    saveState(state);
+  }
+  try {
+    for (const item of consumed) {
+      const live = join(root, item.path);
+      if (!approvalExists(live, item)) continue;
+      mkdirSync(backupDir, { mode: 0o700, recursive: true });
+      if (!lstatSync(backupDir).isDirectory()) throw new Error("Expected a real vault approval backup directory.");
+      const backup = backupFor(item.path);
+      if (lstatSync(backup, { throwIfNoEntry: false })) throw new Error(`Approval backup already exists: ${backup}`);
+      renameSync(live, backup);
+      approvalExists(backup, item);
+    }
+    if (index.size) git(root, ["update-index", "--force-remove", "--", ...index.keys()]);
+    if (head !== target) git(root, ["merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", target]);
+  } catch (error) {
+    try {
+      for (const item of consumed) {
+        const backup = backupFor(item.path);
+        if (!lstatSync(backup, { throwIfNoEntry: false })) continue;
+        linkSync(backup, join(root, item.path));
+        unlinkSync(backup);
+      }
+    } finally {
+      const restore = [...index].filter(([file]) => !git(root, ["ls-files", "-z", "--", file])).map(([, entry]) => entry);
+      if (restore.length) git(root, ["update-index", "-z", "--index-info"], { input: restore.join("") });
+    }
+    throw error;
+  }
+  for (const item of consumed) {
+    const backup = backupFor(item.path);
+    if (approvalExists(backup, item)) unlinkSync(backup);
+  }
 }
 
 export function finish(failed = false): boolean {
-  const path = located();
   const state = loadState();
-  if (!state.dirty || state.until === undefined) throw new Error("Run vault dream prepare before finish.");
-  const snapshot = new Set(state.dirty);
-  const changed = [...dirty(path)].filter((file) => !snapshot.has(file)).sort();
-  let committed = true;
-  if (changed.length) {
-    try {
-      git(path, ["add", "-A", "--", ...changed]);
-      git(path, ["commit", "-q", "-m", `dream: ${localDate()}`, "--", ...changed], { ...process.env, ...IDENTITY });
-    } catch (error) {
-      log(`commit failed: ${fail(error)}`);
-      committed = false;
-    }
-  }
-  if (state.digest === digestPath()) rmSync(state.digest, { force: true });
-  if (committed && !failed) state.last_run = state.until;
-  delete state.until;
-  delete state.dirty;
-  delete state.digest;
+  const pending = state.pending;
+  if (!pending) throw new Error("Run vault dream prepare before finish.");
+  if (located() !== pending.root) throw new Error("The configured vault changed during the dream.");
+  pending.failed ??= failed;
   saveState(state);
-  return committed;
-}
-
-function splitCommand(command: string): string[] {
-  const windows = process.platform === "win32";
-  const words: string[] = [];
-  let quote = "";
-  let word = "";
-  let started = false;
-  for (let index = 0; index < command.length; index++) {
-    const character = command[index];
-    if (character === undefined) break;
-    if (character === "\\" && !windows && quote !== "'") {
-      const next = command[++index];
-      if (next === undefined) throw new Error("No escaped character");
-      if (quote === '"' && next !== "\\" && next !== '"') word += "\\";
-      word += next;
-    } else if (quote) {
-      if (character === quote) {
-        quote = "";
-        if (windows) { words.push(word); word = ""; started = false; continue; }
-      } else word += character;
-    } else if (/^[ \t\r\n]$/.test(character)) {
-      if (started) words.push(word);
-      word = "";
-      started = false;
-      continue;
-    } else if ((character === '"' || character === "'") && (!windows || !started)) {
-      quote = character;
-    } else word += character;
-    started = true;
+  try {
+    if (!pending.published) {
+      publish(state, pending);
+      pending.published = true;
+      saveState(state);
+    }
+    if (existsSync(worktreePath())) git(pending.root, ["worktree", "remove", "--force", worktreePath()]);
+  } catch (error) {
+    log(`commit failed: ${fail(error)}`);
+    console.error(fail(error));
+    return false;
   }
-  if (quote) throw new Error("No closing quotation");
-  if (started) words.push(word);
-  return words;
+  if (pending.digest) rmSync(pending.digest, { force: true });
+  if (!pending.failed) state.last_run = pending.until;
+  delete state.pending;
+  saveState(state);
+  return true;
 }
 
 function obsolete(info: Info): string {
@@ -241,17 +374,31 @@ export function runnerCommand(config: Config, info: Info): string[] {
 }
 
 export function runnerInput(config: Config, info: Info): string | undefined {
-  if (!runner(config)?.stdin) return undefined;
+  const stdin = runner(config)?.stdin;
+  if (!stdin) return undefined;
+  if (stdin === "prompt") return prompt(info);
   const skills = SKILLS.map((file) => readFileSync(file, "utf8")).join("\n\n");
   const source = info.digest ? readFileSync(info.digest, "utf8") : noSessions;
   return `${MARKER}\nYou maintain the knowledge vault at ${info.vault}. Follow the vault-dream instructions below. The vault-capture, vault-lint and vault-prune instructions it refers to follow it, and the session digest comes last. Write only inside the vault. Do not run git: the runner commits what you change.\n\n${skills}\n\n${obsolete(info)}\n\n${source}\n`;
 }
 
+function hasApprovedInbox(root: string): boolean {
+  const inputs = git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", INBOX]);
+  return inputs.split("\0").some((file) => /^00 Inbox\/[^/]+\.md$/.test(file) &&
+    lstatSync(join(root, file), { throwIfNoEntry: false })?.isFile() &&
+    isProperty(properties(join(root, file)), "approved", "true"));
+}
+
 function run(config: Config): number {
   if (!config.runner || config.runner === "none") return 0;
   const state = loadState();
+  if (state.pending) {
+    if (state.pending.failed === undefined) throw new Error("A vault dream is pending. Run finish before starting another.");
+    return finish(state.pending.failed) && !state.pending.failed ? 0 : 1;
+  }
   const found = sessions(state.last_run ?? now() - DAY);
-  if (state.last_run !== undefined && now() - state.last_run < WEEK && !found.length) {
+  if (state.last_run !== undefined && now() - state.last_run < WEEK && !found.length &&
+      !hasApprovedInbox(located())) {
     log("skipped: no new sessions and maintenance ran this week");
     return 0;
   }

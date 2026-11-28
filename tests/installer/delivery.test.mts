@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { readJson } from "../../src/installer/files.mts";
@@ -16,7 +16,7 @@ function nativeFixture(kit: ReturnType<typeof installerFixture>, failing: string
   symlinkSync(git, join(bin, "git"));
   const log = join(kit.root, "native.log");
   for (const host of ["claude", "codex"]) {
-    writeFileSync(join(bin, host), `#!/bin/sh\nprintf '%s %s\\n' '${host}' "$*" >> "$AGENTKIT_TEST_NATIVE_LOG"\nexit ${failing.includes(host) ? 1 : 0}\n`, { mode: 0o755 });
+    writeFileSync(join(bin, host), `#!/bin/sh\nprintf '%s %s\\n' '${host}' "$*" >> "$AGENTKIT_TEST_NATIVE_LOG"\nif [ "$1:$2" = plugin:remove ] && [ "$AGENTKIT_TEST_FAIL_NATIVE_REMOVAL" = '${host}' ]; then exit 1; fi\nexit ${failing.includes(host) ? 1 : 0}\n`, { mode: 0o755 });
   }
   kit.env.PATH = bin;
   kit.env.AGENTKIT_TEST_NATIVE_LOG = log;
@@ -49,9 +49,11 @@ test("sole-reader Codex and Claude prefer native delivery, then Codex retracts f
     `claude plugin marketplace add ${origin}`, "claude plugin install agentkit@agentkit",
   ]);
 
-  assertSuccess(kit.invoke("--tools", "codex,kilo", ...flags));
+  assertSuccess(kit.invoke("--tools", "kilo", ...flags));
   assert.deepEqual(readJson(state).resolved, { codex: "links", claude: "plugin", kilo: "links" });
   assert.equal(existsSync(shared), true);
+  assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), false);
+  assert.equal(existsSync(join(kit.codex, "hooks.json")), true);
   assert.match(readFileSync(log, "utf8"), /^codex plugin remove agentkit@agentkit$/m);
   const calls = readFileSync(log, "utf8");
   assertSuccess(kit.invoke("--tools", "codex", ...flags));
@@ -61,6 +63,58 @@ test("sole-reader Codex and Claude prefer native delivery, then Codex retracts f
   assert.match(readFileSync(log, "utf8"), /^claude plugin uninstall agentkit@agentkit$/m);
   assert.equal(existsSync(state), false);
   assert.equal(existsSync(shared), false);
+});
+
+test("a failed native removal keeps delivery retryable without creating duplicate shared links", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  const log = nativeFixture(kit);
+  const state = join(kit.state, "delivery.json");
+  const shared = join(kit.home, ".agents", "skills", "example", "SKILL.md");
+  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
+
+  kit.env.AGENTKIT_TEST_FAIL_NATIVE_REMOVAL = "codex";
+  const failed = kit.invoke("--tools", "kilo", "--plugins", "none");
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stdout, /codex plugin removal failed/);
+  assert.deepEqual(readJson(state).resolved, { codex: "plugin" });
+  assert.equal(existsSync(shared), false);
+
+  delete kit.env.AGENTKIT_TEST_FAIL_NATIVE_REMOVAL;
+  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
+  assert.deepEqual(readJson(state).resolved, { codex: "links", kilo: "links" });
+  assert.equal(existsSync(shared), true);
+  assert.equal(readFileSync(log, "utf8").match(/^codex plugin remove agentkit@agentkit$/gm)?.length, 2);
+});
+
+test("retrying shared wiring after native removal finishes the prior reader", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  const log = nativeFixture(kit);
+  const hooks = join(kit.codex, "hooks.json");
+  const shared = join(kit.home, ".agents", "skills", "example");
+  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
+  put(join(shared, "SKILL.md"), "Unmanaged skill");
+  assert.equal(kit.invoke("--tools", "kilo", "--plugins", "none").status, 1);
+  assert.equal(existsSync(hooks), false);
+  rmSync(shared, { recursive: true });
+  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
+  assert.equal(existsSync(hooks), true);
+  assert.equal(readFileSync(log, "utf8").match(/^codex plugin remove agentkit@agentkit$/gm)?.length, 1);
+});
+
+test("a manually disabled native plugin can migrate when its CLI is missing", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  nativeFixture(kit);
+  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
+  rmSync(join(kit.root, "bin", "codex"));
+  const config = join(kit.codex, "config.toml");
+  put(config, '[plugins."agentkit@agentkit"]\nenabled = true\n');
+  assert.equal(kit.invoke("--tools", "kilo", "--plugins", "none").status, 1);
+  put(config, '[plugins."agentkit@agentkit"]\nenabled = false\n');
+  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
+  assert.equal(existsSync(join(kit.codex, "hooks.json")), true);
 });
 
 test("native CLI failure installs shared and upstream skill links instead", { skip: process.platform === "win32" }, (t) => {
@@ -149,8 +203,14 @@ test("Cursor pins its local native plugin to the release and removes it when com
   assertSuccess(kit.invoke(...request));
   assert.equal(kit.git(secondClone, "rev-parse", "HEAD"), pinned);
   assert.deepEqual(readJson(join(kit.state, "checkouts.json")).agentkit, { ref: "v1.0.0", sha: pinned });
-  assertSuccess(kit.invoke("--tools", "cursor,kilo", "--plugins", "none"));
+  put(join(secondClone, "local-notes.txt"), "Cursor user's local work");
+  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
   assert.equal(existsSync(secondClone), false);
+  const backups = join(kit.state, "backups");
+  const localBackup = readdirSync(backups, { encoding: "utf8", recursive: true })
+    .find((file) => file.endsWith(join("cursor-plugin", "local-notes.txt")));
+  assert.ok(localBackup);
+  assert.equal(readFileSync(join(backups, localBackup), "utf8"), "Cursor user's local work");
   assert.equal(existsSync(join(secondHome, ".agents", "skills", "example", "SKILL.md")), true);
   assert.equal(readFileSync(foreign, "utf8"), "user content\n");
 });

@@ -845,16 +845,62 @@ function executable(command) {
   }
   return void 0;
 }
+var isWindowsExecutable = (program) => /\.(?:exe|com)$/i.test(program);
 function spawnOnHost(command, args, options2) {
   if (process.platform !== "win32")
     return spawnSync(command, args, options2);
   const program = executable(command) ?? command;
-  if (/\.(?:exe|com)$/i.test(program))
+  if (isWindowsExecutable(program))
     return spawnSync(program, args, options2);
   if ([program, ...args].some((argument) => /[\r\n]/.test(argument))) {
     throw new Error("Windows command interpreters cannot safely receive multiline arguments.");
   }
   return import_cross_spawn.default.sync(program, args, options2);
+}
+function splitCommand(command, windows = process.platform === "win32") {
+  const words = [];
+  let quote = "";
+  let word = "";
+  let started = false;
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index];
+    if (character === void 0)
+      break;
+    if (character === "\\" && !windows && quote !== "'") {
+      const next = command[++index];
+      if (next === void 0)
+        throw new Error("No escaped character");
+      if (quote === '"' && next !== "\\" && next !== '"')
+        word += "\\";
+      word += next;
+    } else if (quote) {
+      if (character === quote) {
+        quote = "";
+        if (windows) {
+          words.push(word);
+          word = "";
+          started = false;
+          continue;
+        }
+      } else
+        word += character;
+    } else if (/^[ \t\r\n]$/.test(character)) {
+      if (started)
+        words.push(word);
+      word = "";
+      started = false;
+      continue;
+    } else if ((character === '"' || character === "'") && (!windows || !started)) {
+      quote = character;
+    } else
+      word += character;
+    started = true;
+  }
+  if (quote)
+    throw new Error("No closing quotation");
+  if (started)
+    words.push(word);
+  return words;
 }
 
 // .typescript-build/src/installer/paths.mjs
@@ -1229,7 +1275,7 @@ function syncCursorHooks(writer, paths, enabled) {
 }
 
 // .typescript-build/src/installer/delivery.mjs
-import { existsSync as existsSync7, rmSync as rmSync4 } from "node:fs";
+import { existsSync as existsSync7, mkdirSync as mkdirSync4, renameSync as renameSync4 } from "node:fs";
 import { join as join8 } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
@@ -2086,14 +2132,19 @@ function checkout(writer, name, spec, location, override) {
   writer.writeStateJson("checkouts.json", { ...readJson(marker3), [name]: { ref, sha } });
   return target;
 }
+function enabledNativePlugins(paths, tool, name) {
+  const config = tool === "codex" ? join7(paths.codex, "config.toml") : join7(paths.claude, "settings.json");
+  if (!existsSync5(config))
+    return void 0;
+  const enabled = tool === "codex" ? parse2(readText(config)).plugins : readJson(config).enabledPlugins;
+  return Object.entries(isObject(enabled) ? enabled : {}).filter(([id, entry]) => id.split("@")[0] === name && (tool === "codex" ? isObject(entry) && entry.enabled === true : entry === true)).map(([id]) => id);
+}
 function nativePlugin(writer, paths, tool, name, repository, marketplace2 = name) {
-  const config = join7(paths.codex, "config.toml");
-  const enabled = tool === "codex" ? existsSync5(config) ? parse2(readText(config)).plugins : {} : readJson(join7(paths.claude, "settings.json")).enabledPlugins;
-  const existing = Object.entries(isObject(enabled) ? enabled : {}).filter(([id, entry]) => id.split("@")[0] === name && (tool === "codex" ? isObject(entry) && entry.enabled === true : entry === true));
+  const existing = enabledNativePlugins(paths, tool, name) ?? [];
   if (existing.length > 1)
     throw new Error(`Multiple enabled ${name} plugins in ${tool}; choose one native installation`);
   if (existing[0]) {
-    console.log(`Keep native ${tool} plugin ${existing[0][0]}; its marketplace owns updates`);
+    console.log(`Keep native ${tool} plugin ${existing[0]}; its marketplace owns updates`);
     return true;
   }
   if (!executable(tool)) {
@@ -2300,48 +2351,71 @@ function removeNative(writer, paths, tool, repository) {
   if (tool === "cursor") {
     const target = cursorPath(paths);
     if (!existsSync7(target))
-      return;
-    if (repository === paths.repo && linkOrigin(target) === resolved(paths.repo)) {
-      writer.removeOwned(target);
-    } else if (repository && !isLink(target) && origin(target) === repository) {
-      console.log(`Remove ${target}`);
-      if (!writer.dryRun)
-        rmSync4(target, { recursive: true });
-    } else
-      console.log(`PENDING: ${target} is not this repository's clone; remove it yourself`);
-    return;
+      return true;
+    const ownedCopy = repository === paths.repo && linkOrigin(target) === resolved(paths.repo);
+    const ownedClone = repository && !isLink(target) && origin(target) === repository;
+    if (!ownedCopy && !ownedClone) {
+      console.log(`PENDING: ${target} is not this repository's clone; move it yourself`);
+      return false;
+    }
+    const backup = join8(writer.backup, "cursor-plugin");
+    console.log(`Move ${target} to ${backup}`);
+    if (!writer.dryRun) {
+      mkdirSync4(writer.backup, { mode: 448, recursive: true });
+      renameSync4(target, backup);
+    }
+    return true;
   }
   if (tool !== "claude" && tool !== "codex")
-    return;
+    return false;
   const verb = tool === "claude" ? "uninstall" : "remove";
   if (!executable(tool)) {
-    console.log(`PENDING: remove the agentkit plugin from ${tool} yourself`);
-    return;
+    if (enabledNativePlugins(paths, tool, marketplace)?.length === 0)
+      return true;
+    const config = tool === "codex" ? join8(paths.codex, "config.toml") : join8(paths.claude, "settings.json");
+    console.log(`PENDING: restore the ${tool} CLI to PATH or disable the native agentkit plugin in ${config}`);
+    return false;
   }
   console.log(`Remove native ${tool} plugin agentkit@agentkit`);
   if (writer.dryRun)
-    return;
+    return true;
   try {
     run(tool, ["plugin", verb, "agentkit@agentkit"]);
+    return true;
   } catch (error) {
     console.log(`PENDING: ${tool} plugin removal failed (${error instanceof Error ? error.message : error})`);
+    return false;
   }
 }
 function resolveDelivery(writer, paths, selected, override) {
   const saved = persisted(paths);
   const preference = override ?? saved.preference;
   const installed = new Set(Object.keys(saved.resolved));
-  const plan = deliveryModes(selected, preference, installed);
+  const readers = [.../* @__PURE__ */ new Set([...selected, ...installed])].filter((tool) => sharedReaders.has(tool));
+  const deliveryTools = new Set(selected);
+  if (readers.length > 1 && readers.some((tool) => selected.has(tool))) {
+    for (const tool of readers)
+      if (installed.has(tool) && nativeChannels.has(tool))
+        deliveryTools.add(tool);
+  }
+  const plan = deliveryModes(deliveryTools, preference, installed);
   const repository = packageSource(paths.repo);
   if (!repository)
     console.log("PENDING: no marketplace source found, so agentkit installs as skills everywhere");
   const resolved2 = { ...saved.resolved };
-  const readers = [.../* @__PURE__ */ new Set([...selected, ...installed])].filter((tool) => sharedReaders.has(tool));
-  for (const tool of selected) {
+  for (const tool of deliveryTools) {
+    if (saved.resolved[tool] !== "plugin" || plan[tool] === "plugin" && repository)
+      continue;
+    if (!removeNative(writer, paths, tool, repository)) {
+      throw new Error(`Retry the install after removing the native Agentkit plugin from ${tool}.`);
+    }
+    resolved2[tool] = "links";
+  }
+  for (const tool of deliveryTools) {
     if (preference === "native" && nativeChannels.has(tool) && readers.includes(tool) && readers.length > 1) {
       console.log(`agentkit stays as skills for ${tool} because ${readers.filter((reader) => reader !== tool).sort().join(", ")} also reads ~/.agents/skills and a native plugin would load every skill twice`);
     }
-    resolved2[tool] = "links";
+    resolved2[tool] ??= "links";
     if (plan[tool] !== "plugin" || !repository)
       continue;
     if (tool === "claude" || tool === "codex") {
@@ -2366,12 +2440,8 @@ function resolveDelivery(writer, paths, selected, override) {
       }
     }
   }
-  for (const tool of selected) {
-    if (saved.resolved[tool] === "plugin" && resolved2[tool] === "links")
-      removeNative(writer, paths, tool, repository);
-  }
   writer.writeStateJson("delivery.json", { preference, resolved: Object.fromEntries(Object.entries(resolved2).sort()) });
-  return resolved2;
+  return { modes: resolved2, deliveryTools };
 }
 function cleanDelivery(writer, paths) {
   const saved = persisted(paths);
@@ -2386,7 +2456,7 @@ function cleanDelivery(writer, paths) {
 }
 
 // .typescript-build/src/installer/host-settings.mjs
-import { cpSync as cpSync2, existsSync as existsSync9, mkdirSync as mkdirSync4, readdirSync as readdirSync4, renameSync as renameSync4, statSync as statSync7, unlinkSync as unlinkSync2 } from "node:fs";
+import { cpSync as cpSync2, existsSync as existsSync9, mkdirSync as mkdirSync5, readdirSync as readdirSync4, renameSync as renameSync5, statSync as statSync7, unlinkSync as unlinkSync2 } from "node:fs";
 import { dirname as dirname5, join as join10 } from "node:path";
 
 // .typescript-build/hooks/runtime/prose-instruction.mjs
@@ -2511,9 +2581,9 @@ function localNotes(writer, paths) {
   console.log(`Move ${old} to ${target}`);
   if (writer.dryRun)
     return;
-  mkdirSync4(dirname5(target), { recursive: true });
+  mkdirSync5(dirname5(target), { recursive: true });
   try {
-    renameSync4(old, target);
+    renameSync5(old, target);
   } catch (error) {
     if (error.code !== "EXDEV")
       throw error;
@@ -2835,16 +2905,25 @@ function availableRunners(paths) {
     return path ? [[name, path]] : [];
   }));
 }
-function runnerConfig(dream, paths) {
+function requireWindowsPromptArgument(program) {
+  if (!program || !isWindowsExecutable(executable(program) ?? program)) {
+    throw new Error("Windows dream launchers that receive a multiline prompt as an argument need an .exe or .com executable.");
+  }
+}
+function runnerConfig(dream, paths, platform) {
   if (dream.runner === "command") {
     if (!dream.command)
       throw new Error("The dream command needs an executable.");
+    if (platform === "win32")
+      requireWindowsPromptArgument(splitCommand(dream.command, true)[0]);
     return { runner: dream.runner, command: dream.command };
   }
-  const executable2 = availableRunners(paths)[dream.runner];
-  if (!executable2)
+  const program = availableRunners(paths)[dream.runner];
+  if (!program)
     throw new Error(`Dream runner is unavailable: ${dream.runner}`);
-  return { runner: dream.runner, model: dream.model ?? null, executable: executable2 };
+  if (platform === "win32" && dream.runner !== "claude" && dream.runner !== "codex")
+    requireWindowsPromptArgument(program);
+  return { runner: dream.runner, model: dream.model ?? null, executable: program };
 }
 function searchPath(config) {
   const first = typeof config.executable === "string" ? [dirname6(config.executable)] : [];
@@ -2956,7 +3035,7 @@ function syncVaultSchedule(files, paths, dream, platform = process.platform, com
     wanted = {
       platform,
       time,
-      config: runnerConfig(dream, paths),
+      config: runnerConfig(dream, paths, platform),
       program: [process.execPath, join13(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner]
     };
   }
@@ -3158,22 +3237,23 @@ function nextStep(paths, manifest, answers, foreign, available) {
       return ask("plugins", "Which optional plugins and features should agentkit install?", unasked.map((name) => option(name, manifest[name]?.description ?? "")), "--plugins", false, true);
     }
   }
-  if (selected.has("obsidian") && !existsSync12(join16(paths.state, "dream.json"))) {
+  if (selected.has("obsidian") && (answers.dream || !existsSync12(join16(paths.state, "dream.json")))) {
     const step = dreamSteps(answers.dream ?? {}, available);
     if (!Array.isArray(step))
       return step;
     flags.push(...step);
   }
-  const kept = keptInstructionFiles(paths.state);
-  if (foreign.some((path) => !kept.has(path))) {
-    if (!answers.instructions) {
+  if (answers.instructions)
+    flags.push("--instructions", answers.instructions);
+  else {
+    const kept = keptInstructionFiles(paths.state);
+    if (foreign.some((path) => !kept.has(path))) {
       return ask("instructions", "Some instruction files already hold your own text. What should agentkit do?", [
         option("keep", "leave them as they are, without agentkit's instructions"),
         option("append", "add agentkit's instructions below yours"),
         option("replace", "use only agentkit's; yours are backed up first")
       ], "--instructions");
     }
-    flags.push("--instructions", answers.instructions);
   }
   return { step: "done", run_with: flags };
 }
@@ -3241,9 +3321,9 @@ async function install(paths, writer, selected, answers) {
     }
   }
   const own = { ...skills(join17(paths.repo, "skills")), ...features };
-  const modes = resolveDelivery(writer, paths, selected, answers.delivery);
+  const { modes, deliveryTools } = resolveDelivery(writer, paths, selected, answers.delivery);
   const legacy = legacyPythonLauncher(paths);
-  const readers = [...selected].filter((tool) => sharedReaders.has(tool));
+  const readers = [...deliveryTools].filter((tool) => sharedReaders.has(tool));
   if (readers.length) {
     writer.syncLinks(join17(paths.home, ".agents", "skills"), readers.some((tool) => modes[tool] === "links") ? own : {});
   }
@@ -3257,13 +3337,13 @@ async function install(paths, writer, selected, answers) {
     syncHooks(settings, "claude", modes.claude === "links", paths.repo, legacy);
     writer.writeJson(config, settings);
   }
-  if (selected.has("codex"))
+  if (deliveryTools.has("codex"))
     syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths));
   }
   for (const tool of ["codex", "claude"]) {
-    if (!selected.has(tool))
+    if (!deliveryTools.has(tool))
       continue;
     const fallback = {};
     for (const [name, item] of active) {
@@ -3276,7 +3356,7 @@ async function install(paths, writer, selected, answers) {
     const base = modes[tool] === "plugin" ? features : tool === "claude" ? own : {};
     writer.syncLinks(join17(paths.tools[tool], "skills"), { ...base, ...fallback });
   }
-  if (selected.has("cursor")) {
+  if (deliveryTools.has("cursor")) {
     writer.syncLinks(join17(paths.tools.cursor, "skills"), { ...allPluginSkills, ...modes.cursor === "plugin" ? features : {} });
     syncCursorHooks(writer, paths, modes.cursor === "links");
   }
@@ -3314,7 +3394,7 @@ async function install(paths, writer, selected, answers) {
     if (item.cli && source)
       installDesloppify(writer, source);
   }
-  syncAgents(writer, paths, selected, modes);
+  syncAgents(writer, paths, deliveryTools, modes);
   removeVaultHooks(writer, paths);
   syncVaultSchedule(writer, paths, choices.dream);
   for (const retired of [legacy, join17(paths.state, "update-check.json")]) {
@@ -3401,11 +3481,20 @@ async function main(args, repo = defaultRepo) {
     } : void 0;
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter(foreignInstructions);
-      console.log(JSON.stringify(nextStep(paths, loadManifest(paths), {
+      const step = nextStep(paths, loadManifest(paths), {
         plugins: values.plugins,
         instructions: mode,
         dream
-      }, foreign, availableRunners(paths)), null, 2));
+      }, foreign, availableRunners(paths));
+      if (step.step === "done") {
+        if (values.tools)
+          step.run_with.push("--tools", values.tools);
+        if (delivery)
+          step.run_with.push("--delivery", delivery);
+        if (values["dry-run"])
+          step.run_with.push("--dry-run");
+      }
+      console.log(JSON.stringify(step, null, 2));
       return 0;
     }
     await install(paths, writer, selected, { plugins: values.plugins, mode, delivery, dream });

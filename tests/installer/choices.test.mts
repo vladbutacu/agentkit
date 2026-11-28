@@ -103,6 +103,10 @@ test("wizard asks for dream tool, model, time and foreign instructions, with no 
   save("instructions.json", { keep: foreign });
   assert.deepEqual(nextStep(paths, manifest, answers, foreign, runners),
     { step: "done", run_with: ["--plugins", "obsidian"] });
+  assert.deepEqual(nextStep(paths, manifest, { ...answers, dream, instructions: "append" }, foreign, runners),
+    { step: "done", run_with: [...flags, "--instructions", "append"] });
+  assert.deepEqual(nextStep(paths, manifest, { plugins: "none", instructions: "replace" }, [], runners),
+    { step: "done", run_with: ["--plugins", "none", "--instructions", "replace"] });
 });
 
 test("instruction choices remember keep, ask only about foreign files and support dry runs", async (t) => {

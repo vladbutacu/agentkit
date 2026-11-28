@@ -73,7 +73,7 @@ export function archive(root, note, today, reason) {
     unlinkSync(note);
     return target;
 }
-export function applyApproved(root) {
+export function applyApproved(root, protectedPaths = new Set()) {
     const touched = new Set();
     for (const proposal of matchingFiles(join(root, INBOX), "*.md").sort()) {
         const meta = properties(proposal);
@@ -83,7 +83,7 @@ export function applyApproved(root) {
         const target = `${meta.target?.join(" ") ?? ""}.md`;
         const matches = matchingFiles(join(root, NOTES), "**/*.md").filter((note) => basename(note) === target);
         const note = matches[0];
-        if (matches.length !== 1 || note === undefined)
+        if (matches.length !== 1 || note === undefined || protectedPaths.has(posix(root, note)))
             continue;
         let moved;
         try {

@@ -1,3 +1,4 @@
+import { isWindowsExecutable, splitCommand } from "../../hooks/runtime/process.mjs";
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -23,14 +24,22 @@ export function availableRunners(paths: InstallPaths): Record<string, string> {
   }));
 }
 
-function runnerConfig(dream: DreamSelection, paths: InstallPaths): JsonObject {
+function requireWindowsPromptArgument(program: string | undefined): void {
+  if (!program || !isWindowsExecutable(executable(program) ?? program)) {
+    throw new Error("Windows dream launchers that receive a multiline prompt as an argument need an .exe or .com executable.");
+  }
+}
+
+function runnerConfig(dream: DreamSelection, paths: InstallPaths, platform: NodeJS.Platform): JsonObject {
   if (dream.runner === "command") {
     if (!dream.command) throw new Error("The dream command needs an executable.");
+    if (platform === "win32") requireWindowsPromptArgument(splitCommand(dream.command, true)[0]);
     return { runner: dream.runner, command: dream.command };
   }
-  const executable = availableRunners(paths)[dream.runner];
-  if (!executable) throw new Error(`Dream runner is unavailable: ${dream.runner}`);
-  return { runner: dream.runner, model: dream.model ?? null, executable };
+  const program = availableRunners(paths)[dream.runner];
+  if (!program) throw new Error(`Dream runner is unavailable: ${dream.runner}`);
+  if (platform === "win32" && dream.runner !== "claude" && dream.runner !== "codex") requireWindowsPromptArgument(program);
+  return { runner: dream.runner, model: dream.model ?? null, executable: program };
 }
 
 function searchPath(config: JsonObject): string {
@@ -118,7 +127,7 @@ export function syncVaultSchedule(files: InstallerFiles, paths: InstallPaths, dr
   if (dream.runner !== "none") {
     const time = dream.time;
     if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Dream time must be HH:MM.");
-    wanted = { platform, time, config: runnerConfig(dream, paths),
+    wanted = { platform, time, config: runnerConfig(dream, paths, platform),
       program: [process.execPath, join(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner] };
   }
   const previousPlatform = previous.platform;

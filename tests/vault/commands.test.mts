@@ -26,7 +26,9 @@ test("installed prune and dream commands read the configured vault and preserve 
   assert.deepEqual(JSON.parse(scan.stdout).map((note: { note: string }) => note.note), ["Old"]);
   const prepared = invoke("vault-dream.mjs", "prepare");
   assert.equal(prepared.status, 0, prepared.stderr);
-  assert.equal(JSON.parse(prepared.stdout).vault, vault);
+  const worktree = JSON.parse(prepared.stdout).vault;
+  assert.notEqual(worktree, vault);
+  assert.equal(readFileSync(join(worktree, "AGENTS.md"), "utf8"), "# Rules\n");
   assert.equal(JSON.parse(prepared.stdout).digest, null);
   const finish = invoke("vault-dream.mjs", "finish");
   assert.equal(finish.status, 0, finish.stderr);
