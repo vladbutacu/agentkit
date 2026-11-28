@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/vladbutacu/agentkit/compare/v0.18.1...v0.19.0) (2026-11-28)
+
+
+### Features
+
+* add per-host delivery and automatic updates ([#56](https://github.com/vladbutacu/agentkit/issues/56)) ([a12cbb3](https://github.com/vladbutacu/agentkit/commit/a12cbb304ceb502a8b3a506d031904eeb699aae2))
+
+
+### Bug Fixes
+
+* keep audit standalone and Ponytail-compatible ([#57](https://github.com/vladbutacu/agentkit/issues/57)) ([bf690f5](https://github.com/vladbutacu/agentkit/commit/bf690f508ca65b5401fbc03fe479c3144d199328))
+
 ## [0.18.1](https://github.com/vladbutacu/agentkit/compare/v0.18.0...v0.18.1) (2026-11-28)
 
 
