@@ -50,7 +50,7 @@ test("replacing the package at its installed path preserves skill links and save
   );
   const first = install(installation, "--delivery", "links", "--plugins", "none", "--instructions", "keep");
   assert.equal(first.status, 0, first.stderr || first.error?.message);
-  const link = join(home, ".agents", "skills", "writing");
+  const link = join(codex, "skills", "writing");
   const originalTarget = readlinkSync(link);
   assert.equal(readFileSync(join(link, "SKILL.md"), "utf8"), "Legacy skill\n");
   const savedOptions = ["delivery.json", "plugins.json", "instructions.json"].map((filename) => {

@@ -93,7 +93,7 @@ export function requestedPlugins(manifest: Manifest, requested: string): Set<str
 }
 
 export async function selectPlugins(
-  manifest: Manifest, requested: string | undefined, files: InstallerFiles, prompt?: Prompt,
+  manifest: Manifest, requested: string | undefined, files: InstallerFiles, prompt?: Prompt, useSaved = false,
 ): Promise<Set<string>> {
   const names = new Set(Object.keys(manifest));
   const save = (plugins: Set<string>, offered: Set<string>) => {
@@ -105,7 +105,7 @@ export async function selectPlugins(
   const selected = new Set([...(saved?.selected ?? [])].filter((name) => names.has(name)));
   const offered = saved?.offered ?? new Set<string>();
   const unasked = [...names].filter((name) => !offered.has(name)).sort();
-  if (!unasked.length) return selected;
+  if (!unasked.length || (useSaved && saved)) return selected;
   if (prompt) {
     console.log("Select the plugins and features to install:");
     for (const name of unasked) {

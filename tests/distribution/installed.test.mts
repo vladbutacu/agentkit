@@ -39,11 +39,11 @@ test("the installed package supplies skill links without the development checkou
   assert.equal(result.status, 0, result.stderr || result.error?.message);
   assert.doesNotMatch(result.stdout, /make update/);
 
-  const copied = join(userDir, ".agents", "skills", "writing");
+  const copied = join(codexDir, "skills", "writing");
   assert.equal(readFileSync(join(copied, "SKILL.md"), "utf8"), readFileSync(join(payload, "skills", "writing", "SKILL.md"), "utf8"));
   assert.ok(existsSync(join(copied, "scripts", "prose", "unslop_lint.mjs")));
   assert.ok(!existsSync(join(copied, "scripts", "prose", "test_unslop_lint.mjs")));
-  const generators = join(userDir, ".agents", "skills", "repo-ops", "scripts");
+  const generators = join(codexDir, "skills", "repo-ops", "scripts");
   assert.ok(existsSync(join(generators, "render-template.mjs")));
   assert.ok(!existsSync(join(generators, "render-template.mts")));
   assert.equal(readFileSync(rules, "utf8"), "Personal instructions\n");

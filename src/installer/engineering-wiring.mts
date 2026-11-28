@@ -1,10 +1,15 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { isObject, readJson, type InstallerFiles, type JsonObject } from "./files.mts";
-import type { InstallPaths } from "./paths.mts";
+import { isObject, readJson, resolved, type InstallerFiles, type JsonObject } from "./files.mts";
+import { executable, type InstallPaths } from "./paths.mts";
 
-const events = ["SessionStart", "UserPromptSubmit", "SubagentStart"] as const;
+const codexStatus = {
+  SessionStart: "Agentkit · Load engineering mode",
+  UserPromptSubmit: "Agentkit · Handle mode and stats commands",
+  SubagentStart: "Agentkit · Load engineering mode for subagent",
+} as const;
+const events = Object.keys(codexStatus) as (keyof typeof codexStatus)[];
 type Host = "claude" | "codex";
 
 function shellQuote(part: string): string {
@@ -26,7 +31,9 @@ export function syncHooks(settings: JsonObject, host: Host, enabled: boolean, re
   if (settings.hooks !== undefined && !isObject(settings.hooks)) throw new Error(`Invalid ${host} hooks configuration`);
   const hooks: JsonObject = { ...settings.hooks };
   const script = join(repo, "hooks", "engineering", "engineering-mode.mjs");
-  const command = handler(host, process.execPath, script);
+  const node = enabled && host === "codex" ? executable("node") : undefined;
+  const launcher = node && resolved(node) === resolved(process.execPath) ? node : process.execPath;
+  const command = handler(host, launcher, script);
   const previous = handler(host, legacyLauncher, join(repo, "scripts", "engineering_mode.py"));
   const matches = (hook: unknown) => isDeepStrictEqual(hook, previous) || (isObject(hook) && hook.type === "command" &&
     typeof hook.command === "string" && (isDeepStrictEqual(hook.args, [script, host]) ||
@@ -42,7 +49,10 @@ export function syncHooks(settings: JsonObject, host: Host, enabled: boolean, re
       if (kept.length === group.hooks.length) return [group];
       return kept.length ? [{ ...group, hooks: kept }] : [];
     });
-    if (enabled) groups.push({ hooks: [command] });
+    if (enabled) {
+      const hook = host === "codex" ? { ...command, statusMessage: codexStatus[event] } : command;
+      groups.push({ hooks: [hook] });
+    }
     if (groups.length) hooks[event] = groups;
     else delete hooks[event];
   }

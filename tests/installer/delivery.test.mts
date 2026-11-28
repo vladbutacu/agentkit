@@ -16,7 +16,7 @@ function nativeFixture(kit: ReturnType<typeof installerFixture>, failing: string
   symlinkSync(git, join(bin, "git"));
   const log = join(kit.root, "native.log");
   for (const host of ["claude", "codex"]) {
-    writeFileSync(join(bin, host), `#!/bin/sh\nprintf '%s %s\\n' '${host}' "$*" >> "$AGENTKIT_TEST_NATIVE_LOG"\nif [ "$1:$2" = plugin:remove ] && [ "$AGENTKIT_TEST_FAIL_NATIVE_REMOVAL" = '${host}' ]; then exit 1; fi\nexit ${failing.includes(host) ? 1 : 0}\n`, { mode: 0o755 });
+    writeFileSync(join(bin, host), `#!/bin/sh\nprintf '%s %s\\n' '${host}' "$*" >> "$AGENTKIT_TEST_NATIVE_LOG"\nif [ "$1:$2" = plugin:remove ] && [ "$AGENTKIT_TEST_FAIL_NATIVE_REMOVAL" = '${host}' ]; then exit 1; fi\nif [ "$1:$2" = plugin:add ] && [ "$AGENTKIT_TEST_FAIL_NATIVE_REFRESH" = '${host}' ]; then exit 1; fi\nexit ${failing.includes(host) ? 1 : 0}\n`, { mode: 0o755 });
   }
   kit.env.PATH = bin;
   kit.env.AGENTKIT_TEST_NATIVE_LOG = log;
@@ -29,7 +29,7 @@ function ownRepository(kit: ReturnType<typeof installerFixture>): string {
   return kit.commit(kit.repo, "Agentkit fixture");
 }
 
-test("sole-reader Codex and Claude prefer native delivery, then Codex retracts for a second shared reader", { skip: process.platform === "win32" }, (t) => {
+test("native Codex and Claude coexist with host-specific Kilo skills", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   skill(join(kit.repo, "features", "obsidian", "vault"), "vault");
   ownRepository(kit);
@@ -44,80 +44,223 @@ test("sole-reader Codex and Claude prefer native delivery, then Codex retracts f
     assert.equal(existsSync(join(host, "skills", "vault", "SKILL.md")), true);
   }
   assert.equal(existsSync(shared), false);
-  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
-    `codex plugin marketplace add ${origin}`, "codex plugin add agentkit@agentkit",
-    `claude plugin marketplace add ${origin}`, "claude plugin install agentkit@agentkit",
-  ]);
+  const installed = readFileSync(log, "utf8");
+  assert.match(installed, /^codex plugin add agentkit@agentkit$/m);
+  assert.match(installed, /^claude plugin install agentkit@agentkit$/m);
 
   assertSuccess(kit.invoke("--tools", "kilo", ...flags));
-  assert.deepEqual(readJson(state).resolved, { codex: "links", claude: "plugin", kilo: "links" });
-  assert.equal(existsSync(shared), true);
-  assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), false);
-  assert.equal(existsSync(join(kit.codex, "hooks.json")), true);
-  assert.match(readFileSync(log, "utf8"), /^codex plugin remove agentkit@agentkit$/m);
-  const calls = readFileSync(log, "utf8");
-  assertSuccess(kit.invoke("--tools", "codex", ...flags));
-  assert.equal(readFileSync(log, "utf8"), calls, "a narrowed run remembers competing readers");
+  assert.deepEqual(readJson(state).resolved, { codex: "plugin", claude: "plugin", kilo: "links" });
+  assert.equal(existsSync(shared), false);
+  assert.equal(existsSync(join(kit.home, ".kilo", "skills", "example", "SKILL.md")), true);
+  assert.equal(existsSync(join(kit.codex, "hooks.json")), false);
+  assert.equal(readFileSync(log, "utf8"), installed);
 
   assertSuccess(kit.invoke("--uninstall"));
   assert.match(readFileSync(log, "utf8"), /^claude plugin uninstall agentkit@agentkit$/m);
   assert.equal(existsSync(state), false);
-  assert.equal(existsSync(shared), false);
+  assert.equal(existsSync(join(kit.home, ".kilo", "skills", "example", "SKILL.md")), false);
 });
 
-test("a failed native removal keeps delivery retryable without creating duplicate shared links", { skip: process.platform === "win32" }, (t) => {
+test("migrates managed shared skills for all installed hosts when adding another tool", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  const log = nativeFixture(kit);
+  const shared = join(kit.home, ".agents", "skills");
+  put(join(shared, "personal", "SKILL.md"), "Unmanaged skill");
+  symlinkSync(join(kit.repo, "skills", "example"), join(shared, "example"), "dir");
+  putJson(join(kit.state, "delivery.json"), {
+    preference: "native",
+    resolved: { codex: "links", kilo: "links", opencode: "links" },
+  });
+  putJson(join(kit.config, "opencode", "opencode.json"), { plugin: [] });
+  assertSuccess(kit.invoke("--tools", "claude", "--plugins", "none"));
+
+  assert.deepEqual(readJson(join(kit.state, "delivery.json")).resolved,
+    { claude: "plugin", codex: "plugin", kilo: "links", opencode: "links" });
+  assert.match(readFileSync(log, "utf8"), /^codex plugin add agentkit@agentkit$/m);
+  assert.equal(existsSync(join(kit.home, ".kilo", "skills", "example", "SKILL.md")), true);
+  assert.equal(existsSync(join(kit.config, "opencode", "skills", "example", "SKILL.md")), true);
+  assert.equal(existsSync(join(shared, "example")), false);
+  assert.equal(readFileSync(join(shared, "personal", "SKILL.md"), "utf8"), "Unmanaged skill");
+});
+
+test("a failed explicit native removal keeps the host preference retryable", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   ownRepository(kit);
   const log = nativeFixture(kit);
   const state = join(kit.state, "delivery.json");
-  const shared = join(kit.home, ".agents", "skills", "example", "SKILL.md");
+  const fallback = join(kit.codex, "skills", "example", "SKILL.md");
   assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
+  const switchToLinks = ["--tools", "codex", "--plugins", "none", "--delivery", "links"];
 
   kit.env.AGENTKIT_TEST_FAIL_NATIVE_REMOVAL = "codex";
-  const failed = kit.invoke("--tools", "kilo", "--plugins", "none");
+  const failed = kit.invoke(...switchToLinks);
   assert.equal(failed.status, 1, failed.stdout);
   assert.match(failed.stdout, /codex plugin removal failed/);
   assert.deepEqual(readJson(state).resolved, { codex: "plugin" });
-  assert.equal(existsSync(shared), false);
+  assert.equal(existsSync(fallback), false);
 
   delete kit.env.AGENTKIT_TEST_FAIL_NATIVE_REMOVAL;
-  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
-  assert.deepEqual(readJson(state).resolved, { codex: "links", kilo: "links" });
-  assert.equal(existsSync(shared), true);
+  assertSuccess(kit.invoke(...switchToLinks));
+  assert.deepEqual(readJson(state).resolved, { codex: "links" });
+  assert.equal(existsSync(fallback), true);
   assert.equal(readFileSync(log, "utf8").match(/^codex plugin remove agentkit@agentkit$/gm)?.length, 2);
 });
 
-test("retrying shared wiring after native removal finishes the prior reader", { skip: process.platform === "win32" }, (t) => {
+test("links mode preserves an independently installed native Agentkit plugin", (t) => {
+  const kit = installerFixture(t);
+  const config = join(kit.codex, "config.toml");
+  const registered = '[plugins."agentkit@personal"]\nenabled = true\n';
+  put(config, registered);
+
+  const result = kit.invoke("--tools", "codex", "--plugins", "none", "--delivery", "links");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Disable the existing Agentkit plugin in codex/);
+  assert.equal(readFileSync(config, "utf8"), registered);
+  assert.equal(existsSync(join(kit.codex, "skills", "example")), false);
+});
+
+test("a canonical native plugin from a foreign marketplace stays outside installer ownership", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   ownRepository(kit);
   const log = nativeFixture(kit);
-  const hooks = join(kit.codex, "hooks.json");
-  const shared = join(kit.home, ".agents", "skills", "example");
-  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
-  put(join(shared, "SKILL.md"), "Unmanaged skill");
-  assert.equal(kit.invoke("--tools", "kilo", "--plugins", "none").status, 1);
-  assert.equal(existsSync(hooks), false);
-  rmSync(shared, { recursive: true });
-  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
-  assert.equal(existsSync(hooks), true);
-  assert.equal(readFileSync(log, "utf8").match(/^codex plugin remove agentkit@agentkit$/gm)?.length, 1);
+  const config = join(kit.codex, "config.toml");
+  const registered = '[plugins."agentkit@agentkit"]\nenabled = true\n' +
+    '[marketplaces.agentkit]\nsource_type = "git"\nsource = "https://agentkit.invalid/foreign/agentkit.git"\n';
+  put(config, registered);
+  const flags = ["--tools", "codex", "--plugins", "none"];
+  assertSuccess(kit.invoke(...flags));
+
+  const result = kit.invoke(...flags, "--delivery", "links");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Disable the existing Agentkit plugin in codex/);
+  assertSuccess(kit.invoke("--uninstall"));
+  assert.equal(readFileSync(config, "utf8"), registered);
+  assert.equal(existsSync(log), false);
 });
 
-test("a manually disabled native plugin can migrate when its CLI is missing", { skip: process.platform === "win32" }, (t) => {
+test("links mode preserves a manually installed Cursor package", (t) => {
+  const kit = installerFixture(t);
+  const cursor = join(kit.home, ".cursor");
+  const manifest = join(cursor, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json");
+  putJson(manifest, { name: "agentkit" });
+
+  const result = kit.invoke("--tools", "cursor", "--plugins", "none", "--delivery", "links");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Disable the existing Agentkit plugin in cursor/);
+  assert.equal(readJson(manifest).name, "agentkit");
+  assert.equal(existsSync(join(cursor, "skills", "example")), false);
+});
+
+test("native mode will not fall back to duplicate skills beside a foreign Cursor package", (t) => {
+  const kit = installerFixture(t);
+  putJson(join(kit.repo, ".agentkit-package"), "agentkit");
+  const cursor = join(kit.home, ".cursor");
+  const manifest = join(cursor, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json");
+  putJson(manifest, { name: "agentkit", source: "foreign" });
+
+  const result = kit.invoke("--tools", "cursor", "--plugins", "none");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /The existing Cursor Agentkit plugin is managed outside this installer/);
+  assert.equal(readJson(manifest).source, "foreign");
+  assert.equal(existsSync(join(cursor, "skills", "example")), false);
+});
+
+test("uninstall retains native removals that failed and retries only those hosts", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  const log = nativeFixture(kit);
+  const state = join(kit.state, "delivery.json");
+  assertSuccess(kit.invoke("--tools", "codex,claude", "--plugins", "none"));
+
+  kit.env.AGENTKIT_TEST_FAIL_NATIVE_REMOVAL = "codex";
+  const result = kit.invoke("--uninstall");
+  assert.equal(result.status, 1, result.stdout);
+  assert.deepEqual(readJson(state).resolved, { codex: "plugin" });
+  delete kit.env.AGENTKIT_TEST_FAIL_NATIVE_REMOVAL;
+
+  assertSuccess(kit.invoke("--uninstall"));
+  assert.equal(existsSync(state), false);
+  assert.equal(readFileSync(log, "utf8").match(/^claude plugin uninstall agentkit@agentkit$/gm)?.length, 1);
+  assert.equal(readFileSync(log, "utf8").match(/^codex plugin remove agentkit@agentkit$/gm)?.length, 2);
+});
+
+test("an interrupted migration keeps shared skills until a host fallback succeeds", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  nativeFixture(kit);
+  const shared = join(kit.home, ".agents", "skills");
+  const targeted = join(kit.home, ".kilo", "skills", "example", "SKILL.md");
+  mkdirSync(shared, { recursive: true });
+  symlinkSync(join(kit.repo, "skills", "example"), join(shared, "example"), "dir");
+  putJson(join(kit.state, "delivery.json"), { preference: "native", resolved: { codex: "links", kilo: "links" } });
+  put(targeted, "Unmanaged skill");
+
+  const flags = ["--tools", "codex", "--plugins", "none"];
+  const failed = kit.invoke(...flags);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.equal(existsSync(join(shared, "example", "SKILL.md")), true);
+  assert.equal(readFileSync(targeted, "utf8"), "Unmanaged skill");
+  rmSync(targeted.replace(/[/\\]SKILL\.md$/, ""), { recursive: true });
+  assertSuccess(kit.invoke(...flags));
+  assert.equal(existsSync(join(shared, "example")), false);
+  assert.equal(existsSync(targeted), true);
+});
+
+test("a manually disabled native plugin can switch to links without its CLI", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   ownRepository(kit);
   nativeFixture(kit);
   assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
   rmSync(join(kit.root, "bin", "codex"));
   const config = join(kit.codex, "config.toml");
+  const flags = ["--tools", "codex", "--plugins", "none", "--delivery", "links"];
   put(config, '[plugins."agentkit@agentkit"]\nenabled = true\n');
-  assert.equal(kit.invoke("--tools", "kilo", "--plugins", "none").status, 1);
+  assert.equal(kit.invoke(...flags).status, 1);
   put(config, '[plugins."agentkit@agentkit"]\nenabled = false\n');
-  assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
+  assertSuccess(kit.invoke(...flags));
   assert.equal(existsSync(join(kit.codex, "hooks.json")), true);
 });
 
-test("native CLI failure installs shared and upstream skill links instead", { skip: process.platform === "win32" }, (t) => {
+test("a linked preference for one host survives refreshing a native plugin for another", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  const log = nativeFixture(kit);
+  const config = join(kit.codex, "config.toml");
+  const state = join(kit.state, "delivery.json");
+  const flags = ["--tools", "codex,claude", "--plugins", "none", "--refresh-native"];
+  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none"));
+  assertSuccess(kit.invoke("--tools", "claude", "--plugins", "none", "--delivery", "links"));
+  put(config, '[plugins."agentkit@agentkit"]\nenabled = true\n[marketplaces.agentkit]\nsource_type = "git"\n');
+  kit.env.AGENTKIT_TEST_FAIL_NATIVE_REFRESH = "codex";
+  const failed = kit.invoke(...flags);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stderr, /Command failed/);
+  assert.equal(existsSync(join(kit.codex, "hooks.json")), false);
+
+  delete kit.env.AGENTKIT_TEST_FAIL_NATIVE_REFRESH;
+  assertSuccess(kit.invoke(...flags));
+  assert.deepEqual(readJson(state).resolved, { claude: "links", codex: "plugin" });
+  assert.equal(existsSync(join(kit.claude, "skills", "example", "SKILL.md")), true);
+  assert.match(readFileSync(log, "utf8"), /^codex plugin marketplace upgrade agentkit\ncodex plugin add agentkit@agentkit$/m);
+  assert.doesNotMatch(readFileSync(log, "utf8"), /codex plugin remove|claude plugin install/);
+});
+
+test("automatic refresh leaves an installed plugin explicitly disabled", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  ownRepository(kit);
+  const log = nativeFixture(kit);
+  const flags = ["--tools", "codex", "--plugins", "none"];
+  assertSuccess(kit.invoke(...flags));
+  put(join(kit.codex, "config.toml"), '[plugins."agentkit@agentkit"]\nenabled = false\n');
+  const before = readFileSync(log, "utf8");
+
+  assertSuccess(kit.invoke(...flags, "--refresh-native"));
+  assert.equal(readFileSync(log, "utf8"), before);
+  assert.equal(existsSync(join(kit.codex, "skills", "example")), false);
+});
+
+test("native CLI failure installs Codex-specific and upstream skill links instead", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   ownRepository(kit);
   const log = nativeFixture(kit, ["codex"]);
@@ -132,7 +275,7 @@ test("native CLI failure installs shared and upstream skill links instead", { sk
   assertSuccess(result);
   assert.match(result.stdout, /native codex install failed/);
   assert.deepEqual(readJson(join(kit.state, "delivery.json")).resolved, { codex: "links" });
-  assert.equal(existsSync(join(kit.home, ".agents", "skills", "example", "SKILL.md")), true);
+  assert.equal(existsSync(join(kit.codex, "skills", "example", "SKILL.md")), true);
   assert.equal(existsSync(join(kit.codex, "skills", "vendor", "SKILL.md")), true);
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
     `codex plugin marketplace add ${origin}`, `codex plugin marketplace add ${vendor}`,
@@ -175,13 +318,33 @@ test("native archive installation passes a marketplace path with spaces as one C
   ]);
 });
 
-test("Cursor pins its local native plugin to the release and removes it when competing readers arrive", (t) => {
+test("a dirty native Cursor clone remains the only delivery when refresh fails", (t) => {
+  const kit = installerFixture(t);
+  putJson(join(kit.repo, ".cursor-plugin", "plugin.json"), { name: "agentkit" });
+  ownRepository(kit);
+  kit.git(kit.repo, "tag", "v1.0.0");
+  kit.mirror(kit.repo, origin);
+  const cursor = join(kit.home, ".cursor");
+  const clone = join(cursor, "plugins", "local", "agentkit");
+  mkdirSync(join(cursor, "plugins", "local"), { recursive: true });
+  kit.git(kit.repo, "clone", origin, clone);
+  const custom = join(clone, "local-notes.txt");
+  put(custom, "Cursor user's local work");
+
+  const result = kit.invoke("--tools", "cursor", "--plugins", "none");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Local dependency edits must be resolved first/);
+  assert.equal(readFileSync(custom, "utf8"), "Cursor user's local work");
+  assert.equal(existsSync(join(cursor, "skills", "example", "SKILL.md")), false);
+});
+
+test("Cursor keeps its pinned plugin alongside Kilo and removes it only when requested", (t) => {
   const kit = installerFixture(t);
   const pinned = ownRepository(kit);
   kit.git(kit.repo, "tag", "v1.0.0");
   kit.mirror(kit.repo, origin);
   const clone = join(kit.home, ".cursor", "plugins", "local", "agentkit");
-  const linked = join(kit.home, ".agents", "skills", "example", "SKILL.md");
+  const linked = join(kit.home, ".cursor", "skills", "example", "SKILL.md");
   const request = ["--tools", "cursor", "--plugins", "none"];
   // A preexisting folder belongs to the user even when a tag is eligible.
   const foreign = join(clone, "mine.txt");
@@ -205,12 +368,15 @@ test("Cursor pins its local native plugin to the release and removes it when com
   assert.deepEqual(readJson(join(kit.state, "checkouts.json")).agentkit, { ref: "v1.0.0", sha: pinned });
   put(join(secondClone, "local-notes.txt"), "Cursor user's local work");
   assertSuccess(kit.invoke("--tools", "kilo", "--plugins", "none"));
+  assert.equal(existsSync(secondClone), true);
+  assertSuccess(kit.invoke("--tools", "cursor", "--plugins", "none", "--delivery", "links"));
   assert.equal(existsSync(secondClone), false);
   const backups = join(kit.state, "backups");
   const localBackup = readdirSync(backups, { encoding: "utf8", recursive: true })
     .find((file) => file.endsWith(join("cursor-plugin", "local-notes.txt")));
   assert.ok(localBackup);
   assert.equal(readFileSync(join(backups, localBackup), "utf8"), "Cursor user's local work");
-  assert.equal(existsSync(join(secondHome, ".agents", "skills", "example", "SKILL.md")), true);
+  assert.equal(existsSync(join(secondHome, ".cursor", "skills", "example", "SKILL.md")), true);
+  assert.equal(existsSync(join(secondHome, ".kilo", "skills", "example", "SKILL.md")), true);
   assert.equal(readFileSync(foreign, "utf8"), "user content\n");
 });

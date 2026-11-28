@@ -6,10 +6,12 @@ import type { InstallPaths } from "./paths.mjs";
 
 export function removeVaultHooks(files: InstallerFiles, paths: InstallPaths): void {
   const legacy = join(paths.data, "hooks");
-  const marker = JSON.stringify(legacy).slice(1, -1);
+  const scripts = ["features", "plugins"].map((root) => join(paths.repo, root, "obsidian", "scripts", "vault_hook.py"));
+  const markers = [legacy, ...scripts]
+    .map((path) => JSON.stringify(path).slice(1, -1));
   const isOurs = (entry: unknown) => {
     const value = JSON.stringify(entry);
-    return value.includes("vault_hook.py") || value.includes(marker);
+    return markers.some((marker) => value.includes(marker));
   };
   const withoutOurs = (hooks: unknown): JsonObject => {
     if (hooks === undefined) return {};
@@ -64,9 +66,11 @@ export function removeVaultHooks(files: InstallerFiles, paths: InstallPaths): vo
   const spec = join(process.env.KIRO_AGENT_CONFIG_DIR ?? join(paths.tools["kiro-cli"], "agents"), "agentkit.json");
   if (existsSync(spec)) {
     const agent = readJson(spec);
-    if (agent.name === "agentkit") {
-      delete agent.hooks;
-      files.writeJson(spec, agent);
-    }
+    if (agent.name !== "agentkit" || !isObject(agent.hooks)) return;
+    const hooks = withoutOurs(agent.hooks);
+    if (isDeepStrictEqual(agent.hooks, hooks)) return;
+    if (Object.keys(hooks).length) agent.hooks = hooks;
+    else delete agent.hooks;
+    files.writeJson(spec, agent);
   }
 }

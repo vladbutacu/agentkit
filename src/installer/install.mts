@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chooseDream, chooseInstructionModes, detectTools, loadManifest, selectPlugins, type DreamAnswer } from "./choices.mjs";
 import { syncCursorHooks } from "./cursor-hooks.mjs";
-import { cleanDelivery, resolveDelivery, type Preference } from "./delivery.mjs";
+import { cleanDelivery, installedDeliveryTools, legacySharedSkills, resolveDelivery, type Preference } from "./delivery.mjs";
 import { checkout, installDesloppify, nativePlugin } from "./dependencies.mjs";
 import { syncCodexHooks, syncHooks } from "./engineering-wiring.mjs";
 import { InstallerFiles, isObject, present, readJson, readText, skills } from "./files.mjs";
@@ -16,10 +16,10 @@ import {
 import { foreignInstructions, removeInstructions, syncInstructions, type InstructionMode } from "./instructions.mjs";
 import { syncKiloEngineeringHooks } from "./kilo-hooks.mjs";
 import { syncKiroHooks } from "./kiro-hooks.mjs";
-import { installPaths, sharedReaders, type InstallPaths, type Tool } from "./paths.mjs";
+import { installPaths, type InstallPaths, type Tool } from "./paths.mjs";
 import { checkUpdate, exactTag } from "./release.mjs";
-import { availableRunners, syncVaultSchedule } from "./schedule.mjs";
-import { supportsNode, update } from "./update.mjs";
+import { availableRunners, syncUpdateSchedule, syncVaultSchedule, updateScheduleEnabled } from "./schedule.mjs";
+import { requireAutomaticCheckout, supportsNode, update } from "./update.mjs";
 import { syncAgents } from "./subagents.mjs";
 import { removeVaultHooks } from "./vault-wiring.mjs";
 import { nextStep } from "./wizard.mjs";
@@ -28,14 +28,15 @@ const defaultRepo = fileURLToPath(new URL("../../", import.meta.url));
 const options = {
   help: { type: "boolean", short: "h" }, status: { type: "boolean" }, "dry-run": { type: "boolean" },
   uninstall: { type: "boolean" }, update: { type: "boolean" }, "check-update": { type: "boolean" }, tools: { type: "string" },
-  plugins: { type: "string" }, instructions: { type: "string" }, delivery: { type: "string" },
+  plugins: { type: "string" }, instructions: { type: "string" }, delivery: { type: "string" }, "refresh-native": { type: "boolean" },
+  "auto-update": { type: "boolean" }, "no-auto-update": { type: "boolean" }, "run-auto-update": { type: "boolean" },
   dream: { type: "string" }, "dream-model": { type: "string" }, "dream-time": { type: "string" },
   "dream-command": { type: "string" },
 } as const;
 
 async function install(
   paths: InstallPaths, writer: InstallerFiles, selected: Set<Tool>,
-  answers: { plugins?: string; mode?: InstructionMode; dream?: DreamAnswer; delivery?: Preference },
+  answers: { plugins?: string; mode?: InstructionMode; dream?: DreamAnswer; delivery?: Preference; refreshNative?: boolean; autoUpdate?: boolean },
 ): Promise<void> {
   if (!selected.size) {
     console.log("No supported tool found, so there is nothing to install. Choose tools with --tools.");
@@ -54,7 +55,7 @@ async function install(
   const prompt = tty ? (question: string) => tty.question(question) : undefined;
   const choices = await (async () => {
     try {
-      const plugins = await selectPlugins(manifest, answers.plugins, writer, prompt);
+      const plugins = await selectPlugins(manifest, answers.plugins, writer, prompt, answers.refreshNative && !prompt);
       const modes = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt);
       const dream = plugins.has("obsidian")
         ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt)
@@ -81,17 +82,14 @@ async function install(
     }
   }
   const own = { ...skills(join(paths.repo, "skills")), ...features };
-  const { modes, deliveryTools } = resolveDelivery(writer, paths, selected, answers.delivery);
+  const { modes, deliveryTools } = resolveDelivery(writer, paths, selected, answers.delivery, answers.refreshNative);
   const legacy = legacyPythonLauncher(paths);
-  const readers = [...deliveryTools].filter((tool) => sharedReaders.has(tool));
-  if (readers.length) {
-    writer.syncLinks(join(paths.home, ".agents", "skills"), readers.some((tool) => modes[tool] === "links") ? own : {});
-  }
-
   if (selected.has("claude")) {
     const config = join(paths.claude, "settings.json");
     const settings = readJson(config);
-    if (isObject(settings.skillOverrides)) for (const skill of Object.keys(own)) delete settings.skillOverrides[skill];
+    if (!answers.refreshNative && isObject(settings.skillOverrides)) {
+      for (const skill of Object.keys(own)) delete settings.skillOverrides[skill];
+    }
     syncUpdateHook(settings, paths, existsSync(join(paths.repo, ".git")));
     syncHooks(settings, "claude", modes.claude === "links", paths.repo, legacy);
     writer.writeJson(config, settings);
@@ -104,20 +102,21 @@ async function install(
     if (!deliveryTools.has(tool)) continue;
     const fallback: Record<string, string> = {};
     for (const [name, item] of active) {
-      if (item.marketplace && item.repository && !nativePlugin(writer, paths, tool, name, item.repository, item.marketplace)) {
+      if (item.marketplace && item.repository &&
+          !nativePlugin(writer, paths, tool, name, item.repository, item.marketplace, false, answers.refreshNative)) {
         const source = sources[name];
         if (item.skills && source) Object.assign(fallback, skills(join(source, item.skills)));
       }
     }
-    const base = modes[tool] === "plugin" ? features : tool === "claude" ? own : {};
+    const base = modes[tool] === "plugin" ? features : own;
     writer.syncLinks(join(paths.tools[tool], "skills"), { ...base, ...fallback });
   }
   if (deliveryTools.has("cursor")) {
-    writer.syncLinks(join(paths.tools.cursor, "skills"), { ...allPluginSkills, ...(modes.cursor === "plugin" ? features : {}) });
+    writer.syncLinks(join(paths.tools.cursor, "skills"), { ...allPluginSkills, ...(modes.cursor === "plugin" ? features : own) });
     syncCursorHooks(writer, paths, modes.cursor === "links");
   }
-  if (selected.has("kilo")) {
-    writer.syncLinks(join(paths.tools.kilo, "skills"), allPluginSkills);
+  if (deliveryTools.has("kilo")) {
+    writer.syncLinks(join(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
     syncKiloEngineeringHooks(writer, paths, true);
   }
   if (selected.has("kiro-ide") || selected.has("kiro-cli")) {
@@ -141,7 +140,11 @@ async function install(
     }
     syncCrew(writer, paths, roots);
   }
-  if (selected.has("opencode")) syncOpenCode(writer, paths, upstreams);
+  if (deliveryTools.has("opencode")) {
+    writer.syncLinks(join(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
+    syncOpenCode(writer, paths, upstreams);
+  }
+  writer.syncLinks(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
     const source = sources[name];
     if (item.cli && source) installDesloppify(writer, source);
@@ -149,15 +152,17 @@ async function install(
   syncAgents(writer, paths, deliveryTools, modes);
   removeVaultHooks(writer, paths);
   syncVaultSchedule(writer, paths, choices.dream);
+  if (answers.autoUpdate) syncUpdateSchedule(writer, paths, true);
   for (const retired of [legacy, join(paths.state, "update-check.json")]) {
     if (present(retired)) writer.removeFile(retired);
   }
 }
 
 function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
+  syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [join(paths.home, ".agents", "skills"), ...["claude", "kiro-cli", "cursor", "kilo", "codex"]
-    .map((tool) => join(paths.tools[tool as Tool], "skills"))];
+  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"] as const)
+    .map((tool) => join(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
     for (const name of readdirSync(root).sort()) writer.removeOwned(join(root, name));
@@ -192,9 +197,14 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
   const paths = installPaths(repo);
   try {
     const { values } = parseArgs({ args, options });
+    if (values["auto-update"] && values["no-auto-update"]) throw new Error("Choose either --auto-update or --no-auto-update");
     const required = readText(join(repo, ".node-version")).trim();
     if (!supportsNode(required)) throw new Error(`Agentkit requires Node.js ${required} or a newer release in the same major version`);
-    if (values.update) return update(repo);
+    if (values["run-auto-update"]) {
+      if (!updateScheduleEnabled(paths)) return 0;
+      return update(repo, { automatic: true, state: paths.state, tools: installedDeliveryTools(paths) });
+    }
+    if (values.update) return update(repo, { state: paths.state, tools: installedDeliveryTools(paths) });
     if (values.help) {
       console.log("Install shared skills and upstream plugin dependencies without replacing native state.");
       console.log("Options: " + Object.keys(options).map((name) => `--${name}`).join(" "));
@@ -231,12 +241,20 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
       if (step.step === "done") {
         if (values.tools) step.run_with.push("--tools", values.tools);
         if (delivery) step.run_with.push("--delivery", delivery);
+        if (values["refresh-native"]) step.run_with.push("--refresh-native");
+        if (values["auto-update"]) step.run_with.push("--auto-update");
+        if (values["no-auto-update"]) step.run_with.push("--no-auto-update");
         if (values["dry-run"]) step.run_with.push("--dry-run");
       }
       console.log(JSON.stringify(step, null, 2));
       return 0;
     }
-    await install(paths, writer, selected, { plugins: values.plugins, mode, delivery, dream });
+    if (values["auto-update"]) requireAutomaticCheckout(repo);
+    if (values["no-auto-update"]) syncUpdateSchedule(writer, paths, false);
+    await install(paths, writer, selected, {
+      plugins: values.plugins, mode, delivery, dream, refreshNative: values["refresh-native"],
+      autoUpdate: values["no-auto-update"] ? false : values["auto-update"],
+    });
     return 0;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

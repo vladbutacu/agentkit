@@ -132,8 +132,8 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   const retiredNotes = join(kit.repo, "AGENTS.local.md");
   const updateMarker = join(kit.state, "update-check.json");
   const personalSkill = join(kit.home, ".agents", "skills", "personal");
-  const sharedSkill = join(kit.home, ".agents", "skills", "example", "SKILL.md");
-  const kiroSkill = join(kit.home, ".kiro", "skills", "example", "SKILL.md");
+  const hostSkills = [kit.codex, kit.claude, join(kit.home, ".cursor"), join(kit.home, ".kilo"),
+    join(kit.config, "opencode"), join(kit.home, ".kiro")].map((host) => join(host, "skills", "example", "SKILL.md"));
   const vault = join(kit.repo, "features", "obsidian");
   skill(join(vault, "vault"), "vault");
   skill(personalSkill, "personal");
@@ -152,9 +152,8 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   assert.equal(existsSync(retiredNotes), true);
 
   assertSuccess(kit.invoke(...flags));
-  assert.equal(existsSync(sharedSkill), true);
-  assert.equal(existsSync(kiroSkill), true);
-  assert.equal(existsSync(join(kit.home, ".agents", "skills", "vault", "SKILL.md")), true);
+  for (const skillFile of hostSkills) assert.equal(existsSync(skillFile), true, skillFile);
+  assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), true);
   assert.equal(existsSync(retiredNotes), false);
   assert.equal(existsSync(updateMarker), false);
   assert.equal(readFileSync(localNotes, "utf8"), "Local notes\n");
@@ -176,8 +175,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   assert.ok(grouped.length > foreignHook.hooks.length);
   putJson(codexHooks, { hooks: { SessionStart: [{ hooks: grouped }] } });
   assertSuccess(kit.invoke("--uninstall"));
-  assert.equal(existsSync(sharedSkill), false);
-  assert.equal(existsSync(kiroSkill), false);
+  for (const skillFile of hostSkills) assert.equal(existsSync(skillFile), false, skillFile);
   assert.equal(existsSync(join(personalSkill, "SKILL.md")), true);
   assert.equal(readFileSync(localNotes, "utf8"), "Local notes\n");
   assert.deepEqual(readJson(codexHooks), { hooks: { SessionStart: [foreignHook] } });
