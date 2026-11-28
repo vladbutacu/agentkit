@@ -54,6 +54,7 @@ Without `--status`, the installer stops and prints the first unanswered question
 | Nightly Obsidian dream | `--dream codex --dream-model <id or default> --dream-time 03:00` or `--dream none`. The wizard offers installed CLIs. A user can enter `--dream-command '<command>'` directly. Agents leave this flag to the user. |
 | Existing `AGENTS.md` or `CLAUDE.md` | Pass `--instructions` with `keep`, `append`, or `replace`. Rewrites are backed up. |
 | Install for specific tools | `--tools codex,claude` |
+| Automatic updates for a release checkout | `--auto-update` or `--no-auto-update` |
 
 </details>
 
@@ -62,7 +63,9 @@ Without `--status`, the installer stops and prints the first unanswered question
 
 For native delivery, the installer registers the package as a local marketplace and installs `agentkit@agentkit` in Claude Code and Codex. Cursor gets a managed copy at `~/.cursor/plugins/local/agentkit`. Run **Developer: Reload Window** in Cursor.
 
-Codex and Cursor use links when another installed tool already reads `~/.agents/skills`, so skills load once. Use `--delivery links` to choose links for every host. Keep the package at a permanent path.
+Each tool uses its own discovery path. The installer migrates Agentkit’s older links from `~/.agents/skills` and preserves skills you installed there separately. Use `--delivery links` to install into each tool’s skill directory. Keep the package at a permanent path.
+
+Native setup moves an existing registration from the official Agentkit marketplace to the installed release so its updates stay in sync.
 
 For a plugin-only install, extract to `~/.agentkit` and register the package with the host.
 
@@ -100,10 +103,10 @@ All listed tools receive skills. Native delivery depends on the installer settin
 
 | Item | Where |
 | --- | --- |
-| Skills | `~/.agents/skills` for Codex, Cursor, Kilo Code, and OpenCode. Also `~/.claude/skills`, `~/.kiro/skills`, and Kiro Crew's `extra_paths`. |
+| Skills | Native plugin paths, host-specific skill directories such as `~/.codex/skills` and `~/.config/opencode/skills`, and Kiro Crew's `extra_paths`. |
 | Subagents | Host formats in `~/.codex/agents`, `~/.kiro/agents`, `~/.config/opencode/agents`, and `~/.config/kilo/agents`. Claude Code and Cursor use their native plugin or their own `agents` directory. Each runs on the caller's model. |
 | Instructions | Marked import in `~/.claude/CLAUDE.md`, copy in `~/.codex/AGENTS.md`, and a `file://` resource in Kiro CLI's agent spec. |
-| Plugins | Native in Claude Code and Codex, linked skills elsewhere. Third-party checkouts live in `~/.local/share/agentkit/plugins/`. |
+| Plugins | Native in Claude Code and Codex. Cursor uses a managed local plugin. OpenCode and Kilo Code use their own plugin adapters. Third-party checkouts live in `~/.local/share/agentkit/plugins/`. |
 | Installer state | `delivery.json`, `checkouts.json`, and `backups/` under `~/.local/state/agentkit/`. |
 | Hooks and settings | Git installs use a daily Claude Code update check from the install directory. Disable it in `~/.claude/settings.json`. The installer also clears Claude skill overrides that hide agentkit skills. |
 | Optional setup | The Desloppify installer uses Python for an isolated environment if the CLI is missing. The Obsidian feature schedules the nightly dream and removes legacy vault lifecycle hooks. |
@@ -136,7 +139,7 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | --- | --- |
 | Engineering mode | Starts in `full`. Use `/engineering-mode <lite\|full\|ultra\|off>` to change it for the session. |
 | Session stats | Use the Agentkit band in Claude Code or OpenCode v2. In Codex CLI, configure native fields with `/statusline` or ask “show Agentkit stats” after trusting the hooks. |
-| Repository audit | Ask for an audit in a host that loads the engineering skill. The Claude Code band also offers an audit button. |
+| Repository audit | In Codex, type `$` and select **audit**. In Claude Code, use `/agentkit:audit` or the band’s **Audit** button with the plugin, or `/audit` with linked skills. Name a folder or package to narrow the read-only report. |
 | Desloppify | Select it during install to use its CLI with [the audit skill](skills/repo-ops/references/desloppify.md). |
 | Obsidian vault | Select `obsidian` to get [vault skills](features/obsidian/vault/SKILL.md) and the nightly dream. |
 
@@ -172,15 +175,15 @@ The nightly dream reads digests from Claude Code, Codex, and Kiro, applies appro
 
 1. Install the required Node version and extract the new [release archive](https://github.com/VladButacu/agentkit/releases/latest) separately.
 2. Move your existing install aside as a backup. Put the new `agentkit` directory at the same path to preserve links and imports.
-3. Run the installer with your saved answers. For native plugins, use `claude plugin update agentkit@agentkit` or `codex plugin add agentkit@agentkit`. Reload Cursor after the installer refreshes its copy.
+3. Run the installer with `--refresh-native` and your saved answers. Reload Cursor after the installer refreshes its copy.
 
 **Update a plugin-only install** by replacing the package at its existing path and running the host's update command above. In Cursor, replace the local plugin package and reload the window.
 
 <details>
 <summary>Update a Git install or migrate a source-based native plugin</summary>
 
-- From a Node-based Git checkout, run `node hooks/runtime/install.mjs --update`. The updater checks the target release's Node requirement before checking out the tag. Use the archive procedure above for older Python-based installs.
-- For a native plugin installed from a source checkout, remove `agentkit@agentkit` and its `agentkit` marketplace using the host. In Cursor, move the old local plugin clone aside. Then run the package installer and review any new hook trust prompt.
+- Run `node hooks/runtime/install.mjs --update` to update a Git checkout and refresh its managed tools. The updater checks the target release's Node requirement before checking out the tag.
+- To update a clean, detached Git release checkout automatically, run the installer with `--auto-update`. Agentkit checks for a new release at 04:00 local time each day and refreshes the tools you installed. Run the installer with `--no-auto-update` to disable the job. Review changed hooks in Codex when prompted.
 
 </details>
 

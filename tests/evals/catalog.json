@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "coverage": [
     {
+      "id": "audit/audit",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["audit-reference-selected"],
+      "hostSupport": { "codex": "supported" }
+    },
+    {
+      "id": "audit/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": ["audit-router-selected"],
+      "hostSupport": { "codex": "supported" }
+    },
+    {
       "id": "capabilities/extraction",
       "kind": "reference",
       "status": "measured",

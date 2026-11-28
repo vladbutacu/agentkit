@@ -46,6 +46,8 @@ export const pluginFiles = [
   "instructions/global.md",
   "instructions/python-testing.md",
   "instructions/skill-composition.md",
+  "skills/audit/SKILL.md",
+  "skills/audit/references/audit.md",
   "skills/capabilities/SKILL.md",
   "skills/capabilities/references/extraction.md",
   "skills/capabilities/references/registry.md",

@@ -13,7 +13,7 @@ test("the Node installer drives its status wizard, installs skill links and pres
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const codex = join(home, ".codex");
   const instructions = join(codex, "AGENTS.md");
-  const skill = join(home, ".agents", "skills", "design", "SKILL.md");
+  const skill = join(codex, "skills", "design", "SKILL.md");
   mkdirSync(codex);
   writeFileSync(instructions, "My instructions\n");
   const env = {

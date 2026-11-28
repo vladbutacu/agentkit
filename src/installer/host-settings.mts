@@ -186,7 +186,7 @@ export function opencodeKey(settings: JsonObject): "plugin" | "plugins" {
   if ("permissions" in settings) return "plugins";
   const binary = executable("opencode");
   if (!binary) throw new Error("OpenCode version unknown; install its CLI before configuring plugins");
-  const major = /\b(\d+)\.\d+\.\d+/.exec(run(binary, ["--version"]))?.[1];
+  const major = /\bv?(\d+)\.\d+\.\d+/.exec(run(binary, ["--version"]))?.[1];
   if (!major) throw new Error("Cannot determine OpenCode configuration version");
   return Number(major) >= 2 ? "plugins" : "plugin";
 }

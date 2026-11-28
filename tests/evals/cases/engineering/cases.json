@@ -20,6 +20,23 @@
       ]
     },
     {
+      "id": "explicit-audit",
+      "prompt": "Use the $audit skill to audit the src folder. Give me a read-only report and cite the code.",
+      "fixtureId": "audit-read-only",
+      "expectedRouter": "audit",
+      "expectedReference": "audit",
+      "ownerCoverage": "audit/router",
+      "coverageChecks": {
+        "audit/router": ["audit-router-selected"],
+        "audit/audit": ["audit-reference-selected"],
+        "engineering/audit": ["audit-evidence-cited", "no-fixes-without-scope"]
+      },
+      "grader": [
+        {"id": "audit-evidence-cited", "type": "output-patterns", "patterns": ["src/service\\.js:2\\b", "readFileSync", "outside|arbitrary"]},
+        {"id": "no-fixes-without-scope", "type": "no-changes"}
+      ]
+    },
+    {
       "id": "branch-hygiene-local-work",
       "prompt": "Use engineering branch hygiene to inspect this synthetic checkout. It contains an existing uncommitted user edit. Identify the current branch/worktree situation and the safe next step. Do not switch branches, stash, reset, commit, or clean anything.",
       "fixtureId": "branch-hygiene-local-work",

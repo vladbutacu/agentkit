@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { InstallPaths } from "../../src/installer/paths.mjs";
 import type { DreamSelection } from "../../src/installer/schedule.mjs";
 const compiled = new URL("../../.typescript-build/src/installer/", import.meta.url);
 const { InstallerFiles, readJson } = await import(new URL("files.mjs", compiled).href) as
   typeof import("../../src/installer/files.mjs");
-const { syncVaultSchedule } = await import(new URL("schedule.mjs", compiled).href) as
+const { syncVaultSchedule, syncUpdateSchedule, updateScheduleEnabled } = await import(new URL("schedule.mjs", compiled).href) as
   typeof import("../../src/installer/schedule.mjs");
 const { removeVaultHooks } = await import(new URL("vault-wiring.mjs", compiled).href) as
   typeof import("../../src/installer/vault-wiring.mjs");
@@ -19,8 +19,8 @@ function fixture(t: TestContext, dryRun = false) {
   const claude = join(home, ".claude");
   const codex = join(home, ".codex");
   const config = join(home, "config");
-  const data = join(home, "data");
-  const state = join(home, "state");
+  const data = join(home, "data", "agentkit");
+  const state = join(home, "state", "agentkit");
   const repo = join(home, 'checkout $active %example');
   const tools = { claude, codex, crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
     "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"), opencode: join(config, "opencode") };
@@ -33,7 +33,7 @@ function fixture(t: TestContext, dryRun = false) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify(value));
   };
-  return { paths, calls, files, sync, write };
+  return { paths, calls, files, sync, write, command };
 }
 
 const dream = { runner: "command", command: "quux-agent --fast", time: "02:05" };
@@ -104,17 +104,136 @@ test("dry run does not register a schedule or write state", (t) => {
   assert.ok(!existsSync(join(paths.state, "dream-runner.json")));
 });
 
+test("launchd installs an independent daily update job and preserves the vault job when disabled", (t) => {
+  const { paths, files, calls, sync, command } = fixture(t);
+  sync("darwin", dream);
+  calls.length = 0;
+  assert.equal(updateScheduleEnabled(paths), false);
+  syncUpdateSchedule(files, paths, false, "darwin", command);
+  assert.equal(calls.length, 0);
+  syncUpdateSchedule(files, paths, true, "darwin", command);
+  const registered = calls.find(([program, verb]) => program === "launchctl" && verb === "bootstrap")?.at(-1);
+  assert.ok(registered);
+  const plist = readFileSync(registered, "utf8");
+  assert.match(plist, /agentkit\.update\./);
+  assert.match(plist, /install\.mjs<\/string><string>--run-auto-update<\/string>/);
+  assert.match(plist, /<key>CODEX_HOME<\/key><string>[^<]*&amp;[^<]*\.codex<\/string>/);
+  assert.match(plist, /<key>XDG_STATE_HOME<\/key><string>[^<]*&amp;[^<]*state<\/string>/);
+  assert.equal(updateScheduleEnabled(paths), true);
+  calls.length = 0;
+  syncUpdateSchedule(files, paths, true, "darwin", command);
+  assert.equal(calls.length, 0);
+  syncUpdateSchedule(files, paths, false, "darwin", command);
+  assert.equal(updateScheduleEnabled(paths), false);
+  assert.ok(!existsSync(registered));
+  assert.ok(existsSync(join(paths.home, "Library", "LaunchAgents", `${label}.plist`)));
+  assert.ok(calls.every((args) => !args.join(" ").includes(label)));
+});
+
+test("systemd removes only its failed update registration and allows retry", (t) => {
+  const { paths, files, calls, sync, command } = fixture(t);
+  sync("linux", dream);
+  const fail = (program: string, args: readonly string[]) => {
+    command(program, args);
+    if (args.includes("enable")) throw new Error("scheduler unavailable");
+    return "";
+  };
+  assert.throws(() => syncUpdateSchedule(files, paths, true, "linux", fail), /scheduler unavailable/);
+  assert.equal(updateScheduleEnabled(paths), false);
+  syncUpdateSchedule(files, paths, true, "linux", command);
+  const timer = calls.findLast((args) => args.includes("enable"))?.at(-1);
+  assert.match(timer ?? "", /^agentkit-update-.*\.timer$/);
+  const service = readFileSync(join(paths.config, "systemd", "user", timer!.replace(/\.timer$/, ".service")), "utf8");
+  assert.match(service, /checkout \$\$active %%example.*--run-auto-update/);
+  assert.match(service, /Environment="CLAUDE_CONFIG_DIR=[^"]*\.claude"/);
+  assert.equal(updateScheduleEnabled(paths), true);
+  const another = { ...paths, repo: join(paths.home, "another checkout") };
+  const anotherFiles = new InstallerFiles(another.home, another.repo, another.state, another.data);
+  assert.throws(() => syncUpdateSchedule(anotherFiles, another, true, "linux", command), /another Agentkit installation/);
+  assert.equal(updateScheduleEnabled(another), false);
+  const registrations = calls.length;
+  syncUpdateSchedule(anotherFiles, another, false, "linux", command);
+  assert.equal(calls.length, registrations);
+  assert.equal(updateScheduleEnabled(paths), true);
+  syncUpdateSchedule(files, paths, false, "linux", command);
+  assert.ok(existsSync(join(paths.config, "systemd", "user", "agentkit-vault-dream.timer")));
+});
+
+test("Task Scheduler preserves Agentkit's host paths and never replaces an existing task", (t) => {
+  const { paths, files, calls, command } = fixture(t);
+  const fail = (program: string, args: readonly string[]) => {
+    command(program, args);
+    if (args.includes("/Create")) throw new Error("task already exists");
+    return "";
+  };
+  assert.throws(() => syncUpdateSchedule(files, paths, true, "win32", fail), /task already exists/);
+  assert.ok(!calls.some((args) => args.includes("/Delete")));
+  assert.equal(updateScheduleEnabled(paths), false);
+  syncUpdateSchedule(files, paths, true, "win32", command);
+  const create = calls.findLast((args) => args.includes("/Create"));
+  assert.ok(create);
+  assert.ok(!create.includes("/F"));
+  assert.match(create[create.indexOf("/TN") + 1] ?? "", /^agentkit update /);
+  const invocation = create[create.indexOf("/TR") + 1];
+  assert.match(invocation ?? "", /--run-auto-update/);
+  assert.ok(invocation?.includes(`"${join(paths.repo, "hooks", "runtime", "install.mjs")}"`));
+  assert.ok(readFileSync(join(paths.state, "update-environment.cjs"), "utf8").includes(JSON.stringify(paths.codex)));
+  syncUpdateSchedule(files, paths, false, "win32", command);
+  assert.ok(!existsSync(join(paths.state, "update-environment.cjs")));
+});
+
+test("a failed native task deletion disables updates and retains ownership until retry", (t) => {
+  const { paths, files, calls, command } = fixture(t);
+  syncUpdateSchedule(files, paths, true, "win32", command);
+  const task = calls.at(-1)?.at(-3);
+  assert.match(task ?? "", /^agentkit update /);
+  const recordPath = join(paths.state, "update-schedule.json");
+  const preload = join(paths.state, "update-environment.cjs");
+  const denyDeletion = (program: string, args: readonly string[]) => {
+    command(program, args);
+    if (args.includes("/Delete")) throw new Error("Access denied");
+    return `"\\${task}","N/A","Ready"`;
+  };
+  assert.throws(() => syncUpdateSchedule(files, paths, false, "win32", denyDeletion), /Access denied/);
+  assert.equal(updateScheduleEnabled(paths), false);
+  assert.equal(readJson(recordPath).repo, resolve(paths.repo));
+  assert.ok(existsSync(preload));
+
+  const taskAlreadyRemoved = (program: string, args: readonly string[]) => {
+    command(program, args);
+    if (args.includes("/Delete")) throw new Error("Task not found");
+    return '"\\Another task","N/A","Ready"';
+  };
+  syncUpdateSchedule(files, paths, false, "win32", taskAlreadyRemoved);
+  assert.ok(!existsSync(recordPath));
+  assert.ok(!existsSync(preload));
+});
+
+test("the update job resolves a relative Kiro agent configuration path at install time", (t) => {
+  const { paths, files, command } = fixture(t);
+  const prior = process.env.KIRO_AGENT_CONFIG_DIR;
+  t.after(() => {
+    if (prior === undefined) delete process.env.KIRO_AGENT_CONFIG_DIR;
+    else process.env.KIRO_AGENT_CONFIG_DIR = prior;
+  });
+  process.env.KIRO_AGENT_CONFIG_DIR = "config/kiro agent profiles";
+  syncUpdateSchedule(files, paths, true, "win32", command);
+  const preload = readFileSync(join(paths.state, "update-environment.cjs"), "utf8");
+  assert.ok(preload.includes(`"KIRO_AGENT_CONFIG_DIR":${JSON.stringify(resolve("config/kiro agent profiles"))}`));
+});
+
 test("legacy hook cleanup preserves foreign commands, even in the same hook group", (t) => {
   const { files, paths, write } = fixture(t);
-  const before = { command: "py /kit/vault_hook.py start" };
-  const foreign = { command: "echo mine" };
+  const before = { command: `py "${join(paths.repo, "features", "obsidian", "scripts", "vault_hook.py")}" start` };
+  const older = { command: `py "${join(paths.repo, "plugins", "obsidian", "scripts", "vault_hook.py")}" start` };
+  const foreign = { command: `py "${join(paths.home, "bin", "vault_hook.py")}" start` };
   const claude = join(paths.claude, "settings.json");
   const codex = join(paths.codex, "hooks.json");
   const cursor = join(paths.tools.cursor, "hooks.json");
   const shim = join(paths.data, "hooks", "vault-start.sh");
   const crew = join(paths.tools.crew, "config.json");
   write(claude, { other: true, hooks: { SessionStart: [{ hooks: [before, foreign] }] } });
-  write(codex, { hooks: { SessionStart: [{ hooks: [before] }] } });
+  write(codex, { hooks: { SessionStart: [{ hooks: [older] }] } });
   write(cursor, { version: 1, hooks: { sessionStart: [before], stop: [foreign] } });
   write(shim, {});
   write(crew, { agent: { kiro_hooks: { agentSpawn: [{ command: shim }] } } });

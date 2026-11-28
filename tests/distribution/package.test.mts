@@ -47,6 +47,9 @@ test("the staged plugin runs outside the development checkout with only operatio
     "hooks/opencode/tui.tsx",
     "hooks/runtime/profiles/codex/agentkit-implementer.config.toml",
     "hooks/runtime/check-node.mjs",
+    "skills/audit/SKILL.md",
+    "skills/audit/references/audit.md",
+    "skills/engineering/references/audit.md",
     "skills/repo-ops/references/generators/workflow.md",
   ]) {
     assert.ok(files.includes(name), `Missing ${name}`);
@@ -214,7 +217,7 @@ test("the archive installs and refreshes a real Cursor plugin directory", (t) =>
     "--tools", "cursor", "--plugins", "none", "--delivery", "links"], { cwd: destination, env, encoding: "utf8" });
   assert.equal(fallback.status, 0, fallback.stdout + fallback.stderr);
   assert.match(fallback.stdout, /links are unavailable/);
-  assert.equal(lstatSync(join(home, ".agents", "skills", "design")).isSymbolicLink(), false);
+  assert.equal(lstatSync(join(home, ".cursor", "skills", "design")).isSymbolicLink(), false);
 });
 
 test("the stage ignores unlisted files and refuses symlinked required files", (t) => {
