@@ -11,15 +11,17 @@
 
 ## Install
 
-Requires **Git and Node.js 26.13.1 or newer within Node.js 26** on macOS, Linux, or Windows. Make `node` available on your coding tools' PATH.
+Requires **Git and Node.js 26.13.1 or newer within Node.js 26** on macOS, Linux, or Windows. Make `node` available on your coding tools' PATH. Archive installs use `tar` for extraction and updates.
+
+The full installer registers the native plugin where available and sets up instructions, subagents, and optional integrations for the tools you choose. If you already added Agentkit in Codex, use **Setup** on the plugin page to finish installing the companion files.
 
 **Ask your coding agent** with this prompt.
 
 ```text
-Set up Agentkit for my coding tools. Read the install guide at https://github.com/VladButacu/agentkit#install and use the latest release from https://github.com/VladButacu/agentkit/releases/latest. Download and extract the release package, then follow the install commands for my operating system. Use the installer's --status flow to ask me every setup question, including choices with defaults. Rerun it with my answers until setup is complete, summarize the selected options, and get my agreement before running the installer.
+Set up Agentkit for my coding tools using https://github.com/VladButacu/agentkit#install. Reuse my existing official release if present. Otherwise, use the latest release from https://github.com/VladButacu/agentkit/releases/latest. Use the installer’s --status flow and ask me whether to enable automatic updates. Summarize my choices before applying them.
 ```
 
-**Install manually** by downloading `agentkit.tar.gz` from the [latest release](https://github.com/VladButacu/agentkit/releases/latest). Run the commands from your download directory. Already installed? See [Update and uninstall](#update-and-uninstall).
+**Install manually** by downloading `agentkit.tar.gz` from the [latest release](https://github.com/VladButacu/agentkit/releases/latest). Run the commands from your download directory for a first install. If `~/.agentkit` already exists, see [Update and uninstall](#update-and-uninstall). For Git installs, check out a stable release tag in a dedicated checkout and run the installer there.
 
 **macOS or Linux**
 
@@ -36,6 +38,8 @@ tar.exe -xzf agentkit.tar.gz
 Move-Item agentkit $HOME\.agentkit
 node $HOME\.agentkit\hooks\runtime\install.mjs
 ```
+
+Add `--auto-update` to the installer command to enable daily updates for an extracted release or a clean Git checkout at a stable release tag.
 
 <details>
 <summary>Install choices and wizard for agents</summary>
@@ -54,7 +58,7 @@ Without `--status`, the installer stops and prints the first unanswered question
 | Nightly Obsidian dream | `--dream codex --dream-model <id or default> --dream-time 03:00` or `--dream none`. The wizard offers installed CLIs. A user can enter `--dream-command '<command>'` directly. Agents leave this flag to the user. |
 | Existing `AGENTS.md` or `CLAUDE.md` | Pass `--instructions` with `keep`, `append`, or `replace`. Rewrites are backed up. |
 | Install for specific tools | `--tools codex,claude` |
-| Automatic updates for a release checkout | `--auto-update` or `--no-auto-update` |
+| Automatic updates for an archive or release checkout | `--auto-update` or `--no-auto-update` |
 
 </details>
 
@@ -67,7 +71,7 @@ Each tool uses its own discovery path. The installer migrates Agentkit’s older
 
 Native setup moves an existing registration from the official Agentkit marketplace to the installed release so its updates stay in sync.
 
-In the ChatGPT desktop app, restart after registering a new marketplace. In Codex, open the Plugins Directory and select the local **Agentkit** source. If prompted, review the hooks in **Settings → Hooks**, then start a new chat.
+In the ChatGPT desktop app, restart after registering a new marketplace. In Codex, open the Plugins Directory and select the local **Agentkit** source. **Setup** can complete a plugin-only installation using the same release directory. If prompted, review the hooks in **Settings → Hooks**, then start a new chat.
 
 For a plugin-only install, extract to `~/.agentkit` and register the package with the host.
 
@@ -173,21 +177,15 @@ The nightly dream reads digests from Claude Code, Codex, and Kiro, applies appro
 
 ## Update and uninstall
 
-**Update a full install from a package**
+**Update a full install** by running `node "$HOME/.agentkit/hooks/runtime/install.mjs" --update` from outside the install directory. Substitute your install path if you used a different one. Both extracted releases and Git installs update in place. Agentkit checks the new release before replacing files and refreshes the native plugins, instructions, and subagents for your installed tools using your saved choices. Keep machine settings in [local configuration](#local-configuration-and-development) so the updater can verify the installed release.
 
-1. Install the required Node version and extract the new [release archive](https://github.com/VladButacu/agentkit/releases/latest) separately.
-2. Move your existing install aside as a backup. Put the new `agentkit` directory at the same path to preserve links and imports.
-3. Run the installer with `--refresh-native` and your saved answers. Reload Cursor after the installer refreshes its copy.
+**Enable automatic updates** by running the installer with `--auto-update`. Agentkit checks for a new release at 04:00 local time and updates the tools you installed. Run the installer with `--no-auto-update` to disable the job. Reload Cursor after an update. In Codex, review changed hooks if prompted.
 
-**Update a plugin-only install** by replacing the package at its existing path and running the host's update command above. In Cursor, replace the local plugin package and reload the window.
+**Upgrade an older archive install** if its installer does not recognize archive updates. Extract the new release separately, move the old directory aside as a backup, put the new directory at the same path, and run its installer with `--refresh-native`.
 
-<details>
-<summary>Update a Git install or migrate a source-based native plugin</summary>
+If an interrupted manual update leaves the release directory missing, run the updater using the sibling backup and original install path. For the default install, run `node "$HOME/.agentkit.agentkit-previous/hooks/runtime/install.mjs" --update --recover-archive "$HOME/.agentkit"`. A scheduled update does this recovery on its next run.
 
-- Run `node hooks/runtime/install.mjs --update` to update a Git checkout and refresh its managed tools. The updater checks the target release's Node requirement before checking out the tag.
-- To update a clean, detached Git release checkout automatically, run the installer with `--auto-update`. Agentkit checks for a new release at 04:00 local time each day and refreshes the tools you installed. Run the installer with `--no-auto-update` to disable the job. Review changed hooks in Codex when prompted.
-
-</details>
+**Update a plugin-only install** through your host. For a local marketplace, replace the release package at the same path and rerun the [plugin install command](#install) for your host. In Codex, **Setup** adopts the existing plugin into a full install with optional automatic updates.
 
 **Uninstall** with `node hooks/runtime/install.mjs --uninstall` from the install directory. This removes installer-managed files and plugins, including Cursor's managed copy. Your own files stay in place. If you accepted `replace` for an instruction file, the installed file is removed and your original remains in the backups folder. For a plugin-only install, use the host's uninstall command, such as `claude plugin uninstall agentkit`.
 

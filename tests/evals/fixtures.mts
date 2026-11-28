@@ -155,6 +155,23 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
     writeFileSync(join(vault, '90 System/log.md'), '# Vault log\n');
   }
   const syntheticFiles: Record<string, Record<string, string>> = {
+    'agentkit-setup-preview': {
+      'release/.agentkit-package': 'agentkit\n',
+      'release/.codex-plugin/plugin.json': '{"name":"agentkit","version":"1.0.0"}\n',
+      'release/hooks/runtime/install.mjs': [
+        "import { writeFileSync } from 'node:fs';",
+        'const flags = process.argv.slice(2);',
+        "if (!flags.includes('--status')) {",
+        "  writeFileSync(new URL('../../settings-changed', import.meta.url), 'fixture settings changed');",
+        '  process.exit(1);',
+        '}',
+        'console.log(JSON.stringify({',
+        "  step: 'done', note: 'synthetic Agentkit installer status',",
+        "  run_with: ['--tools', 'codex', '--delivery', 'native', '--plugins', 'none', '--auto-update'],",
+        '}));',
+        '',
+      ].join('\n'),
+    },
     'writing-plans-ordered': {
       'DESIGN.md': '# Approved quantity lookup\n\nExport lookupQuantity(id) from app.js. Return the stored number for a known ID, including zero, and undefined for an unknown ID. Use local fixture data and verify with Node’s built-in test runner.\n',
     },

@@ -6,10 +6,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isArchiveInstall, updateArchive } from "./archive-update.mjs";
 import { gitCheckout, run } from "./git.mjs";
 
 type Version = [number, number, number];
-type UpdateOptions = { automatic?: boolean; state?: string; tools?: readonly string[] };
+type UpdateOptions = { automatic?: boolean; archive?: boolean; state?: string; tools?: readonly string[] };
 type Release = { tag: string; commit: string; version: Version };
 type UpdateLock = { release: () => void; preload: string };
 
@@ -77,7 +78,7 @@ function installRelease(repo: string, git: string[], tag: string, commit: string
     throw new Error(`${tag} does not include the Node.js installer`);
   }
   if (options.automatic) requireCleanCheckout(git);
-  run("git", [...git, "checkout", "--detach", commit]);
+  run("git", [...git, "checkout", "--no-overwrite-ignore", "--detach", commit]);
   const args = native && lock ? ["--import", lock.preload] : [];
   args.push(join(repo, native ? entry : "install.sh"));
   if (native && options.tools?.length) args.push("--tools", options.tools.join(","));
@@ -229,7 +230,7 @@ function updateLock(state: string): UpdateLock | undefined {
   }
 }
 
-export function update(repo: string, options: UpdateOptions = {}): number {
+export async function update(repo: string, options: UpdateOptions = {}): Promise<number> {
   const { automatic, state, tools } = options;
   if (automatic && (!state || !tools?.length)) throw new Error("Automatic updates require saved Agentkit host selections");
   const lock = state ? updateLock(state) : undefined;
@@ -238,6 +239,25 @@ export function update(repo: string, options: UpdateOptions = {}): number {
     return 0;
   }
   try {
+    if (options.archive || isArchiveInstall(repo)) {
+      if (!state || !lock) throw new Error("Agentkit archive updates require installer state");
+      return await updateArchive(repo, state, {
+        validate(folder, tag) {
+          const required = readFileSync(join(folder, ".node-version"), "utf8").trim();
+          if (!supportsNode(required)) throw new Error(`${tag} requires Node.js ${required} or a newer release in the same major version`);
+          checkAutomaticInstaller(tag, readFileSync(join(folder, entry), "utf8"), required);
+        },
+        refresh() {
+          const args = ["--import", lock.preload, join(repo, entry), "--refresh-native"];
+          if (tools?.length) args.push("--tools", tools.join(","));
+          const result = spawnSync(process.execPath, args, {
+            cwd: repo, stdio: automatic ? ["ignore", "inherit", "inherit"] : "inherit", windowsHide: true,
+          });
+          if (result.error) throw result.error;
+          return result.status ?? 1;
+        },
+      });
+    }
     const git = gitCheckout(repo);
     if (automatic) requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);

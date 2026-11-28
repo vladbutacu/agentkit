@@ -35,6 +35,15 @@ test("automatic updates require a detached release even when a branch is tagged"
   assert.equal(existsSync(kit.state), false);
 });
 
+test("an extracted Agentkit release can opt into automatic updates", (t) => {
+  const kit = installerFixture(t);
+  put(join(kit.repo, ".agentkit-package"), "agentkit\n");
+  const result = kit.invoke("--dry-run", "--tools", "codex", "--plugins", "none", "--auto-update");
+  assertSuccess(result);
+  assert.match(result.stdout, /Schedule daily Agentkit updates/);
+  assert.equal(existsSync(kit.state), false);
+});
+
 test("an unattended refresh keeps saved plugin choices and leaves new ones pending", (t) => {
   const kit = installerFixture(t);
   const flags = ["--tools", "codex", "--delivery", "links"];

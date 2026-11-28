@@ -1,7 +1,7 @@
 ---
 name: repo-ops
 description: >-
-  Use only when the user names it: ship changes as a pull request, scan code health with Desloppify, bootstrap agentic repo config, or generate a Makefile or pyproject.toml from templates. Manual only.
+  Manual setup for Agentkit, shipping changes as a pull request, scanning code health with Desloppify, bootstrapping agentic repo config, and generating Makefile or pyproject.toml templates.
 license: See references/desloppify/LICENSE (OSNL 0.2) for the Desloppify reference
 disable-model-invocation: true
 ---
@@ -16,6 +16,7 @@ corresponding file(s)** before taking action.
 
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
+| Finish installing Agentkit from Codex's Setup action or explicitly set up Agentkit on this machine | `references/install-agentkit.md` |
 | Current changes are ready to go out as a pull request, from branch to green CI | `references/ship.md` |
 | Codebase health scan, technical-debt assessment or systematic cleanup with Desloppify | `references/desloppify.md` |
 | Set up or standardize agentic configuration in a project repository: instruction file, skills layout, local overrides | `references/repo-bootstrap.md` |
