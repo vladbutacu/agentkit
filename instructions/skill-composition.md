@@ -33,7 +33,6 @@ The user's instructions and `AGENTS.md` come first. Below them, a workflow decid
 | "Review this" outside a plan | Review the change and its connected code in engineering mode |
 | Review inside an executed plan | `executing-plans`, with its fresh `blind-reviewer` per task |
 | Work that alters behavior or ships a new surface is about to be reported done | `verification` owns the final gate and independent review |
-| A one-off codebase audit | The engineering skill’s `audit` reference |
 | A tracked cleanup with a scored queue | `desloppify` |
 | Complex feature work that meets the trigger in `instructions/global.md` | `feature-work` owns the scratch record and hands off to one workflow step at a time |
 | New or unclear work, or pressure-testing an existing plan | `brainstorming` |

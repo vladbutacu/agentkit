@@ -1,43 +1,94 @@
-# Repository audit
 
-Audit the requested folder or package, or the whole repository when no scope is given. Report findings without changing files.
+Audit the whole repo like the senior developer who just inherited it and
+will be paged when it breaks. Order of importance: correct, safe, holds under
+load, tested, fast, lean. Lean still matters: every extra line must be read,
+tested and fixed later. This is a report the user asked for, so give it in full.
 
-## Map the repository
+## 1. Map first
 
-Read the README, build and deployment configuration, dependencies, entry points, and relevant tests. Identify the expected load, from a single local user to multiple users and processes. Judge concurrency and scale against that load.
+- Audit what the user names: a folder, a package, or the whole repo.
+  Nothing named: the whole repo.
+- Read the README, the deploy and build config, the dependency list, the
+  entry points (main, routes, handlers, jobs, CLI commands) and the tests.
+- Find the expected load: one person running a script, or many users and
+  processes at once. Judge scale against that, and say which load you assumed.
+- Trace the main flows end to end: where data comes in, what is stored,
+  what goes out. Read those paths fully: input from users, money, auth,
+  data writes, background jobs, anything shared between processes.
+- Big repo: go deep where a mistake costs the most, not file by file. Say
+  which parts you did not read.
 
-Trace the main flows from input through storage to output. Read the full paths that handle user input, money, authentication, data writes, background jobs, or shared state. On large repositories, go deepest where a failure would have the biggest impact and disclose what you did not read.
+## 2. Look for
 
-## Inspect in order
+1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item,
+   rounding, time zones), callers that disagree with what a function returns,
+   the same rule applied differently in two places.
+2. **Risk:** security holes (injection, weak randomness, secrets in code,
+   missing checks on input from users), data loss (errors swallowed, writes
+   in the wrong order, no transaction).
+3. **Scale:** fine for one user, wrong for many: check-then-write races, the
+   same work done by every process, memory or lists that only grow, a query
+   per item, O(n^2) on big input, per-process state that must be shared.
+4. **Missing test:** risky logic (a branch, a parser, money, security, data
+   writes) with no test that fails when it breaks. One good test, not coverage.
+5. **Speed:** big slowdowns are problems. Small wins (work repeated in a hot
+   loop) are suggestions; some software counts every millisecond.
+6. **Lean:** code that should not exist or should be smaller.
+   - delete: dead code, unused options, flags and config, speculative features
+   - reuse: two helpers doing the same thing (keep one, name the path)
+   - stdlib / native: the standard library or platform already does it;
+     a dependency doing what a few lines or the platform can do
+   - yagni: interface with one implementation, factory with one product,
+     wrapper that only passes calls through
+   - merge: near-copies that must change together
+   - split: one function or class doing several unrelated jobs, so it is
+     hard to read or test. Split by job, never by line count, and never into
+     helpers that exist only to make a function shorter.
 
-1. **Correctness.** Look for wrong results, crashes, overlooked edge cases, caller contract mismatches, and the same rule applied inconsistently.
-2. **Safety.** Look for security and data integrity risks such as missing validation, injection, weak randomness, exposed secrets, swallowed errors, and partial writes.
-3. **Load.** Check for races, repeated work across processes, unbounded growth, per-item queries, quadratic work, and state that workers need to share.
-4. **Tests.** Find risky behavior without a test that would fail when it breaks. Prefer a focused regression test to a coverage target.
-5. **Speed.** Identify material slowdowns under the expected workload. Rank small improvements as suggestions.
-6. **Simplicity.** Delete dead code, unused flags and options, and speculative features. Point to the existing helper to keep when logic duplicates. Check whether the standard library or a platform feature can replace custom code or a dependency. Flag single-implementation interfaces, single-product factories, and pass-through wrappers. Merge near-copies that must change together. Split code only when it has separate responsibilities.
+## 3. Check before you report
 
-## Verify findings
+- Every finding needs a concrete case: "this input or situation leads to this
+  wrong result". No case, no finding.
+- Before calling code unused, grep the whole tree for it, including tests,
+  fixtures, config, and string or dynamic references.
+- A shortcut marked with a `shortcut:` (or older `ponytail:`) comment that names its limit is a
+  decision, not a finding, unless the expected load already crosses it.
+- Propose the smallest fix that works. Prefer fixes that delete code. Never
+  add layers, frameworks or config the problem does not need.
+- No style taste, no "consider", no vague worries.
 
-Give every finding a concrete case that demonstrates the problem. Read connected callers and tests and cite the relevant file and line. Before declaring code unused, search the whole tree for callers, tests, fixtures, configuration, and string or dynamic references. Respect a `shortcut:` or legacy `ponytail:` comment that states its limit unless the expected load crosses that limit.
+## 4. Output
 
-Propose the smallest fix that works. Prefer deletion and flag style differences only when they cause a concrete problem. Keep security findings defensive.
+Very simple English: short sentences, everyday words. Explain a technical
+term the first time you use it. The reader may never have seen this code.
 
-## Report
+Start with `What this repo does:` in two or three sentences, and the load
+you assumed.
 
-Use short, plain sentences and explain unfamiliar terms. Open with **What this repo does** and the assumed load. Group findings by consequence:
+Then the findings in three groups, most important first, skip empty groups:
+- **Must fix:** bug, security, data loss, breaks at the expected load.
+- **Should fix:** risky code without a test, real slowness, duplication, a
+  function that mixes jobs, code that should not exist.
+- **Nice to have:** small speed-ups, shorter forms.
 
-- **Must fix** for bugs, security or data loss risks, and failures under expected load.
-- **Should fix** for missing tests on risky behavior, material slowdowns, duplication, and code with unnecessary or mixed responsibilities.
-- **Nice to have** for small speed or simplification wins.
+Number findings across all groups, so the user can say "fix 2 and 5". At
+most 20 findings; if you left smaller ones out, say how many.
+Every finding has all four parts, each one or two short sentences:
 
-Put the most important findings first. Skip empty groups and number findings continuously. Report at most 20 and say how many lower-priority findings you left out.
+2. **Orders land on the wrong day** (`billing/close_day.py:L40-52`)
+   - **What this is:** At midnight this job closes the day and bills all orders of that day.
+   - **Problem:** It takes "today" from the server clock, which runs in UTC. An order placed
+     at 00:30 in Berlin is billed on the day before.
+   - **Fix:** Compute the day once in the shop's time zone:
+     `datetime.now(ZoneInfo("Europe/Berlin")).date()`. One line, nothing else changes.
+   - **If we skip it:** Late orders show the wrong date, and accounting fixes them by hand.
 
-Give each finding a title and a file and line, then cover four points:
+End with:
+- `Verdict:` one line: healthy, or what to fix first.
+- `Lean: -<N> lines, -<M> dependencies possible.` when lean findings exist.
+- `Not checked:` the parts you did not read or could not run.
 
-- **What this is** explains what the cited code does.
-- **Problem** describes the concrete failure or unnecessary work.
-- **Fix** gives the smallest viable change.
-- **If we skip it** explains the consequence.
+Nothing found: `What this repo does:`, then `Healthy. Nothing to fix.` and
+one line on what you checked.
 
-Close with **Verdict**, **Lean** when there are defensible estimates of lines or dependencies that could be removed, and **Not checked** for gaps in reading or verification. If no findings hold up, say so and state what you checked.
+One-shot report, changes no code.

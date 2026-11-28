@@ -1,7 +1,7 @@
 ---
 name: engineering
 description: >-
-  Use when implementing or changing code, debugging a failure, about to claim work is done, handling review feedback, running an approved plan or its published tickets, or starting or finishing a branch. Also use for repository audits.
+  Use when implementing or changing code, debugging a failure, about to claim work is done, handling review feedback, running an approved plan or its published tickets, or starting or finishing a branch.
 metadata:
   opencode/autoinvoke: true
 ---
@@ -17,7 +17,6 @@ corresponding file(s)** before taking action.
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
 | Implementing or changing behavior, fixing a bug with a test, or any code change that alters behavior | `references/tdd.md` |
-| Auditing the whole repository or a named scope for correctness, safety, load, tests, speed, and unnecessary code | `references/audit.md` |
 | Engineering work when the host has supplied no Agentkit mode context | `references/engineering-mode.md` |
 | Asking for Agentkit session stats | `references/session-stats.md` |
 | A bug, test failure or unexpected behavior, before proposing a fix | `references/debugging.md` |

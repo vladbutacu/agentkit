@@ -1,9 +1,10 @@
 ---
 name: audit
 description: >-
-  Use for a read-only quality audit of a repository, folder, or package.
-  Trigger on requests to review a whole codebase, find bloat, or identify
-  what can be deleted.
+  Read-only repo audit for bugs, security, real load, risky code without tests,
+  slow paths, and code to delete, merge or split. Ranked plain-English report.
+  Use for "audit this codebase", "review the whole repo", "find bloat", or
+  "what can I delete".
 metadata:
   opencode/autoinvoke: true
 ---
@@ -16,4 +17,4 @@ metadata:
 | :--- | :--- |
 | Audit the named scope, or the whole repository when none is named | `references/audit.md` |
 
-Read and follow the reference. Return the report without changing files.
+Read and follow the reference. Return one complete report without changing files.
