@@ -61,7 +61,7 @@ test("ensure fetches an exact commit and verify detects missing, unknown and mod
   assert.match(unknown.stderr, /unknown specialist skill/);
   const found = run("path", "fixture");
   assert.equal(found.status, 0, found.stderr);
-  assert.equal(readFileSync(join(found.stdout.trim(), "SKILL.md"), "utf8"), skill);
+  assert.equal(readFileSync(join(found.stdout.trim(), "SKILL.md"), "utf8").replaceAll("\r\n", "\n"), skill);
   assert.equal(run("verify").stdout.trim(), "fixture\tok");
   writeFileSync(join(found.stdout.trim(), "SKILL.md"), "Local change\n");
   assert.equal(run("verify").stdout.trim(), "fixture\tmodified");
