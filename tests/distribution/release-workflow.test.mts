@@ -13,6 +13,17 @@ test("release runs serialize through publishing so the next run sees the publish
   assert.match(workflow, /^concurrency:\n  group: release\n  cancel-in-progress: false$/m);
 });
 
+test("Release Please proposes changes only after the current release is published", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const draftJob = workflow.split("\n  attach-package:")[0];
+  const proposalJob = workflow.split("\n  propose-release:")[1];
+  assert.match(draftJob ?? "", /skip-github-pull-request: true/);
+  assert.ok(proposalJob);
+  assert.match(proposalJob, /needs: \[release-please, attach-package\]/);
+  assert.match(proposalJob, /needs\.attach-package\.result == 'success' \|\| needs\.attach-package\.result == 'skipped'/);
+  assert.match(proposalJob, /name: Verify current release is published[\s\S]+skip-github-release: true/);
+});
+
 test("the release job publishes only after the archive is attached", { skip: process.platform === "win32" }, () => {
   const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const releaseStep = /        run: \|\n((?: {10}[^\n]*\n)+)/.exec(workflow)?.[1];

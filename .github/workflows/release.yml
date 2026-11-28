@@ -10,7 +10,7 @@ on:
   push:
     branches: [main]
 
-# Let publication create the tag before another push runs Release Please.
+# Serialize draft creation, publication, and proposal across pushes.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -37,6 +37,7 @@ jobs:
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
+          skip-github-pull-request: true
 
   attach-package:
     needs: release-please
@@ -79,3 +80,31 @@ jobs:
           if [ "$draft" = true ]; then
             gh release edit "$RELEASE_TAG" --draft=false
           fi
+
+  propose-release:
+    needs: [release-please, attach-package]
+    if: ${{ !cancelled() && needs.release-please.result == 'success' && (needs.attach-package.result == 'success' || needs.attach-package.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Verify current release is published
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          version="$(gh api "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json" --header 'Accept: application/vnd.github.raw+json' --jq '.["."]')"
+          ready="$(gh release view "v$version" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "agentkit.tar.gz" and .state == "uploaded")')"
+          if [ "$ready" != true ]; then
+            echo "Release v$version must be published with agentkit.tar.gz before proposing another release." >&2
+            exit 1
+          fi
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          skip-github-release: true
