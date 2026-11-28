@@ -3,12 +3,13 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { archiveBackup, isArchiveInstall } from "./archive-update.mjs";
 import { chooseDream, chooseInstructionModes, detectTools, loadManifest, selectPlugins, type DreamAnswer } from "./choices.mjs";
 import { syncCursorHooks } from "./cursor-hooks.mjs";
 import { cleanDelivery, installedDeliveryTools, legacySharedSkills, resolveDelivery, type Preference } from "./delivery.mjs";
 import { checkout, installDesloppify, nativePlugin } from "./dependencies.mjs";
 import { syncCodexHooks, syncHooks } from "./engineering-wiring.mjs";
-import { InstallerFiles, isObject, present, readJson, readText, skills } from "./files.mjs";
+import { InstallerFiles, isObject, present, readJson, readText, resolved, skills } from "./files.mjs";
 import {
   formerRules, instructionFiles, legacyPythonLauncher, localNotes, rulesPath, syncCrew,
   syncKiroAgent, syncKiroCliProfileProse, syncKiroProse, syncOpenCode, syncUpdateHook,
@@ -194,17 +195,22 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
 }
 
 export async function main(args: string[], repo = defaultRepo): Promise<number> {
-  const paths = installPaths(repo);
   try {
-    const { values } = parseArgs({ args, options });
+    const { values } = parseArgs({ args, options: { ...options, "recover-archive": { type: "string" } } });
+    const recovery = values["recover-archive"];
+    if (recovery !== undefined && (!recovery || (!values.update && !values["run-auto-update"]) ||
+        !isArchiveInstall(repo) || archiveBackup(resolved(recovery)) !== resolved(repo))) {
+      throw new Error("Invalid Agentkit archive recovery");
+    }
+    const paths = installPaths(recovery === undefined ? repo : resolved(recovery));
     if (values["auto-update"] && values["no-auto-update"]) throw new Error("Choose either --auto-update or --no-auto-update");
     const required = readText(join(repo, ".node-version")).trim();
     if (!supportsNode(required)) throw new Error(`Agentkit requires Node.js ${required} or a newer release in the same major version`);
     if (values["run-auto-update"]) {
       if (!updateScheduleEnabled(paths)) return 0;
-      return update(repo, { automatic: true, state: paths.state, tools: installedDeliveryTools(paths) });
+      return await update(paths.repo, { automatic: true, archive: recovery !== undefined, state: paths.state, tools: installedDeliveryTools(paths) });
     }
-    if (values.update) return update(repo, { state: paths.state, tools: installedDeliveryTools(paths) });
+    if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state, tools: installedDeliveryTools(paths) });
     if (values.help) {
       console.log("Install shared skills and upstream plugin dependencies without replacing native state.");
       console.log("Options: " + Object.keys(options).map((name) => `--${name}`).join(" "));
@@ -249,7 +255,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
       console.log(JSON.stringify(step, null, 2));
       return 0;
     }
-    if (values["auto-update"]) requireAutomaticCheckout(repo);
+    if (values["auto-update"] && !isArchiveInstall(repo)) requireAutomaticCheckout(repo);
     if (values["no-auto-update"]) syncUpdateSchedule(writer, paths, false);
     await install(paths, writer, selected, {
       plugins: values.plugins, mode, delivery, dream, refreshNative: values["refresh-native"],

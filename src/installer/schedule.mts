@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { type InstallerFiles, type JsonObject, present, readJson, resolved } from "./files.mjs";
+import { archiveBackup, archiveJournal, isArchiveInstall } from "./archive-update.mjs";
+import { type InstallerFiles, type JsonObject, present, readJson, resolved, within } from "./files.mjs";
 import { run } from "./git.mjs";
 import { executable, type InstallPaths } from "./paths.mjs";
 
@@ -220,6 +221,34 @@ function unregisterUpdate(files: InstallerFiles, paths: InstallPaths, platform: 
   if (platform !== "darwin" && platform !== "win32") command("systemctl", ["--user", "daemon-reload"]);
 }
 
+function archiveLauncher(repo: string, state: string): string {
+  const entry = (root: string) => join(root, "hooks", "runtime", "install.mjs");
+  return [
+    'const { existsSync, lstatSync, readFileSync, realpathSync } = require("node:fs");',
+    'const { spawnSync } = require("node:child_process");',
+    'const { createHash } = require("node:crypto");',
+    `const installed = ${JSON.stringify(entry(repo))};`,
+    'const args = [installed, "--run-auto-update"];',
+    'if (!existsSync(installed)) {',
+    `  const journal = ${JSON.stringify(archiveJournal(state, repo))};`,
+    `  const previous = ${JSON.stringify(entry(archiveBackup(repo)))};`,
+    '  const record = lstatSync(journal, { throwIfNoEntry: false });',
+    '  const installer = lstatSync(previous, { throwIfNoEntry: false });',
+    '  if (!record?.isFile() || record.size > 1024 || !installer?.isFile() || installer.size > 4 * 1024 * 1024 ||',
+    '      realpathSync(previous) !== previous ||',
+    '      createHash("sha256").update(readFileSync(previous)).digest("hex") !== JSON.parse(readFileSync(journal, "utf8")).installer) {',
+    '    throw new Error("Cannot verify the Agentkit archive recovery installer.");',
+    '  }',
+    `  args.splice(0, 1, previous);`,
+    `  args.push("--recover-archive", ${JSON.stringify(repo)});`,
+    '}',
+    `const result = spawnSync(process.execPath, args, { cwd: ${JSON.stringify(dirname(repo))}, stdio: "inherit", windowsHide: true });`,
+    'if (result.error) throw result.error;',
+    'process.exitCode = result.status ?? 1;',
+    "",
+  ].join("\n");
+}
+
 export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, enabled: boolean,
   platform: NodeJS.Platform = process.platform, command: Command = run): void {
   const recordPath = join(paths.state, updateRecord);
@@ -231,7 +260,12 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
   }
   const job = updateJob(paths);
   const preload = join(paths.state, "update-environment.cjs");
+  const launcher = join(paths.state, "update-launcher.cjs");
   const entry = join(repo, "hooks", "runtime", "install.mjs");
+  const archive = enabled && isArchiveInstall(repo);
+  if (archive && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
+    throw new Error("Agentkit archive update state must be outside the installation");
+  }
   const candidate = executable("node");
   const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
   const kiroAgents = process.env.KIRO_AGENT_CONFIG_DIR;
@@ -242,8 +276,8 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
     ...(paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {}),
     ...(kiroAgents !== undefined ? { KIRO_AGENT_CONFIG_DIR: resolve(kiroAgents) } : {}),
   };
-  const program = platform === "win32" ? [node, "--require", preload, entry, "--run-auto-update"]
-    : [node, entry, "--run-auto-update"];
+  const target = archive ? [launcher] : [entry, "--run-auto-update"];
+  const program = platform === "win32" ? [node, "--require", preload, ...target] : [node, ...target];
   const wanted = { repo, enabled: true, platform, time: "04:00", config: {}, environment, program };
   if (enabled && isDeepStrictEqual(previous, wanted)) return;
   if (files.dryRun) {
@@ -259,20 +293,23 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
     files.writeStateJson(updateRecord, { ...previous, enabled: false });
     unregisterUpdate(files, oldPaths, previous.platform, command, job);
     if (previous.platform === "win32" && present(preload)) files.removeFile(preload);
+    if (Array.isArray(previous.program) && previous.program.includes(launcher) && present(launcher)) files.removeFile(launcher);
     files.removeFile(recordPath);
   }
   if (!enabled) return;
 
-  const pendingFiles = platform === "win32" ? [preload] : scheduleFiles(paths, platform, job);
+  const pendingFiles = [...(platform === "win32" ? [preload] : scheduleFiles(paths, platform, job)), ...(archive ? [launcher] : [])];
   const occupied = pendingFiles.find(present);
   if (occupied) throw new Error(`Refusing to replace an existing scheduler file: ${occupied}`);
   if (platform === "win32") files.writeText(preload, `Object.assign(process.env, ${JSON.stringify(environment)});\n`);
+  if (archive) files.writeText(launcher, archiveLauncher(repo, paths.state));
   try {
     register(files, paths, wanted, command, job);
   } catch (error) {
     if (platform === "win32") files.removeFile(preload);
     else if (platform === "darwin") removeScheduleFiles(files, paths, platform, job);
     else unregister(files, paths, platform, command, job);
+    if (archive) files.removeFile(launcher);
     throw error;
   }
   files.writeStateJson(updateRecord, wanted);

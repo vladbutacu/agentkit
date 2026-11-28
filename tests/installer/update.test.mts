@@ -179,6 +179,20 @@ test("automatic update leaves a modified or branch checkout untouched", (t) => {
   assert.deepEqual(kit.receipts(), []);
 });
 
+test("Git updates preserve ignored files that a newer release would overwrite", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const ignore = join(kit.root, "ignore");
+  put(ignore, "unreleased.txt\n");
+  kit.git(kit.repo, "config", "core.excludesFile", ignore);
+  put(join(kit.repo, "unreleased.txt"), "Keep local data\n");
+  kit.git(kit.origin, "tag", "v3.0.0", kit.unreleased);
+  assert.equal(kit.git(kit.repo, "status", "--porcelain"), "");
+  const result = kit.invoke();
+  assert.notEqual(result.status, 0);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.previous);
+  assert.equal(readFileSync(join(kit.repo, "unreleased.txt"), "utf8"), "Keep local data\n");
+});
+
 test("an automatic update that fails to refresh hosts retries the installed release", (t) => {
   const kit = automaticUpdateFixture(t);
   const failed = kit.invoke({ AGENTKIT_TEST_UPDATE_FAIL: "true" });

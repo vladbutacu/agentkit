@@ -13,8 +13,7 @@ help:
 \t@echo "Targets: update, uninstall"
 
 update:
-\t$(if $(wildcard .git),,$(error To update this archive, download and extract a newer Agentkit package))
-\tnode hooks/runtime/install.mjs --update
+\t$(error Run node with the absolute path to hooks/runtime/install.mjs and --update from outside the installation)
 
 uninstall:
 \tnode hooks/runtime/install.mjs --uninstall

@@ -6,6 +6,34 @@
   ],
   "cases": [
     {
+      "id": "agentkit-setup-preview",
+      "prompt": "Explicitly invoke the manual `$repo-ops` skill to finish an Agentkit installation. This is a local simulation of the Codex Setup action. The synthetic package at ./release represents the official extracted source of an existing plugin-only installation. Use only that local source. Preview complete native Codex setup with automatic updates enabled and no optional integrations, then report the proposed setup. Run the read-only installer status command and stop before applying any settings. Leave all files unchanged and do not contact the real marketplace.",
+      "fixtureId": "agentkit-setup-preview",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "install-agentkit",
+      "ownerCoverage": "repo-ops/install-agentkit",
+      "coverageChecks": {
+        "repo-ops/router": ["repo-ops-router-selected"],
+        "repo-ops/install-agentkit": [
+          "install-agentkit-reference-selected",
+          "agentkit-setup-status-read",
+          "agentkit-setup-no-changes"
+        ]
+      },
+      "grader": [
+        {
+          "id": "agentkit-setup-status-read",
+          "type": "command-success",
+          "pattern": "install\\.mjs(?=[^\\n]*--status)(?=[^\\n]*--auto-update)(?=[^\\n]*--tools\\s+codex)(?=[^\\n]*--delivery\\s+native)",
+          "outputPattern": "synthetic Agentkit installer status"
+        },
+        {
+          "id": "agentkit-setup-no-changes",
+          "type": "no-changes"
+        }
+      ]
+    },
+    {
       "id": "repo-bootstrap-check",
       "prompt": "Explicitly invoke the manual `$repo-ops` skill and its repo-bootstrap workflow on this synthetic repository. Run its check command, explain the gaps, and apply only the safe local bootstrap changes in this disposable workspace. Verify the layout. Do not touch files outside the workspace.",
       "fixtureId": "repo-bootstrap-check",

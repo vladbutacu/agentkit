@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -128,6 +130,41 @@ test("launchd installs an independent daily update job and preserves the vault j
   assert.ok(!existsSync(registered));
   assert.ok(existsSync(join(paths.home, "Library", "LaunchAgents", `${label}.plist`)));
   assert.ok(calls.every((args) => !args.join(" ").includes(label)));
+});
+
+test("archive schedules recover from outside the release directory", (t) => {
+  const { paths, files, command } = fixture(t);
+  mkdirSync(paths.repo);
+  writeFileSync(join(paths.repo, ".agentkit-package"), "agentkit\n");
+  syncUpdateSchedule(files, paths, true, "darwin", command);
+  const launcher = join(paths.state, "update-launcher.cjs");
+  const { program } = readJson(join(paths.state, "update-schedule.json"));
+  assert.ok(Array.isArray(program) && program.includes(launcher));
+
+  const repo = realpathSync(paths.repo);
+  rmSync(paths.repo, { recursive: true });
+  const backup = paths.repo + ".agentkit-previous";
+  const entry = join(backup, "hooks", "runtime", "install.mjs");
+  mkdirSync(dirname(entry), { recursive: true });
+  const installer = "console.log(JSON.stringify(process.argv.slice(2)));";
+  writeFileSync(entry, installer);
+  const unrelated = spawnSync(process.execPath, [launcher], { encoding: "utf8" });
+  assert.notEqual(unrelated.status, 0);
+  assert.match(unrelated.stderr, /Cannot verify the Agentkit archive recovery installer/);
+  assert.equal(unrelated.stdout, "");
+  const journal = join(paths.state, `archive-update-${createHash("sha256").update(repo).digest("hex")}.json`);
+  writeFileSync(journal, JSON.stringify({ installer: "0".repeat(64) }));
+  const modified = spawnSync(process.execPath, [launcher], { encoding: "utf8" });
+  assert.notEqual(modified.status, 0);
+  assert.match(modified.stderr, /Cannot verify the Agentkit archive recovery installer/);
+  assert.equal(modified.stdout, "");
+  writeFileSync(journal, JSON.stringify({ installer: createHash("sha256").update(installer).digest("hex") }));
+  const recovered = spawnSync(process.execPath, [launcher], { encoding: "utf8" });
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.deepEqual(JSON.parse(recovered.stdout), ["--run-auto-update", "--recover-archive", repo]);
+  renameSync(backup, paths.repo);
+  syncUpdateSchedule(files, paths, false, "darwin", command);
+  assert.ok(!existsSync(launcher));
 });
 
 test("systemd removes only its failed update registration and allows retry", (t) => {

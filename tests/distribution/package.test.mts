@@ -50,6 +50,7 @@ test("the staged plugin runs outside the development checkout with only operatio
     "skills/audit/SKILL.md",
     "skills/audit/references/audit.md",
     "skills/repo-ops/references/generators/workflow.md",
+    "skills/repo-ops/references/install-agentkit.md",
   ]) {
     assert.ok(files.includes(name), `Missing ${name}`);
   }
@@ -244,7 +245,7 @@ test("the stage ignores unlisted files and refuses symlinked required files", (t
   assert.ok(!existsSync(rejected));
 });
 
-test("an extracted package refuses to update an enclosing Git checkout", (t) => {
+test("an extracted package uses release archives without updating an enclosing Git checkout", (t) => {
   const outer = mkdtempSync(join(tmpdir(), "agentkit enclosing checkout "));
   t.after(() => rmSync(outer, { recursive: true, force: true }));
   const git = spawnSync("git", ["init", "-q", outer], { encoding: "utf8" });
@@ -253,15 +254,31 @@ test("an extracted package refuses to update an enclosing Git checkout", (t) => 
   const staged = stage(destination);
   assert.equal(staged.status, 0, staged.stderr);
 
-  writeFileSync(join(destination, "preload.mk"), "");
-  const update = spawnSync("make", ["update"], {
-    cwd: destination,
-    env: { ...process.env, MAKEFILES: "preload.mk" },
+  const { version } = JSON.parse(readFileSync(join(destination, ".codex-plugin", "plugin.json"), "utf8"));
+  const release = {
+    tag_name: `v${version}`, draft: false, prerelease: false, immutable: true,
+    assets: [{ name: "agentkit.tar.gz", state: "uploaded", size: 1, digest: "sha256:" + "0".repeat(64) }],
+  };
+  const preload = "data:text/javascript," + encodeURIComponent(`
+    globalThis.fetch = async (url) => {
+      if (!String(url).endsWith("/releases/latest")) throw new Error("Unexpected release request");
+      console.log("Checked the archive release");
+      return Response.json(${JSON.stringify(release)});
+    };
+  `);
+  const entry = join(destination, "hooks", "runtime", "install.mjs");
+  const env = { ...process.env, XDG_STATE_HOME: join(outer, "state") };
+  const update = spawnSync(process.execPath, ["--import", preload, entry, "--update"], {
+    cwd: outer,
+    env,
     encoding: "utf8",
   });
-  assert.notEqual(update.status, 0);
-  assert.match(update.stderr, /download and extract a newer Agentkit package/);
+  assert.equal(update.status, 0, update.stderr);
+  assert.match(update.stdout, /Checked the archive release/);
   assert.doesNotMatch(update.stdout, /git fetch/);
+  const inside = spawnSync(process.execPath, [entry, "--update"], { cwd: destination, env, encoding: "utf8" });
+  assert.notEqual(inside.status, 0);
+  assert.match(inside.stderr, /from outside the installation directory/);
 
   const otherDirectory = spawnSync("make", ["-f", join(destination, "Makefile"), "update"], {
     cwd: outer,

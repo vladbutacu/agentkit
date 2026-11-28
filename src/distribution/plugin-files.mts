@@ -89,6 +89,7 @@ export const pluginFiles = [
   "skills/repo-ops/references/desloppify/LICENSE",
   "skills/repo-ops/references/desloppify/workflow.md",
   "skills/repo-ops/references/generators/workflow.md",
+  "skills/repo-ops/references/install-agentkit.md",
   "skills/repo-ops/references/makefile-generator.md",
   "skills/repo-ops/references/pyproject-generator.md",
   "skills/repo-ops/references/repo-bootstrap.md",

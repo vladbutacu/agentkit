@@ -571,6 +571,22 @@
       }
     },
     {
+      "id": "repo-ops/install-agentkit",
+      "kind": "reference",
+      "status": "measured",
+      "hostLimitations": {
+        "codex": "This case exercises the explicit skill route with a synthetic release. It does not drive the desktop Setup button or modify real host settings."
+      },
+      "checks": [
+        "install-agentkit-reference-selected",
+        "agentkit-setup-status-read",
+        "agentkit-setup-no-changes"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
       "id": "repo-ops/makefile-generator",
       "kind": "reference",
       "status": "measured",

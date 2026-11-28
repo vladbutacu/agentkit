@@ -9,6 +9,11 @@
   "repository": "https://github.com/VladButacu/agentkit",
   "license": "MIT",
   "skills": "./skills/",
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/repo-ops/SKILL.md"
+    }
+  },
   "hooks": "./hooks/codex-mode.json",
   "interface": {
     "displayName": "Agentkit",

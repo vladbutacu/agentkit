@@ -97,6 +97,15 @@ test("the Codex plugin supplies its own name and description for the desktop cat
   assert.ok(typeof presentation.shortDescription === "string" && presentation.shortDescription.trim());
 });
 
+test("the Codex Setup action invokes the packaged Repo Ops setup workflow", () => {
+  const plugin = readJson(join(root, ".codex-plugin/plugin.json"));
+  const extensions = object(plugin.extensions, "Codex plugin extensions");
+  const openai = object(extensions["com.openai"], "OpenAI plugin extension");
+  assert.equal(openai.onboardingSkill, "./skills/repo-ops/SKILL.md");
+  assert.ok(readText(join(root, "skills/repo-ops/SKILL.md")).includes("`references/install-agentkit.md`"));
+  assert.ok(statSync(join(root, "skills/repo-ops/references/install-agentkit.md")).isFile());
+});
+
 test("skill frontmatter uses supported keys and stays within host limits", () => {
   const skills = skillRoots();
   assert.ok(skills.length >= 5);
