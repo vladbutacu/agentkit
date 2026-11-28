@@ -90,6 +90,13 @@ test("Claude and Codex marketplaces describe their plugin sources", () => {
   }
 });
 
+test("the Codex plugin supplies its own name and description for the desktop catalog", () => {
+  const plugin = readJson(join(root, ".codex-plugin/plugin.json"));
+  const presentation = object(plugin.interface, "Codex plugin interface");
+  assert.equal(presentation.displayName, "Agentkit");
+  assert.ok(typeof presentation.shortDescription === "string" && presentation.shortDescription.trim());
+});
+
 test("skill frontmatter uses supported keys and stays within host limits", () => {
   const skills = skillRoots();
   assert.ok(skills.length >= 5);

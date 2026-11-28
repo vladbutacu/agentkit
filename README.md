@@ -67,6 +67,8 @@ Each tool uses its own discovery path. The installer migrates Agentkit’s older
 
 Native setup moves an existing registration from the official Agentkit marketplace to the installed release so its updates stay in sync.
 
+In the ChatGPT desktop app, restart after registering a new marketplace. In Codex, open the Plugins Directory and select the local **Agentkit** source. If prompted, review the hooks in **Settings → Hooks**, then start a new chat.
+
 For a plugin-only install, extract to `~/.agentkit` and register the package with the host.
 
 ```sh
