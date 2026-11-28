@@ -16,7 +16,7 @@ Requires **Git and Node.js 26.13.1 or newer within Node.js 26** on macOS, Linux,
 **Ask your coding agent** with this prompt.
 
 ```text
-Install agentkit from its GitHub release package. Follow its README and ask me each install question yourself.
+Set up Agentkit for my coding tools. Read the install guide at https://github.com/VladButacu/agentkit#install and use the latest release from https://github.com/VladButacu/agentkit/releases/latest. Download and extract the release package, then follow the install commands for my operating system. Use the installer's --status flow to ask me every setup question, including choices with defaults. Rerun it with my answers until setup is complete, summarize the selected options, and get my agreement before running the installer.
 ```
 
 **Install manually** by downloading `agentkit.tar.gz` from the [latest release](https://github.com/VladButacu/agentkit/releases/latest). Run the commands from your download directory. Already installed? See [Update and uninstall](#update-and-uninstall).
