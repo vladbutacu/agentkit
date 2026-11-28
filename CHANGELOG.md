@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/vladbutacu/agentkit/compare/v0.18.0...v0.18.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* attach package before publishing immutable releases ([#53](https://github.com/vladbutacu/agentkit/issues/53)) ([fa4a988](https://github.com/vladbutacu/agentkit/commit/fa4a988d632e8b61e1d82884b89f6e14bb07d4e5))
+
 ## [0.18.0](https://github.com/vladbutacu/agentkit/compare/v0.17.0...v0.18.0) (2026-11-28)
 
 
