@@ -24,13 +24,14 @@ test("the Node installer drives its status wizard, installs skill links and pres
     XDG_STATE_HOME: join(home, "state"),
   };
   const invoke = (...flags: string[]) => spawnSync(process.execPath, [entry, ...flags], { env, encoding: "utf8" });
-  const answer = invoke("--status", "--tools", "codex", "--plugins", "none");
+  const answer = invoke("--status", "--tools", "codex", "--delivery", "links", "--plugins", "none", "--no-auto-update");
   assert.equal(answer.status, 0, answer.stderr);
   assert.equal(JSON.parse(answer.stdout).step, "instructions");
   assert.equal(existsSync(skill), false);
 
   for (const extra of [["--dry-run"], []]) {
-    const flags = ["--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", ...extra];
+    const flags = ["--tools", "codex", "--plugins", "none", "--delivery", "links", "--no-auto-update", "--instructions", "keep",
+      "--codex-subagent-model", "inherit", "--codex-subagent-effort", "inherit", ...extra];
     const completed = invoke("--status", ...flags);
     assert.equal(completed.status, 0, completed.stderr);
     const replay = JSON.parse(completed.stdout) as { step: string; run_with: string[] };

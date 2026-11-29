@@ -6,7 +6,7 @@ import { assertSuccess, installerFixture, put, putJson } from "./installer-fixtu
 
 test("installer status carries an explicit automatic update choice", (t) => {
   const kit = installerFixture(t);
-  const flags = ["--status", "--tools", "codex", "--plugins", "none"];
+  const flags = ["--status", "--tools", "claude", "--delivery", "links", "--plugins", "none"];
   for (const choice of ["--auto-update", "--no-auto-update"]) {
     const result = kit.invoke(...flags, choice);
     assertSuccess(result);

@@ -44,7 +44,7 @@ test("asks only about new plugins and keeps stored choices without a terminal", 
   await assert.rejects(selectPlugins(manifest, "other", files), /Unknown plugins/);
   assert.equal(existsSync(join(paths.state, "plugins.json")), false);
   save("plugins.json", { selected: ["legacy"] });
-  const question = nextStep(paths, manifest, {}, [], runners);
+  const question = await nextStep(paths, manifest, { tools: "claude", delivery: "links", autoUpdate: false }, [], runners);
   assert.equal(question.step, "plugins");
   assert.deepEqual(question.step === "plugins" && question.options.map(({ value }) => value), ["obsidian"]);
   await assert.rejects(selectPlugins(manifest, undefined, files), /--plugins legacy,obsidian/);
@@ -84,29 +84,31 @@ test("saving a choice refuses to overwrite symlinked installer state", { skip: p
   assert.equal(readFileSync(target, "utf8"), "{}");
 });
 
-test("wizard asks for dream tool, model, time and foreign instructions, with no executable paths", (t) => {
+test("wizard asks for dream tool, model, time and foreign instructions, with no executable paths", async (t) => {
   const { paths, save } = fixture(t);
-  const answers = { plugins: "obsidian" };
-  const question = nextStep(paths, manifest, answers, [], runners);
+  const base = { tools: "claude", delivery: "links" as const, autoUpdate: false };
+  const answers = { ...base, plugins: "obsidian" };
+  const question = await nextStep(paths, manifest, answers, [], runners);
   assert.equal(question.step, "dream_tool");
   assert.deepEqual(question.step === "dream_tool" && question.options.map((option) => option.value), ["claude", "codex", "none"]);
   assert.doesNotMatch(JSON.stringify(question), /\/bin\//);
-  assert.equal(nextStep(paths, manifest, { ...answers, dream: { runner: "codex" } }, [], runners).step, "dream_model");
-  assert.equal(nextStep(paths, manifest, { ...answers, dream: { runner: "codex", model: "default" } }, [], runners).step, "dream_time");
+  assert.equal((await nextStep(paths, manifest, { ...answers, dream: { runner: "codex" } }, [], runners)).step, "dream_model");
+  assert.equal((await nextStep(paths, manifest, { ...answers, dream: { runner: "codex", model: "default" } }, [], runners)).step, "dream_time");
   const dream = { runner: "codex", model: "default", time: "03:00" };
   const foreign = [join(paths.home, "CLAUDE.md")];
-  assert.equal(nextStep(paths, manifest, { ...answers, dream }, foreign, runners).step, "instructions");
-  const flags = ["--plugins", "obsidian", "--dream", "codex", "--dream-model", "default", "--dream-time", "03:00"];
-  assert.deepEqual(nextStep(paths, manifest, { ...answers, dream, instructions: "keep" }, foreign, runners),
+  assert.equal((await nextStep(paths, manifest, { ...answers, dream }, foreign, runners)).step, "instructions");
+  const flags = ["--plugins", "obsidian", "--tools", "claude", "--delivery", "links", "--no-auto-update",
+    "--dream", "codex", "--dream-model", "default", "--dream-time", "03:00"];
+  assert.deepEqual(await nextStep(paths, manifest, { ...answers, dream, instructions: "keep" }, foreign, runners),
     { step: "done", run_with: [...flags, "--instructions", "keep"] });
   save("dream.json", { runner: "none" });
   save("instructions.json", { keep: foreign });
-  assert.deepEqual(nextStep(paths, manifest, answers, foreign, runners),
-    { step: "done", run_with: ["--plugins", "obsidian"] });
-  assert.deepEqual(nextStep(paths, manifest, { ...answers, dream, instructions: "append" }, foreign, runners),
+  assert.deepEqual(await nextStep(paths, manifest, answers, foreign, runners),
+    { step: "done", run_with: ["--plugins", "obsidian", "--tools", "claude", "--delivery", "links", "--no-auto-update"] });
+  assert.deepEqual(await nextStep(paths, manifest, { ...answers, dream, instructions: "append" }, foreign, runners),
     { step: "done", run_with: [...flags, "--instructions", "append"] });
-  assert.deepEqual(nextStep(paths, manifest, { plugins: "none", instructions: "replace" }, [], runners),
-    { step: "done", run_with: ["--plugins", "none", "--instructions", "replace"] });
+  assert.deepEqual(await nextStep(paths, manifest, { ...base, plugins: "none", instructions: "replace" }, [], runners),
+    { step: "done", run_with: ["--plugins", "none", "--tools", "claude", "--delivery", "links", "--no-auto-update", "--instructions", "replace"] });
 });
 
 test("instruction choices remember keep, ask only about foreign files and support dry runs", async (t) => {

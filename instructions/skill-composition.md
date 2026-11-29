@@ -58,9 +58,11 @@ Claude Code's own `/code-review`, `/simplify` and `deep-research` run only when 
 
 `research` and `codebase-design` dispatch their own agents, so they keep each tool's general-purpose agent.
 
-Both subagents reach every supported tool, and run on the model of the session that dispatches them:
+Both subagents reach every supported tool. Their model inherits from the session unless the host applies a role-specific override:
 - **Claude Code:** under its native plugin they are named `agentkit:blind-reviewer` and `agentkit:scout`.
 - **Codex:** they have no shell, but Codex cannot narrow its parent's sandbox, so they stay read-only only through their instructions.
+
+When dispatching an Agentkit role in Codex, set `agent_type` to its role name, such as `blind-reviewer` or `scout`. The installed role file supplies the configured model and reasoning effort. Explicit per-run settings follow Codex's precedence rules.
 
 Where a subagent is missing, each calling skill says how to do the work without it.
 

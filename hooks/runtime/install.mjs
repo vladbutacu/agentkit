@@ -512,7 +512,7 @@ var require_cross_spawn = __commonJS({
     var cp = __require("child_process");
     var parse3 = require_parse();
     var enoent = require_enoent();
-    function spawn(command, args, options2) {
+    function spawn2(command, args, options2) {
       const parsed = parse3(command, args, options2);
       const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
       enoent.hookChildProcess(spawned, parsed);
@@ -524,8 +524,8 @@ var require_cross_spawn = __commonJS({
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
       return result;
     }
-    module.exports = spawn;
-    module.exports.spawn = spawn;
+    module.exports = spawn2;
+    module.exports.spawn = spawn2;
     module.exports.sync = spawnSync3;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
@@ -534,7 +534,7 @@ var require_cross_spawn = __commonJS({
 
 // .typescript-build/src/installer/install.mjs
 import { existsSync as existsSync14, readdirSync as readdirSync9, statSync as statSync9 } from "node:fs";
-import { join as join19 } from "node:path";
+import { join as join21 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -2996,7 +2996,7 @@ function parseAgent(path) {
   return { name, description: description2, tools, body: `${match[2].trim()}
 ` };
 }
-function renderAgent(tool, agent) {
+function renderAgent(tool, agent, codexPreferences = {}) {
   const { name, description: description2, tools, body } = agent;
   const readOnly = tools.length > 0 && tools.every((name2) => readTools.has(name2));
   const note = `${marker3}${name}.md; install replaces this file`;
@@ -3006,6 +3006,8 @@ function renderAgent(tool, agent) {
       `# ${note}`,
       `name = ${JSON.stringify(name)}`,
       `description = ${JSON.stringify(description2)}`,
+      ...codexPreferences.model ? [`model = ${JSON.stringify(codexPreferences.model)}`] : [],
+      ...codexPreferences.reasoningEffort ? [`model_reasoning_effort = ${JSON.stringify(codexPreferences.reasoningEffort)}`] : [],
       `developer_instructions = ${JSON.stringify(body)}`,
       ...readOnly ? ["", "[features]", "shell_tool = false"] : [],
       ""
@@ -3037,7 +3039,7 @@ function directories(paths) {
 function owned(path) {
   return !isLink(path) && (statSync7(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker3);
 }
-function syncAgents(writer, paths, selected, modes, uninstall2 = false) {
+function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPreferences = {}) {
   const places = directories(paths);
   const root = join11(paths.repo, "agents");
   const agents = uninstall2 || !existsSync8(root) ? [] : readdirSync6(root).sort().filter((name) => name.endsWith(".md")).map((name) => parseAgent(join11(root, name)));
@@ -3052,7 +3054,7 @@ function syncAgents(writer, paths, selected, modes, uninstall2 = false) {
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin")
       continue;
     for (const agent of agents)
-      wanted.set(join11(folder, agent.name + suffix), renderAgent(tool, agent));
+      wanted.set(join11(folder, agent.name + suffix), renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}));
   }
   for (const [folder, suffix] of scans) {
     if (!existsSync8(folder))
@@ -4029,13 +4031,59 @@ async function update(repo, options2 = {}) {
   }
 }
 
+// .typescript-build/src/installer/subagent-preferences.mjs
+import { join as join17 } from "node:path";
+var standardCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+function selectedCodexSubagentPreferences(files, requested) {
+  const saved = readJson(join17(files.state, "subagent-preferences.json"));
+  const model = requested?.model === void 0 ? saved.model : requested.model === "inherit" ? null : requested.model;
+  const reasoningEffort = requested?.reasoningEffort === void 0 ? saved.reasoningEffort : requested.reasoningEffort === "inherit" ? null : requested.reasoningEffort;
+  if (model !== void 0 && model !== null && typeof model !== "string")
+    throw new Error("Invalid saved Codex model id");
+  if (reasoningEffort !== void 0 && reasoningEffort !== null && typeof reasoningEffort !== "string") {
+    throw new Error("Invalid saved Codex reasoning effort");
+  }
+  return validateCodexSubagentPreferences({
+    model,
+    reasoningEffort
+  }, []);
+}
+function validateRequestedCodexSubagentPreferences(requested) {
+  const model = requested.model === void 0 || requested.model === "inherit" ? null : requested.model;
+  const reasoningEffort = requested.reasoningEffort === void 0 || requested.reasoningEffort === "inherit" ? null : requested.reasoningEffort;
+  validateCodexSubagentPreferences({ model, reasoningEffort }, []);
+}
+function saveCodexSubagentPreferences(files, preferences) {
+  files.writeStateJson("subagent-preferences.json", {
+    model: preferences.model ?? null,
+    reasoningEffort: preferences.reasoningEffort ?? null
+  });
+}
+function validateCodexModelId(value) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(value))
+    throw new Error("Invalid Codex model id");
+  return value;
+}
+function validateCodexEffort(value, model) {
+  if (!standardCodexEfforts.includes(value) || model && !model.efforts.includes(value)) {
+    throw new Error(`Unsupported reasoning effort: ${value}`);
+  }
+  return value;
+}
+function validateCodexSubagentPreferences(preferences, models) {
+  const modelId = preferences.model == null ? null : validateCodexModelId(preferences.model);
+  const model = modelId === null ? void 0 : models.find((entry2) => entry2.id === modelId);
+  const reasoningEffort = preferences.reasoningEffort == null ? null : validateCodexEffort(preferences.reasoningEffort, model);
+  return { model: modelId, reasoningEffort };
+}
+
 // .typescript-build/src/installer/vault-wiring.mjs
 import { existsSync as existsSync12, globSync } from "node:fs";
-import { join as join17 } from "node:path";
+import { join as join18 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 function removeVaultHooks(files, paths) {
-  const legacy = join17(paths.data, "hooks");
-  const scripts = ["features", "plugins"].map((root) => join17(paths.repo, root, "obsidian", "scripts", "vault_hook.py"));
+  const legacy = join18(paths.data, "hooks");
+  const scripts = ["features", "plugins"].map((root) => join18(paths.repo, root, "obsidian", "scripts", "vault_hook.py"));
   const markers = [legacy, ...scripts].map((path) => JSON.stringify(path).slice(1, -1));
   const isOurs = (entry2) => {
     const value = JSON.stringify(entry2);
@@ -4062,7 +4110,7 @@ function removeVaultHooks(files, paths) {
       return kept.length || !entries.length ? [[event, kept]] : [];
     }));
   };
-  const claude = join17(paths.claude, "settings.json");
+  const claude = join18(paths.claude, "settings.json");
   if (existsSync12(claude)) {
     const settings = readJson(claude);
     const hooks = withoutOurs(settings.hooks);
@@ -4071,7 +4119,7 @@ function removeVaultHooks(files, paths) {
       settings.hooks = hooks;
     files.writeJson(claude, settings);
   }
-  for (const [file, base] of [[join17(paths.codex, "hooks.json"), []], [join17(paths.tools.cursor, "hooks.json"), ["version"]]]) {
+  for (const [file, base] of [[join18(paths.codex, "hooks.json"), []], [join18(paths.tools.cursor, "hooks.json"), ["version"]]]) {
     if (!existsSync12(file))
       continue;
     const data = readJson(file);
@@ -4086,9 +4134,9 @@ function removeVaultHooks(files, paths) {
   }
   if (existsSync12(legacy)) {
     for (const file of globSync("vault-*.*", { cwd: legacy }))
-      files.removeFile(join17(legacy, file));
+      files.removeFile(join18(legacy, file));
   }
-  const crew = join17(paths.tools.crew, "config.json");
+  const crew = join18(paths.tools.crew, "config.json");
   if (existsSync12(crew)) {
     const settings = readJson(crew);
     if (settings.agent !== void 0 && !isObject(settings.agent))
@@ -4102,7 +4150,7 @@ function removeVaultHooks(files, paths) {
       settings.agent = agent;
     files.writeJson(crew, settings);
   }
-  const spec = join17(process.env.KIRO_AGENT_CONFIG_DIR ?? join17(paths.tools["kiro-cli"], "agents"), "agentkit.json");
+  const spec = join18(process.env.KIRO_AGENT_CONFIG_DIR ?? join18(paths.tools["kiro-cli"], "agents"), "agentkit.json");
   if (existsSync12(spec)) {
     const agent = readJson(spec);
     if (agent.name !== "agentkit" || !isObject(agent.hooks))
@@ -4120,7 +4168,117 @@ function removeVaultHooks(files, paths) {
 
 // .typescript-build/src/installer/wizard.mjs
 import { existsSync as existsSync13 } from "node:fs";
-import { join as join18 } from "node:path";
+import { join as join20 } from "node:path";
+
+// .typescript-build/src/installer/codex-models.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync as mkdtempSync5, rmSync as rmSync7 } from "node:fs";
+import { tmpdir as tmpdir2 } from "node:os";
+import { join as join19 } from "node:path";
+var timeoutMs = 3e3;
+var maxOutputChars = 2 * 1024 * 1024;
+function readModels(value) {
+  if (!isObject(value) || !isObject(value.result) || !Array.isArray(value.result.data))
+    return [];
+  return value.result.data.slice(0, 100).flatMap((entry2) => {
+    if (!isObject(entry2) || typeof entry2.id !== "string" || typeof entry2.model !== "string" || entry2.id !== entry2.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry2.id) || entry2.hidden !== false || !Array.isArray(entry2.supportedReasoningEfforts))
+      return [];
+    const efforts = entry2.supportedReasoningEfforts.flatMap((effort) => {
+      if (!isObject(effort) || typeof effort.reasoningEffort !== "string" || !standardCodexEfforts.includes(effort.reasoningEffort))
+        return [];
+      return [effort.reasoningEffort];
+    });
+    if (!efforts.length)
+      return [];
+    const label = typeof entry2.displayName === "string" && entry2.displayName.length > 0 && entry2.displayName.length <= 200 ? entry2.displayName : entry2.id;
+    return [{ id: entry2.id, label, efforts: [...new Set(efforts)] }];
+  });
+}
+function listCodexModels() {
+  const isolatedHome = mkdtempSync5(join19(tmpdir2(), "agentkit-codex-models-"));
+  return new Promise((resolve7) => {
+    let output = "";
+    let receivedChars = 0;
+    let requestedModels = false;
+    let settled = false;
+    let result;
+    let timer;
+    let forceTimer;
+    const child = spawn("codex", ["app-server"], {
+      env: { ...process.env, CODEX_HOME: isolatedHome },
+      stdio: ["pipe", "pipe", "ignore"]
+    });
+    const finish = (models) => {
+      if (result !== void 0)
+        return;
+      result = models;
+      child.stdin.end();
+      child.kill();
+      forceTimer = setTimeout(() => {
+        if (child.exitCode === null)
+          child.kill("SIGKILL");
+      }, 250);
+    };
+    timer = setTimeout(() => finish([]), timeoutMs);
+    child.on("error", () => finish([]));
+    child.on("close", () => {
+      if (settled)
+        return;
+      settled = true;
+      clearTimeout(timer);
+      if (forceTimer)
+        clearTimeout(forceTimer);
+      try {
+        rmSync7(isolatedHome, { recursive: true, force: true });
+      } catch {
+      }
+      resolve7(result ?? []);
+    });
+    child.stdin.on("error", () => finish([]));
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      receivedChars += chunk.length;
+      if (receivedChars > maxOutputChars) {
+        finish([]);
+        return;
+      }
+      output += chunk;
+      for (; ; ) {
+        const end2 = output.indexOf("\n");
+        if (end2 < 0)
+          break;
+        const line = output.slice(0, end2);
+        output = output.slice(end2 + 1);
+        let message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (!isObject(message))
+          continue;
+        if (message.id === 1 && !requestedModels) {
+          requestedModels = true;
+          child.stdin.write(`${JSON.stringify({ method: "initialized" })}
+`);
+          child.stdin.write(`${JSON.stringify({ id: 2, method: "model/list", params: {} })}
+`);
+        } else if (message.id === 2) {
+          finish(readModels(message));
+          return;
+        }
+      }
+    });
+    child.stdin.write(`${JSON.stringify({
+      id: 1,
+      method: "initialize",
+      params: { clientInfo: { name: "agentkit", version: "1" } }
+    })}
+`);
+  });
+}
+
+// .typescript-build/src/installer/wizard.mjs
 function option(value, label) {
   return { value, label };
 }
@@ -4152,7 +4310,14 @@ function dreamSteps(dream, available) {
   validateDream(dream, available);
   return flags;
 }
-function nextStep(paths, manifest, answers, foreign, available) {
+async function nextStep(paths, manifest, answers, foreign, available, detected = new Set(Object.keys(paths.tools))) {
+  if (answers.tools == null) {
+    const tools = Object.keys(paths.tools);
+    return ask("tools", "Which tools should Agentkit set up? Choose the detected tools or enter another supported tool.", tools.map((tool) => option(tool, `${tool}${detected.has(tool) ? " (detected)" : ""}`)), "--tools", true, true);
+  }
+  if (answers.delivery == null) {
+    return ask("delivery", "How should Agentkit deliver skills to the selected tools?", [option("links", "link the skills directly"), option("native", "use native plugins where available")], "--delivery");
+  }
   const names = Object.keys(manifest);
   const flags = [];
   let selected;
@@ -4167,7 +4332,18 @@ function nextStep(paths, manifest, answers, foreign, available) {
       return ask("plugins", "Which optional plugins and features should agentkit install?", unasked.map((name) => option(name, manifest[name]?.description ?? "")), "--plugins", false, true);
     }
   }
-  if (selected.has("obsidian") && (answers.dream || !existsSync13(join18(paths.state, "dream.json")))) {
+  flags.push("--tools", answers.tools, "--delivery", answers.delivery);
+  if (answers.autoUpdate == null) {
+    const savedUpdate = readJson(join20(paths.state, "update-schedule.json"));
+    if (savedUpdate.repo === resolved(paths.repo) && typeof savedUpdate.enabled === "boolean") {
+      flags.push(savedUpdate.enabled ? "--auto-update" : "--no-auto-update");
+    } else if (existsSync13(join20(paths.state, "delivery.json"))) {
+      flags.push("--no-auto-update");
+    } else
+      return ask("auto_update", "Should Agentkit install release updates automatically each day?", [option("automatic", "install daily release updates"), option("manual", "update manually")], "--update-mode");
+  } else
+    flags.push(answers.autoUpdate ? "--auto-update" : "--no-auto-update");
+  if (selected.has("obsidian") && (answers.dream || !existsSync13(join20(paths.state, "dream.json")))) {
     const step = dreamSteps(answers.dream ?? {}, available);
     if (!Array.isArray(step))
       return step;
@@ -4178,14 +4354,47 @@ function nextStep(paths, manifest, answers, foreign, available) {
   else {
     const kept = keptInstructionFiles(paths.state);
     if (foreign.some((path) => !kept.has(path))) {
-      return ask("instructions", "Some instruction files already hold your own text. What should agentkit do?", [
+      return ask("instructions", "Some instruction files already hold your own text. What should Agentkit do?", [
         option("keep", "leave them as they are, without agentkit's instructions"),
         option("append", "add agentkit's instructions below yours"),
         option("replace", "use only agentkit's; yours are backed up first")
       ], "--instructions");
     }
   }
+  if (answers.tools.split(",").includes("codex")) {
+    const models = await listCodexModels();
+    const answer = answers.codexSubagents ?? {};
+    const savedPreferences = readJson(join20(paths.state, "subagent-preferences.json"));
+    const modelAnswer = answer.model ?? (Object.hasOwn(savedPreferences, "model") ? savedPreferences.model === null ? "inherit" : savedPreferences.model : void 0);
+    const effortAnswer = answer.reasoningEffort ?? (Object.hasOwn(savedPreferences, "reasoningEffort") ? savedPreferences.reasoningEffort === null ? "inherit" : savedPreferences.reasoningEffort : void 0);
+    if (modelAnswer === void 0) {
+      return ask("subagent_model", "Which model should Agentkit's Codex subagents use? Choose inherit or a model id.", [option("inherit", "inherit the parent model"), ...models.map((model2) => option(model2.id, model2.label))], "--codex-subagent-model", true);
+    }
+    if (typeof modelAnswer !== "string")
+      throw new Error("Invalid saved Codex model id");
+    if (effortAnswer !== void 0 && typeof effortAnswer !== "string")
+      throw new Error("Invalid saved Codex reasoning effort");
+    const modelId = modelAnswer === "inherit" ? null : modelAnswer;
+    const model = models.find((entry2) => entry2.id === modelId);
+    validateCodexSubagentPreferences({ model: modelId, reasoningEffort: null }, models);
+    const savedEffortIsUnsupported = answer.reasoningEffort === void 0 && effortAnswer !== void 0 && effortAnswer !== "inherit" && model !== void 0 && modelAnswer !== (savedPreferences.model ?? "inherit") && !model.efforts.includes(effortAnswer);
+    if (effortAnswer === void 0 || savedEffortIsUnsupported) {
+      const efforts = model?.efforts ?? [...standardCodexEfforts];
+      return ask("subagent_effort", "Which reasoning effort should Agentkit's Codex subagents use?", [option("inherit", "inherit reasoning effort from the parent"), ...efforts.map((effort) => option(effort, effort))], "--codex-subagent-effort");
+    }
+    const rawEffort = effortAnswer === "inherit" ? null : effortAnswer;
+    const preferences = validateCodexSubagentPreferences({ model: modelId, reasoningEffort: rawEffort }, models);
+    flags.push(...codexSubagentFlags(preferences));
+  }
   return { step: "done", run_with: flags };
+}
+function codexSubagentFlags(preferences) {
+  return [
+    "--codex-subagent-model",
+    preferences.model ?? "inherit",
+    "--codex-subagent-effort",
+    preferences.reasoningEffort ?? "inherit"
+  ];
 }
 
 // .typescript-build/src/installer/install.mjs
@@ -4202,9 +4411,12 @@ var options = {
   instructions: { type: "string" },
   delivery: { type: "string" },
   "refresh-native": { type: "boolean" },
+  "codex-subagent-model": { type: "string" },
+  "codex-subagent-effort": { type: "string" },
   "auto-update": { type: "boolean" },
   "no-auto-update": { type: "boolean" },
   "run-auto-update": { type: "boolean" },
+  "update-mode": { type: "string" },
   dream: { type: "string" },
   "dream-model": { type: "string" },
   "dream-time": { type: "string" },
@@ -4219,7 +4431,7 @@ async function install(paths, writer, selected, answers) {
   const skipped = Object.keys(paths.tools).filter((tool) => !selected.has(tool)).sort();
   if (skipped.length)
     console.log(`Skipping, not installed or not chosen: ${skipped.join(", ")}`);
-  if (existsSync14(join19(paths.repo, ".git")) && !exactTag(paths.repo)) {
+  if (existsSync14(join21(paths.repo, ".git")) && !exactTag(paths.repo)) {
     console.log("WARNING: this tree is not at a release tag; run 'make update' to pin one before wiring skills into your tools");
   }
   const manifest = loadManifest(paths);
@@ -4244,27 +4456,27 @@ async function install(paths, writer, selected, answers) {
   const upstreams = {};
   for (const [name, item] of active) {
     if (item.feature)
-      Object.assign(features, skills(join19(paths.repo, item.feature)));
+      Object.assign(features, skills(join21(paths.repo, item.feature)));
     if (item.skills || item.opencode || item.cli) {
       const source = checkout(writer, name, item);
       sources[name] = source;
       if (item.skills)
-        Object.assign(allPluginSkills, skills(join19(source, item.skills)));
+        Object.assign(allPluginSkills, skills(join21(source, item.skills)));
       if (item.opencode)
-        upstreams[name] = join19(source, item.opencode);
+        upstreams[name] = join21(source, item.opencode);
     }
   }
-  const own = { ...skills(join19(paths.repo, "skills")), ...features };
+  const own = { ...skills(join21(paths.repo, "skills")), ...features };
   const { modes, deliveryTools } = resolveDelivery(writer, paths, selected, answers.delivery, answers.refreshNative);
   const legacy = legacyPythonLauncher(paths);
   if (selected.has("claude")) {
-    const config = join19(paths.claude, "settings.json");
+    const config = join21(paths.claude, "settings.json");
     const settings = readJson(config);
     if (!answers.refreshNative && isObject(settings.skillOverrides)) {
       for (const skill of Object.keys(own))
         delete settings.skillOverrides[skill];
     }
-    syncUpdateHook(settings, paths, existsSync14(join19(paths.repo, ".git")));
+    syncUpdateHook(settings, paths, existsSync14(join21(paths.repo, ".git")));
     syncHooks(settings, "claude", modes.claude === "links", paths.repo, legacy);
     writer.writeJson(config, settings);
   }
@@ -4281,22 +4493,22 @@ async function install(paths, writer, selected, answers) {
       if (item.marketplace && item.repository && !nativePlugin(writer, paths, tool, name, item.repository, item.marketplace, false, answers.refreshNative)) {
         const source = sources[name];
         if (item.skills && source)
-          Object.assign(fallback, skills(join19(source, item.skills)));
+          Object.assign(fallback, skills(join21(source, item.skills)));
       }
     }
     const base = modes[tool] === "plugin" ? features : own;
-    writer.syncLinks(join19(paths.tools[tool], "skills"), { ...base, ...fallback });
+    writer.syncLinks(join21(paths.tools[tool], "skills"), { ...base, ...fallback });
   }
   if (deliveryTools.has("cursor")) {
-    writer.syncLinks(join19(paths.tools.cursor, "skills"), { ...allPluginSkills, ...modes.cursor === "plugin" ? features : own });
+    writer.syncLinks(join21(paths.tools.cursor, "skills"), { ...allPluginSkills, ...modes.cursor === "plugin" ? features : own });
     syncCursorHooks(writer, paths, modes.cursor === "links");
   }
   if (deliveryTools.has("kilo")) {
-    writer.syncLinks(join19(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
+    writer.syncLinks(join21(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
     syncKiloEngineeringHooks(writer, paths, true);
   }
   if (selected.has("kiro-ide") || selected.has("kiro-cli")) {
-    writer.syncLinks(join19(paths.tools["kiro-cli"], "skills"), { ...own, ...allPluginSkills });
+    writer.syncLinks(join21(paths.tools["kiro-cli"], "skills"), { ...own, ...allPluginSkills });
     syncKiroHooks(writer, paths, true);
   }
   if (selected.has("kiro-ide") || selected.has("crew") || selected.has("kiro-cli") && !paths.kiroCliProfile) {
@@ -4308,18 +4520,18 @@ async function install(paths, writer, selected, answers) {
     console.log("Kiro CLI: select `kiro-cli --agent agentkit`; existing agents preserved");
   }
   if (selected.has("crew")) {
-    const roots = [join19(paths.repo, "skills")];
+    const roots = [join21(paths.repo, "skills")];
     for (const [name, item] of active) {
       if (item.feature)
-        roots.push(join19(paths.repo, item.feature));
+        roots.push(join21(paths.repo, item.feature));
       const source = sources[name];
       if (item.skills && source)
-        roots.push(join19(source, item.skills));
+        roots.push(join21(source, item.skills));
     }
     syncCrew(writer, paths, roots);
   }
   if (deliveryTools.has("opencode")) {
-    writer.syncLinks(join19(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
+    writer.syncLinks(join21(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
   writer.syncLinks(legacySharedSkills(paths), {});
@@ -4328,12 +4540,15 @@ async function install(paths, writer, selected, answers) {
     if (item.cli && source)
       installDesloppify(writer, source);
   }
-  syncAgents(writer, paths, deliveryTools, modes);
+  const codexPreferences = answers.codexSubagents ?? (deliveryTools.has("codex") ? selectedCodexSubagentPreferences(writer, void 0) : {});
+  syncAgents(writer, paths, deliveryTools, modes, false, codexPreferences);
+  if (answers.codexSubagents)
+    saveCodexSubagentPreferences(writer, answers.codexSubagents);
   removeVaultHooks(writer, paths);
   syncVaultSchedule(writer, paths, choices.dream);
   if (answers.autoUpdate)
     syncUpdateSchedule(writer, paths, true);
-  for (const retired of [legacy, join19(paths.state, "update-check.json")]) {
+  for (const retired of [legacy, join21(paths.state, "update-check.json")]) {
     if (present(retired))
       writer.removeFile(retired);
   }
@@ -4341,15 +4556,15 @@ async function install(paths, writer, selected, answers) {
 function uninstall(paths, writer) {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"].map((tool) => join19(paths.tools[tool], "skills"))];
+  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"].map((tool) => join21(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync9(root, { throwIfNoEntry: false })?.isDirectory())
       continue;
     for (const name of readdirSync9(root).sort())
-      writer.removeOwned(join19(root, name));
+      writer.removeOwned(join21(root, name));
   }
-  removeInstructions(writer, join19(paths.codex, "AGENTS.md"), formerRules(paths));
-  removeInstructions(writer, join19(paths.claude, "CLAUDE.md"), formerRules(paths));
+  removeInstructions(writer, join21(paths.codex, "AGENTS.md"), formerRules(paths));
+  removeInstructions(writer, join21(paths.claude, "CLAUDE.md"), formerRules(paths));
   syncKiroProse(writer, paths, true);
   syncKiroCliProfileProse(writer, paths, true);
   const legacy = legacyPythonLauncher(paths);
@@ -4357,7 +4572,7 @@ function uninstall(paths, writer) {
   syncCursorHooks(writer, paths, false);
   syncKiloEngineeringHooks(writer, paths, false);
   syncKiroHooks(writer, paths, false);
-  const config = join19(paths.claude, "settings.json");
+  const config = join21(paths.claude, "settings.json");
   if (existsSync14(config)) {
     const settings = readJson(config);
     syncUpdateHook(settings, paths, false);
@@ -4384,7 +4599,10 @@ async function main(args, repo = defaultRepo) {
     const paths = installPaths(recovery === void 0 ? repo : resolved(recovery));
     if (values["auto-update"] && values["no-auto-update"])
       throw new Error("Choose either --auto-update or --no-auto-update");
-    const required = readText(join19(repo, ".node-version")).trim();
+    if (values["update-mode"] !== void 0 && values["update-mode"] !== "automatic" && values["update-mode"] !== "manual") {
+      throw new Error("--update-mode requires automatic or manual");
+    }
+    const required = readText(join21(repo, ".node-version")).trim();
     if (!supportsNode(required))
       throw new Error(`Agentkit requires Node.js ${required} or a newer release in the same major version`);
     if (values["run-auto-update"]) {
@@ -4400,7 +4618,7 @@ async function main(args, repo = defaultRepo) {
       return 0;
     }
     if (values["check-update"]) {
-      const message = checkUpdate(repo, join19(paths.state, "update-check.json"));
+      const message = checkUpdate(repo, join21(paths.state, "update-check.json"));
       if (message)
         console.log(message);
       return 0;
@@ -4429,28 +4647,25 @@ async function main(args, repo = defaultRepo) {
     } : void 0;
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter(foreignInstructions);
-      const step = nextStep(paths, loadManifest(paths), {
+      const step = await nextStep(paths, loadManifest(paths), {
+        tools: values.tools,
+        delivery,
         plugins: values.plugins,
         instructions: mode,
-        dream
-      }, foreign, availableRunners(paths));
-      if (step.step === "done") {
-        if (values.tools)
-          step.run_with.push("--tools", values.tools);
-        if (delivery)
-          step.run_with.push("--delivery", delivery);
-        if (values["refresh-native"])
-          step.run_with.push("--refresh-native");
-        if (values["auto-update"])
-          step.run_with.push("--auto-update");
-        if (values["no-auto-update"])
-          step.run_with.push("--no-auto-update");
-        if (values["dry-run"])
-          step.run_with.push("--dry-run");
-      }
+        dream,
+        autoUpdate: values["update-mode"] ? values["update-mode"] === "automatic" : values["auto-update"] ? true : values["no-auto-update"] ? false : void 0,
+        codexSubagents: values["codex-subagent-model"] !== void 0 || values["codex-subagent-effort"] !== void 0 ? { model: values["codex-subagent-model"], reasoningEffort: values["codex-subagent-effort"] } : void 0
+      }, foreign, availableRunners(paths), selected);
+      if (step.step === "done" && values["refresh-native"])
+        step.run_with.push("--refresh-native");
+      if (step.step === "done" && values["dry-run"])
+        step.run_with.push("--dry-run");
       console.log(JSON.stringify(step, null, 2));
       return 0;
     }
+    const requestedCodex = values["codex-subagent-model"] !== void 0 || values["codex-subagent-effort"] !== void 0 ? { model: values["codex-subagent-model"], reasoningEffort: values["codex-subagent-effort"] } : void 0;
+    validateRequestedCodexSubagentPreferences(requestedCodex ?? {});
+    const codexSubagents = selected.has("codex") ? selectedCodexSubagentPreferences(writer, requestedCodex) : void 0;
     if (values["auto-update"] && !isArchiveInstall(repo))
       requireAutomaticCheckout(repo);
     if (values["no-auto-update"])
@@ -4461,7 +4676,8 @@ async function main(args, repo = defaultRepo) {
       delivery,
       dream,
       refreshNative: values["refresh-native"],
-      autoUpdate: values["no-auto-update"] ? false : values["auto-update"]
+      autoUpdate: values["no-auto-update"] ? false : values["auto-update"],
+      codexSubagents
     });
     return 0;
   } catch (error) {
