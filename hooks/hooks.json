@@ -4,11 +4,55 @@
     "sessionStart": [
       {
         "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs\" cursor"
+      },
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
       }
     ],
     "beforeSubmitPrompt": [
       {
         "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs\" cursor"
+      },
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
+      }
+    ],
+    "stop": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
+      }
+    ],
+    "subagentStart": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
+      }
+    ],
+    "subagentStop": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/telemetry/record.mjs\" cursor",
+        "timeout": 2
       }
     ]
   }

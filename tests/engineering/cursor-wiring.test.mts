@@ -27,7 +27,7 @@ test("Cursor link installs refresh their hooks once and preserve other hooks on 
   assert.deepEqual(installed.sessionStart?.slice(0, 1), original.hooks.sessionStart);
   for (const [event, offset] of [["sessionStart", 1], ["beforeSubmitPrompt", 0]] as const) {
     const commands = installed[event];
-    assert.equal(commands?.length, offset + 1);
+    assert.equal(commands?.length, offset + 2);
     const command = commands?.[offset]?.command ?? "";
     assert.ok(command.includes(process.execPath));
     assert.ok(command.includes(script));
@@ -40,9 +40,9 @@ test("Cursor link installs refresh their hooks once and preserve other hooks on 
   const moved = { ...paths, repo: newerRepository };
   syncCursorHooks(writer, moved, true);
   const refreshed = readJson(settings).hooks as Record<string, { command: string }[]>;
-  assert.equal(refreshed.sessionStart?.length, 2);
+  assert.equal(refreshed.sessionStart?.length, 3);
   assert.ok(refreshed.sessionStart?.[1]?.command.includes(newerRepository));
-  assert.equal(refreshed.beforeSubmitPrompt?.length, 1);
+  assert.equal(refreshed.beforeSubmitPrompt?.length, 2);
   syncCursorHooks(writer, moved, false);
   assert.deepEqual(readJson(settings), original);
 

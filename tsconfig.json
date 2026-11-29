@@ -25,6 +25,8 @@
     "hooks/engineering/engineering-mode.mts",
     "hooks/engineering/kiro-mode.mts",
     "hooks/kilo/server.mts",
+    "hooks/telemetry/record.mts",
+    "hooks/telemetry/dashboard.mts",
     "hooks/engineering/session-stats.mts",
     "hooks/band/stats.mts",
     "hooks/opencode/server.ts",

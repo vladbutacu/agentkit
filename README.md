@@ -150,9 +150,24 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | --- | --- |
 | Engineering mode | Starts in `full`. Use `/engineering-mode <lite\|full\|ultra\|off>` to change it for the session. |
 | Session stats | Use the Agentkit band in Claude Code or OpenCode v2. In Codex CLI, configure native fields with `/statusline` or ask “show Agentkit stats” after trusting the hooks. |
+| Local activity dashboard | See which Agentkit skills, commands, and subagents are used in Claude Code, Codex, and Cursor. Compare manual and agent-selected skill use and inspect session activity. |
 | Repository audit | In Codex, type `$` and select **audit**. In Claude Code, use `/agentkit:audit` or the band’s **Audit** button with the plugin, or `/audit` with linked skills. Name a folder or package to narrow the read-only report. |
 | Desloppify | Select it during install to use its CLI with [the audit skill](skills/repo-ops/references/desloppify.md). |
 | Obsidian vault | Select `obsidian` to get [vault skills](features/obsidian/vault/SKILL.md) and the nightly dream. |
+
+<details>
+<summary>Open the local activity dashboard</summary>
+
+- **Claude Code:** Select **Dashboard** in the Agentkit band. The band is available with the native plugin.
+- **Cursor:** Select **Agentkit** in the editor status bar or run **Agentkit: Open Dashboard** from the Command Palette. The installer adds the companion extension. Reload Cursor after installing.
+- **Codex:** Enter `open Agentkit dashboard` in a chat with the Agentkit hooks trusted.
+- **Terminal:** From the Agentkit package, run `node hooks/telemetry/dashboard.mjs --open`. Run it without flags to keep the dashboard running in the terminal and print its address.
+
+Collection starts automatically when the host runs Agentkit's hooks. Events stay in `~/.local/state/agentkit/telemetry/` or under `$XDG_STATE_HOME` when set. History is kept indefinitely by default and survives uninstall. Open the dashboard's **Settings** to set or remove a day limit. Saving a limit removes older activity.
+
+Claude Code reports manual and agent-selected skill use through its invocation hooks. Codex and Cursor report identifiable manual selections and some skill-file reads. The dashboard displays skill reads separately and explains which measurements each host supplies. Events contain counts, timing, and operation metadata. Prompts, command arguments, full shell commands, tool input and output, and filesystem paths stay out of the store.
+
+</details>
 
 <details>
 <summary>Host hooks and third-party plugins</summary>

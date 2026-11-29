@@ -26,6 +26,23 @@ test('shows and folds session metrics and dispatches Agentkit commands', async (
   await ui.unmount()
 })
 
+test('opens the Agentkit dashboard only when its button is pressed', async ($, on) => {
+  const calls: string[][] = []
+  on('process.run', (_, event) => {
+    calls.push([...event.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'agentkit', surface, ...band })
+    expect(calls.length).toBe(surface === 'terminal' ? 0 : 1)
+    expect(await ui.find({ key: 'dashboard' })).toBeDefined()
+    await ui.press({ key: 'dashboard' })
+    expect(calls.at(-1)).toEqual(['node', expect.stringMatching(/\/hooks\/telemetry\/dashboard\.mjs$/), '--open'])
+    await ui.unmount()
+  }
+})
+
 test('captures completed turns and distinguishes tests from test text', async ($, on) => {
   on('session.repo', () => ({ value: { root: '/repo' } }) as never)
   on('session.turns', () => ({ value: 2 }))

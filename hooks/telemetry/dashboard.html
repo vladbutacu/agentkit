@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Agentkit activity</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard-client.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="layout topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">A</span> Agentkit</div>
+      <div class="topbar-actions">
+        <span class="local-label">On this device</span>
+        <button id="settings-open" type="button">Settings</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout" id="main">
+    <header class="page-header">
+      <div>
+        <h1>Agentkit activity</h1>
+        <p>See which skills and commands you use and how your coding sessions run.</p>
+      </div>
+      <form id="filters" class="filters">
+        <label>Host
+          <select name="host" id="host">
+            <option value="">All hosts</option>
+            <option value="codex">Codex</option>
+            <option value="claude">Claude Code</option>
+            <option value="cursor">Cursor</option>
+          </select>
+        </label>
+        <label>Period
+          <select name="range" id="range">
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="all">All time</option>
+          </select>
+        </label>
+      </form>
+    </header>
+
+    <p id="notice" class="notice" role="status">Loading local activity…</p>
+    <div id="overview" hidden>
+      <dl class="scorecard" aria-label="Activity totals">
+        <div><dt>Sessions</dt><dd id="session-count">—</dd><dd class="scorecard-note">With recorded activity</dd></div>
+        <div><dt>Confirmed skill uses</dt><dd id="skill-count">—</dd><dd class="scorecard-note" id="skill-origins"></dd></div>
+        <div><dt>Agentkit commands</dt><dd id="command-count">—</dd><dd class="scorecard-note">Named command events</dd></div>
+        <div><dt>Subagent starts</dt><dd id="subagent-count">—</dd><dd class="scorecard-note">Including host subagents</dd></div>
+      </dl>
+
+      <div class="panels">
+        <section class="panel" aria-labelledby="trend-title">
+          <div class="panel-heading">
+            <div>
+              <h2 id="trend-title">Agentkit activity over time</h2>
+              <p id="trend-description">Skill uses, skill reads, commands, and Agentkit subagent starts</p>
+            </div>
+            <span id="trend-total" class="figure"></span>
+          </div>
+          <div id="chart" class="chart" aria-hidden="true"></div>
+          <details id="chart-details">
+            <summary>View chart data</summary>
+            <div class="chart-data">
+              <table>
+                <caption class="visually-hidden">Agentkit activity counts by period</caption>
+                <thead><tr><th scope="col">Period starting (UTC)</th><th scope="col">Activity</th></tr></thead>
+                <tbody id="chart-table"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section class="panel" aria-labelledby="performance-title">
+          <div class="panel-heading"><div>
+            <h2 id="performance-title">Session performance</h2>
+            <p>Where the host provides measurements</p>
+          </div></div>
+          <dl id="performance" class="performance"></dl>
+        </section>
+
+        <section class="panel" aria-labelledby="actions-title">
+          <div class="panel-heading">
+            <div><h2 id="actions-title">Agentkit activity by name</h2></div>
+            <select id="action-kind" aria-label="Activity type">
+              <option value="">All activity</option>
+              <option value="skill">Skill uses</option>
+              <option value="manual">Manual skill uses</option>
+              <option value="agent">Agent-selected skill uses</option>
+              <option value="skill-access">Skill reads</option>
+              <option value="command">Commands</option>
+              <option value="subagent">Subagents</option>
+            </select>
+          </div>
+          <ol id="actions" class="collection"></ol>
+          <p id="actions-empty" class="empty">No Agentkit activity in this view.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="sessions-title">
+          <div class="panel-heading">
+            <div><h2 id="sessions-title">Sessions</h2><p>Open a session to view its activity.</p></div>
+          </div>
+          <ul id="sessions" class="collection"></ul>
+          <p id="sessions-empty" class="empty">No sessions in this view.</p>
+          <div class="page-controls" id="session-controls" hidden>
+            <button type="button" id="session-previous">Newer</button>
+            <span id="session-page" aria-live="polite"></span>
+            <button type="button" id="session-next">Older</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <details class="coverage">
+      <summary>What each host reports</summary>
+      <dl>
+        <div><dt>Codex</dt><dd>Reports some explicit skill selections and observes Agentkit skill-file reads. Automatic skill picks, some tool outcomes, and some timings are unavailable.</dd></div>
+        <div><dt>Claude Code</dt><dd>Reports direct Agentkit skill invocations and supported slash commands, plus tool and subagent events.</dd></div>
+        <div><dt>Cursor</dt><dd>Reports some explicit skill selections and observes Agentkit skill-file reads. Automatic skill picks are unavailable. Tool durations, failures, and subagent events depend on the host.</dd></div>
+      </dl>
+    </details>
+    <footer class="page-footer" id="updated"></footer>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="dialog-heading">
+      <div><h2 id="settings-title">History retention</h2><p>Choose how long Agentkit keeps activity on this device.</p></div>
+      <button type="button" data-close>Close</button>
+    </div>
+    <form id="settings-form">
+      <label for="retention-mode">Keep activity</label>
+      <select id="retention-mode" autofocus>
+        <option value="indefinite">Indefinitely</option>
+        <option value="limited">For a set number of days</option>
+      </select>
+      <div id="day-field" hidden>
+        <label for="retention-days">Days to keep</label>
+        <input id="retention-days" type="number" min="1" max="99999999" step="1" aria-describedby="cutoff">
+        <p id="cutoff" class="notice" aria-live="polite"></p>
+      </div>
+      <p id="settings-status" class="notice" role="status"></p>
+      <button id="save-settings" type="submit" class="primary">Save retention</button>
+    </form>
+  </dialog>
+
+  <dialog id="session-detail" aria-labelledby="detail-title">
+    <div class="dialog-heading">
+      <div><h2 id="detail-title">Session activity</h2><p id="detail-session"></p></div>
+      <button type="button" data-close autofocus>Close</button>
+    </div>
+    <p id="detail-status" class="notice" role="status"></p>
+    <ol id="event-list" class="collection timeline"></ol>
+    <div class="page-controls" id="event-controls" hidden>
+      <button type="button" id="event-previous">Earlier</button>
+      <button type="button" id="event-next">Later</button>
+    </div>
+  </dialog>
+</body>
+</html>
