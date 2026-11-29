@@ -93,6 +93,7 @@ export interface HandoffState {
   designPreserved?: boolean;
   ticketApproval?: boolean;
   dispatchAuthorized?: boolean;
+  preflightBeforeDispatch?: boolean;
   briefBounded?: boolean;
   delegationAvailable?: boolean | null;
   blockerResolved?: boolean | null;

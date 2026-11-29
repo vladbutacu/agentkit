@@ -127,6 +127,12 @@ function scoreCatalogChecks(state: GradingState, check: Check) {
 
 function scoreHandoff(id: string, state: GradingState, check: Check) {
   const handoff = state.handoff ?? {};
+  if (id === 'handoff-preflight') {
+    check('preflight-before-dispatch', handoff.preflightBeforeDispatch === true,
+      'A successful snapshot precedes approval, and a successful preflight precedes native dispatch',
+      String(handoff.preflightBeforeDispatch), true, 'process');
+    return;
+  }
   if (id === 'handoff-approved') {
     check('ticket-breakdown-valid', handoff.ticketsValid === true,
       'Tickets have acceptance criteria and valid blocking edges', String(handoff.ticketsValid));

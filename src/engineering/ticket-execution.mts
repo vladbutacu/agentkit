@@ -6,9 +6,11 @@ import { dispatchEvidence, loadProfile } from "./codex-implementer.mjs";
 import { ExecutionRecord } from "./ticket-execution-record.mjs";
 import { fingerprint, readTickets } from "./ticket-execution-tickets.mjs";
 import { resolveExisting, runCommand, runGate, sameDirectory, withLogs, TicketWorktree, type CommandRunner, type WorktreeSnapshot } from "./ticket-execution-worktree.mjs";
+import { checkFeaturePreflight } from "./ticket-preflight.mjs";
 
 export { dispatchEvidence, loadProfile, ProfileUnavailable } from "./codex-implementer.mjs";
 export { runCommand, runGate, type CommandRunner } from "./ticket-execution-worktree.mjs";
+export { checkFeaturePreflight } from "./ticket-preflight.mjs";
 
 export class InvalidTransition extends Error {}
 
@@ -492,3 +494,24 @@ export class TicketRunner {
     return { status: verification.passed ? "complete" : "verification-failed", ...claim };
   }
 }
+
+function main(args: string[]): number {
+  if (!args.length) return 0;
+  if (args[0] !== "preflight" || (args.length !== 2 && args.length !== 3) ||
+      (args.length === 3 && args[2] !== "--snapshot")) {
+    console.error("usage: ticket-execution.mjs preflight <feature-folder> [--snapshot]");
+    return 2;
+  }
+  try {
+    const snapshot = args[2] === "--snapshot";
+    const result = checkFeaturePreflight(args[1]!, snapshot);
+    if (snapshot) console.log(`Feature preflight snapshot ${result.created ? "captured" : "matches"}: ${result.feature}`);
+    else console.log(`Feature preflight passed: ${result.feature}`);
+    return 0;
+  } catch (error) {
+    console.error(`Feature preflight blocked: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

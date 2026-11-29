@@ -38,6 +38,8 @@ Give each ticket its **blocking edges**: the other tickets that must complete be
 
 ### 4. Quiz the user
 
+For a feature-work handoff, save the local draft tickets and capture the proposal using the [ticket handoff](../../engineering/references/executing-plans.md#ticket-handoff) before presenting the breakdown.
+
 Present the proposed breakdown as a numbered list. For each ticket, show:
 
 - **Title**: short descriptive name

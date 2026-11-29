@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -135,6 +135,223 @@ test("loading the ticket runner as a main module does not invoke the ticket vali
   const entry = new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url);
   const result = runCommand([process.execPath, fileURLToPath(entry)], { cwd: repo });
   assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+});
+
+function preflightFixture(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "agentkit preflight "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, "repo");
+  const folder = join(repo, ".scratch", "feature");
+  const issues = join(folder, "issues");
+  mkdirSync(issues, { recursive: true });
+  const result = runCommand(["git", "init", "-q", repo], { cwd: root });
+  assert.equal(result.exitCode, 0, result.stderr);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** pending\n\n[Design](design.md) [Plan](plan.md) [Tickets](issues/)\n");
+  writeFileSync(join(folder, "design.md"), "# Approved design\n\nThe approved behavior.\n");
+  writeFileSync(join(folder, "plan.md"), "# Plan\n\nRun mode: tickets.\n");
+  const ticket = join(issues, "01-first.md");
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n");
+  const added = runCommand(["git", "add", ".scratch/feature"], { cwd: repo });
+  assert.equal(added.exitCode, 0, added.stderr);
+  const committed = runCommand(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "approved feature fixture"], { cwd: repo });
+  assert.equal(committed.exitCode, 0, committed.stderr);
+  const entry = new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url);
+  const preflight = (cwd = repo, feature = ".scratch/feature", snapshot = false) => runCommand(
+    [process.execPath, fileURLToPath(entry), "preflight", feature, ...(snapshot ? ["--snapshot"] : [])], { cwd },
+  );
+  return { root, repo, folder, issues, ticket, preflight };
+}
+
+test("preflight requires a captured proposal and explicit ticket approval", (t) => {
+  const { folder, preflight } = preflightFixture(t);
+  const missing = preflight();
+  assert.equal(missing.exitCode, 1);
+  assert.match(missing.stderr, /snapshot.*missing/i);
+
+  const captured = preflight(undefined, undefined, true);
+  assert.equal(captured.exitCode, 0, captured.stderr);
+  assert.match(captured.stdout, /^Feature preflight snapshot captured:/);
+  const pending = preflight();
+  assert.equal(pending.exitCode, 1);
+  assert.match(pending.stderr, /ticket approval/i);
+
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  const repeatedSnapshot = preflight(undefined, undefined, true);
+  assert.equal(repeatedSnapshot.exitCode, 0, repeatedSnapshot.stderr);
+  assert.match(repeatedSnapshot.stdout, /snapshot matches/i);
+  const result = preflight();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /^Feature preflight passed:/);
+  assert.equal(result.stderr, "");
+});
+
+test("preflight blocks missing approvals and changed approved acceptance criteria", (t) => {
+  const { folder, ticket, preflight } = preflightFixture(t);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  const missing = preflight();
+  assert.equal(missing.exitCode, 1);
+  assert.match(missing.stderr, /ticket approval/i);
+
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  assert.equal(preflight().exitCode, 0);
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] A different accepted behavior works.\n");
+  const changed = preflight();
+  assert.equal(changed.exitCode, 1);
+  assert.match(changed.stderr, /approved ticket scope changed/i);
+  const attemptedRefresh = preflight(undefined, undefined, true);
+  assert.equal(attemptedRefresh.exitCode, 1);
+  assert.match(attemptedRefresh.stderr, /existing.*snapshot|archive/i);
+});
+
+test("preflight rejects a scope change before first check and never silently recreates a removed receipt", (t) => {
+  const { folder, ticket, preflight } = preflightFixture(t);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n\n**Constraints:**\nThe complete response stays under the saved budget.\n");
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  const changed = preflight();
+  assert.equal(changed.exitCode, 1);
+  assert.match(changed.stderr, /approved ticket scope changed/i);
+
+  unlinkSync(join(folder, ".preflight.json"));
+  const missing = preflight();
+  assert.equal(missing.exitCode, 1);
+  assert.match(missing.stderr, /snapshot.*missing/i);
+  const unsafeRefresh = preflight(undefined, undefined, true);
+  assert.equal(unsafeRefresh.exitCode, 1);
+  assert.match(unsafeRefresh.stderr, /requires.*Ticket approval.*pending/i);
+});
+
+test("preflight rejects missing artifacts, invalid dependencies, and ticket heading or summary edits", (t) => {
+  const { folder, ticket, issues, preflight } = preflightFixture(t);
+  const design = join(folder, "design.md");
+  const plan = join(folder, "plan.md");
+  const originalDesign = readFileSync(design, "utf8");
+  const originalPlan = readFileSync(plan, "utf8");
+  unlinkSync(design);
+  assert.equal(preflight().exitCode, 1);
+  writeFileSync(design, originalDesign);
+  writeFileSync(plan, "# Plan\n\nRun mode: inline.\n");
+  assert.equal(preflight(undefined, undefined, true).exitCode, 1);
+  writeFileSync(plan, originalPlan);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** 99\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n");
+  const invalid = preflight();
+  assert.equal(invalid.exitCode, 1);
+  assert.match(invalid.stderr, /ticket graph is invalid/i);
+  writeFileSync(ticket, "# 01: Renamed change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n");
+  assert.equal(preflight().exitCode, 1);
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver a revised behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n");
+  assert.equal(preflight().exitCode, 1);
+  assert.equal(existsSync(issues), true);
+});
+
+test("preflight receipt ignores checkbox progress and appended Done completion block", (t) => {
+  const { folder, ticket, preflight } = preflightFixture(t);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Complete\n\n- [x] The accepted behavior works.\n\n**Done:** implementation returned.\n");
+  const result = preflight();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /^Feature preflight passed:/);
+});
+
+test("preflight fingerprints literal checkbox text inside the ticket body", (t) => {
+  const { folder, ticket, preflight } = preflightFixture(t);
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n\nThe literal token [x] is part of this requirement.\n");
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  writeFileSync(ticket, "# 01: First change\n\n**What to build:** Deliver the first behavior.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] The accepted behavior works.\n\nThe literal token [ ] is part of this requirement.\n");
+  const changed = preflight();
+  assert.equal(changed.exitCode, 1);
+  assert.match(changed.stderr, /approved ticket scope changed/i);
+});
+
+test("preflight checks the original receipt before accepting the feature in a sibling worktree", (t) => {
+  const { root, repo, folder, preflight } = preflightFixture(t);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  const sibling = join(root, "sibling");
+  const result = runCommand(["git", "worktree", "add", "-q", "-b", "preflight-sibling", sibling, "HEAD"], { cwd: repo });
+  assert.equal(result.exitCode, 0, result.stderr);
+  const moved = join(sibling, ".scratch", "feature");
+  cpSync(join(folder, ".preflight.json"), join(moved, ".preflight.json"));
+  writeFileSync(join(moved, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  const checked = preflight(sibling);
+  assert.equal(checked.exitCode, 0, checked.stderr);
+  writeFileSync(join(moved, "design.md"), "# Changed design\n");
+  const changed = preflight(sibling);
+  assert.equal(changed.exitCode, 1);
+  assert.match(changed.stderr, /approved design changed/i);
+});
+
+test("preflight only accepts canonical scratch folders and rejects a symlinked receipt", (t) => {
+  const { root, repo, folder, preflight } = preflightFixture(t);
+  const outside = join(repo, "other-feature");
+  cpSync(folder, outside, { recursive: true });
+  const wrongLocation = preflight(repo, "other-feature");
+  assert.equal(wrongLocation.exitCode, 1);
+  assert.match(wrongLocation.stderr, /canonical \.scratch/);
+
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  const receipt = join(folder, ".preflight.json");
+  const target = join(root, "receipt-target");
+  writeFileSync(target, "preserve this file\n");
+  unlinkSync(receipt);
+  symlinkSync(target, receipt);
+  const blocked = preflight();
+  assert.equal(blocked.exitCode, 1);
+  assert.match(blocked.stderr, /regular file owned by the current user/);
+  assert.equal(readFileSync(target, "utf8"), "preserve this file\n");
+});
+
+test("concurrent preflight commands serialize creation of the approved receipt", async (t) => {
+  const { repo } = preflightFixture(t);
+  const entry = fileURLToPath(new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url));
+  const run = () => new Promise<void>((resolve, reject) => {
+    const child = spawn(process.execPath, [entry, "preflight", ".scratch/feature", "--snapshot"], { cwd: repo });
+    let errors = "";
+    child.stderr.setEncoding("utf8").on("data", (data: string) => { errors += data; });
+    child.on("error", reject);
+    child.on("close", (code) => code === 0 ? resolve() : reject(new Error(`Preflight exited ${code}: ${errors}`)));
+  });
+  await Promise.all([run(), run()]);
+  const receipt = JSON.parse(readFileSync(join(repo, ".scratch", "feature", ".preflight.json"), "utf8"));
+  assert.equal(receipt.version, 1);
+});
+
+test("preflight rejects symlinked status, design and plan artifacts", (t) => {
+  if (process.platform === "win32") t.skip("Windows symlink creation requires elevated privileges");
+  const { root, folder, preflight } = preflightFixture(t);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  for (const name of ["status.md", "design.md", "plan.md"]) {
+    const path = join(folder, name);
+    const original = readFileSync(path, "utf8");
+    const target = join(root, `${name}.target`);
+    writeFileSync(target, original);
+    unlinkSync(path);
+    symlinkSync(target, path);
+    const blocked = preflight();
+    assert.equal(blocked.exitCode, 1, name);
+    assert.match(blocked.stderr, /must be a regular file/i, name);
+    unlinkSync(path);
+    writeFileSync(path, original);
+  }
+});
+
+test("preflight requires exactly one design and ticket approval marker", (t) => {
+  const { folder, preflight } = preflightFixture(t);
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  const duplicateDesign = preflight();
+  assert.equal(duplicateDesign.exitCode, 1);
+  assert.match(duplicateDesign.stderr, /exactly one.*Design approval/i);
+  writeFileSync(join(folder, "status.md"), "# Feature status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n\n**Ticket approval:** pending\n");
+  const conflictingTickets = preflight();
+  assert.equal(conflictingTickets.exitCode, 1);
+  assert.match(conflictingTickets.stderr, /exactly one.*Ticket approval/i);
 });
 
 function dispatch(run: Runner, approve: () => string, brief: string) {

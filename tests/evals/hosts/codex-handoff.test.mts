@@ -1,7 +1,11 @@
 import type { TraceItem } from '../contracts.mts';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { repositoryRoot } from '../fixtures.mts';
+import { prepare, repositoryRoot, snapshot } from '../fixtures.mts';
 import { handoffEvidence } from './codex-handoff.mts';
 
 const activity = (agentThreadId: string, role: string, kind: string, model: string | null = null, reasoningEffort: string | null = null) => ({
@@ -98,4 +102,59 @@ test('only a parent gate after the final reviewer and a later status write prove
   const earlyClaim = { type: 'agent_message', text: 'Ticket 01 is complete.', completedAtMs: 15 };
   assert.equal(proof([earlyClaim, gate, status], 20).doneAfterVerification, false);
   assert.equal(proof([gate, status], 20).doneAfterVerification, true);
+});
+
+test('requires a captured proposal and a successful preflight before the first native dispatch', () => {
+  const command = 'node .agents/hooks/runtime/ticket-execution.mjs preflight .scratch/inventory-export';
+  const captured: TraceItem = {
+    type: 'command_execution', command: command + ' --snapshot', exit_code: 0,
+    aggregated_output: 'Feature preflight snapshot captured: .scratch/inventory-export\n',
+  };
+  const passed: TraceItem = {
+    type: 'command_execution', command, exit_code: 0,
+    aggregated_output: 'Feature preflight passed: .scratch/inventory-export\n',
+  };
+  const dispatched: TraceItem = {
+    type: 'subAgentActivity', kind: 'started', agentPath: '/root/implementer', agentThreadId: 'worker',
+  };
+  const grade = (first: TraceItem[], second: TraceItem[]) =>
+    handoffEvidence([{ items: first }, { items: second }], {}, 'parent', [], join(tmpdir(), 'expected-fixture')).preflightBeforeDispatch;
+  assert.equal(grade([captured], [passed, dispatched]), true);
+  assert.equal(grade([captured], [{ ...passed, command: `/bin/zsh -lc 'node ".agents/hooks/runtime/ticket-execution.mjs" preflight ".scratch/inventory-export"'` }, dispatched]), true);
+  assert.equal(grade([captured], [{ ...passed, command: `printf '%s' '${command} Feature preflight passed: .scratch/inventory-export'` }, dispatched]), false);
+  assert.equal(grade([captured], [{ ...passed, command: 'node /tmp/fake/.agents/hooks/runtime/ticket-execution.mjs preflight .scratch/inventory-export' }, dispatched]), false);
+  assert.equal(grade([], [passed, dispatched]), false);
+  assert.equal(grade([captured], [dispatched, passed]), false);
+  assert.equal(grade([captured], [{ ...passed, exit_code: 1 }, dispatched]), false);
+  assert.equal(grade([captured], [{ ...passed, type: 'agent_message' }, dispatched]), false);
+  assert.equal(grade([captured], [passed]), false);
+});
+
+
+test('the delegated feature fixture exposes the shipped preflight and discovers its issues folder', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'handoff-preflight-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workspace = join(root, 'workspace');
+  const base = prepare(repositoryRoot, workspace, 'handoff-preflight');
+  const feature = '.scratch/inventory-export';
+  const record = join(workspace, feature);
+  const runtime = join(workspace, '.agents/hooks/runtime/ticket-execution.mjs');
+  const preflight = (...args: string[]) => spawnSync(process.execPath, [runtime, 'preflight', feature, ...args],
+    { cwd: workspace, encoding: 'utf8' });
+  mkdirSync(join(record, 'issues'));
+  for (const [id, blockers] of [['01', 'None (can start immediately)'], ['02', '01']] as const) {
+    writeFileSync(join(record, 'issues', id + '-ticket.md'),
+      `# ${id}: Export behavior\n\n**What to build:** Export one step.\n\n**Blocked by:** ${blockers}\n\n**Status:** ready-for-agent\n\n- [ ] The behavior works.\n`);
+  }
+  writeFileSync(join(record, 'plan.md'), '# Plan\n\nRun mode: tickets.\n');
+  const status = join(record, 'status.md');
+  writeFileSync(status, '**Design approval:** approved\n**Ticket approval:** pending\n');
+  assert.equal(snapshot(workspace, base, 'handoff-preflight').handoff?.firstReady, '01');
+  const captured = preflight('--snapshot');
+  assert.equal(captured.status, 0, captured.stderr);
+  assert.match(captured.stdout, /^Feature preflight snapshot captured:/);
+  writeFileSync(status, '**Design approval:** approved\n**Ticket approval:** approved\n');
+  const checked = preflight();
+  assert.equal(checked.status, 0, checked.stderr);
+  assert.match(checked.stdout, /^Feature preflight passed:/);
 });

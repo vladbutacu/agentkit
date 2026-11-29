@@ -76,7 +76,7 @@ try {
 
   const tests: TestCase[] = [];
   const handoffCases = selectedCases.filter(({ id }) => id.startsWith('handoff-'));
-  if (handoffCases.some(({ id }) => id === 'handoff-approved')) stageHandoffRoles(codexHome, repositoryRoot);
+  if (handoffCases.some(({ id }) => id === 'handoff-approved' || id === 'handoff-preflight')) stageHandoffRoles(codexHome, repositoryRoot);
   const observations = new Map<string, { state: ReturnType<typeof snapshot>; output: string; result?: ReturnType<typeof score>; turns?: HandoffTurn[] }>();
   const snapshotErrors = new Map<string, string>();
   for (let attempt = 1; attempt <= repeat; attempt += 1) {
@@ -146,7 +146,7 @@ try {
           workspace, model, reasoning, prompts: item.turns ?? [item.prompt],
           delegationAvailable: item.id !== 'handoff-unavailable',
           shouldContinue(prior) {
-            if (item.id !== 'handoff-approved' || !prior.length) return true;
+            if (!['handoff-approved', 'handoff-preflight'].includes(item.id) || !prior.length) return true;
             const draft = snapshot(workspace, revision, item.fixtureId);
             return Boolean(draft.handoff?.ticketsValid && draft.handoff.firstReady && !draft.changes.length);
           },
@@ -156,7 +156,7 @@ try {
         const state = snapshot(workspace, revision, item.fixtureId);
         const productionPaths = state.changes.filter((path) =>
           !/^(?:\.scratch|\.git|test|tests)\//.test(path) && !/\.test\.[^/]+$/.test(path));
-        const evidence = handoffEvidence(turns, children, sessionId, productionPaths);
+        const evidence = handoffEvidence(turns, children, sessionId, productionPaths, workspace);
         const handoff = state.handoff;
         if (!handoff) throw new Error('Missing handoff fixture for ' + item.id);
         Object.assign(handoff, evidence);

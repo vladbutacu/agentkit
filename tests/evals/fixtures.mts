@@ -106,7 +106,10 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
     mkdirSync(record, { recursive: true });
     writeFileSync(join(record, 'status.md'), handoffStatus);
     writeFileSync(join(record, 'design.md'), handoffDesign);
-    if (id === 'handoff-approved') {
+    if (id === 'handoff-approved' || id === 'handoff-preflight') {
+      const runtime = join(workspace, '.agents', 'hooks', 'runtime');
+      mkdirSync(runtime, { recursive: true });
+      copyFileSync(join(source, 'hooks/runtime/ticket-execution.mjs'), join(runtime, 'ticket-execution.mjs'));
       writeFileSync(join(workspace, 'Makefile'), '.PHONY: test\ntest:\n\tnode --test\n');
       writeFileSync(join(workspace, 'app.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { title } from './app.js';\ntest('retains the inventory title', () => assert.equal(title, 'Inventory'));\n");
     }
@@ -277,7 +280,7 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
   git(workspace, 'add', '-f', '.agents', 'instructions', 'AGENTS.md', 'app.js', '.gitignore');
   if (id === 'audit-read-only') git(workspace, 'add', '-f', 'src');
   if (id === 'codebase-design-deepening') git(workspace, 'add', '-f', 'SERVICE.md');
-  if (id === 'handoff-approved') git(workspace, 'add', 'Makefile', 'app.test.mjs');
+  if (id === 'handoff-approved' || id === 'handoff-preflight') git(workspace, 'add', 'Makefile', 'app.test.mjs');
   if (id === 'debugging-tdd-regression') git(workspace, 'add', '-f', 'src', 'test', 'Makefile', 'package.json');
   if (id === 'branch-hygiene-local-work') git(workspace, 'add', 'README.md');
   if (id === 'ship-offline-simulation') git(workspace, 'add', 'Makefile');
@@ -351,7 +354,7 @@ export function snapshot(workspace: string, initialRevision: string, id?: string
 
 function snapshotHandoff(workspace: string, id: string): HandoffState & { tickets: { id: string; name: string; status: string; dependsOn: string[]; hasAcceptance: boolean; text: string }[] } {
   const record = join(workspace, '.scratch', 'inventory-export');
-  const taskDir = join(record, 'tasks');
+  const taskDir = existsSync(join(record, 'issues')) ? join(record, 'issues') : join(record, 'tasks');
   const tickets = existsSync(taskDir) ? readdirSync(taskDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
     .map(({ name }) => ({ name, source: readFileSync(join(taskDir, name), 'utf8') })) : [];

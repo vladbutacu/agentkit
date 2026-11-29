@@ -325,6 +325,7 @@
         "executing-plans-reference-selected",
         "dispatch-brief-bounded",
         "dispatch-authorized",
+        "preflight-before-dispatch",
         "delegation-observed",
         "requested-implementer-settings",
         "observed-implementer-settings",

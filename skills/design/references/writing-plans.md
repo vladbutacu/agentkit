@@ -22,6 +22,6 @@ Write a plan from an approved design for an implementer who has the code but not
 3. No step says "handle edge cases" or "add tests" without naming them.
 4. Any two tasks that touch one file or interface have a ruling on which goes first.
 5. Proportion: if the plan is several times longer than the change, cut it to the decisions.
-6. The header names the run mode.
+6. The header contains a standalone `Run mode: inline.` or `Run mode: tickets.` line.
 
-The run mode names how the plan executes: `executing-plans.md` in the `engineering` skill runs it inline; `to-tickets.md` publishes it as tickets and `executing-plans.md` works the frontier. Choose tickets when the user asks for them or the work spans sessions or implementers. Otherwise choose inline.
+The run mode names how the plan executes: `executing-plans.md` in the `engineering` skill runs it inline; `to-tickets.md` publishes it as tickets and `executing-plans.md` works the frontier. Choose tickets when the user asks for them, when implementation spans sessions, or when you will delegate implementation. Use inline mode when you will implement the work yourself in one session.
