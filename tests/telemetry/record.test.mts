@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { Worker } from "node:worker_threads";
 import { recordHook } from "../../hooks/telemetry/record.mts";
 import { iterateEvents, readEvents, readRetention, setRetention, writeEvents } from "../../hooks/telemetry/store.mts";
 
@@ -172,6 +175,51 @@ test("concurrent first hooks create a single database with de-duplicated events"
     recordHook('codex', { session_id: 'chat', hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'tool-${index % 7}' });
   `], { env })));
   assert.equal(readEvents({}, join(stateRoot, "agentkit", "telemetry")).length, 7);
+});
+
+test("initialization retries when another connection holds the first write lock", async (t) => {
+  const stateDirectory = directory(t);
+  const buffer = new SharedArrayBuffer(4);
+  const worker = new Worker(`
+    const { parentPort, workerData } = require("node:worker_threads");
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(workerData.path);
+    db.exec("PRAGMA journal_mode = WAL; BEGIN IMMEDIATE");
+    const signal = new Int32Array(workerData.signal);
+    parentPort.postMessage("locked");
+    Atomics.wait(signal, 0, 0, 5000);
+    db.exec("ROLLBACK");
+    db.close();
+  `, { eval: true, workerData: { path: join(stateDirectory, "telemetry.sqlite"), signal: buffer } });
+  const exit = once(worker, "exit");
+  await once(worker, "message");
+  const signal = new Int32Array(buffer);
+  const release = () => {
+    Atomics.store(signal, 0, 1);
+    Atomics.notify(signal, 0);
+  };
+  let observedBusy = false;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+    try {
+      return exec.call(this, sql);
+    } catch (error) {
+      if (sql === "BEGIN IMMEDIATE" && (error as { errcode?: number }).errcode === 5) {
+        observedBusy = true;
+        release();
+      }
+      throw error;
+    }
+  });
+  const event = { kind: "tool", name: "shell", host: "codex", session: "test", at: Date.now() } as const;
+  try {
+    writeEvents([event], stateDirectory);
+  } finally {
+    release();
+    assert.deepEqual(await exit, [0]);
+  }
+  assert.equal(observedBusy, true);
+  assert.equal(readEvents({}, stateDirectory).length, 1);
 });
 
 test("malformed events and storage errors do not fail the hook or emit a decision", (t) => {
