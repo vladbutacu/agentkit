@@ -1,8 +1,49 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { assertSuccess, installerFixture, put } from "./installer-fixture.mts";
+import { linkOrigin } from "../../src/installer/files.mts";
+import { assertSuccess, installerFixture, put, snapshot } from "./installer-fixture.mts";
+
+test("guided setup requires a permanent release directory before preview or apply", (t) => {
+  const kit = installerFixture(t);
+  const staging = join(kit.root, "temp");
+  const staged = join(staging, "agentkit");
+  const permanent = join(kit.home, ".agentkit");
+  mkdirSync(staging);
+  put(join(kit.repo, ".agentkit-package"), "agentkit\n");
+  renameSync(kit.repo, staged);
+  const env = { ...kit.env, TMPDIR: kit.root, TMP: kit.root, TEMP: kit.root, PATH: "" };
+  const invoke = (source: string, ...flags: string[]) => spawnSync(
+    process.execPath, [join(source, "hooks", "runtime", "install.mjs"), ...flags], { env, encoding: "utf8" },
+  );
+  const choices = ["--tools", "codex", "--delivery", "links", "--plugins", "none",
+    "--codex-subagent-model", "inherit", "--codex-subagent-effort", "inherit"];
+  const before = snapshot(kit.home);
+  for (const flags of [["--status", ...choices, "--auto-update"], [...choices, "--auto-update"],
+    [...choices, "--no-auto-update"]]) {
+    const result = invoke(staged, ...flags);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /temporary directory/);
+    assert.ok(result.stderr.includes(permanent), result.stderr);
+    assert.deepEqual(snapshot(kit.home), before);
+  }
+
+  renameSync(staged, permanent);
+  const preview = invoke(permanent, "--status", ...choices, "--no-auto-update");
+  assertSuccess(preview);
+  const { step, run_with: flags } = JSON.parse(preview.stdout);
+  assert.equal(step, "done");
+  assert.equal(existsSync(kit.state), false);
+  assertSuccess(invoke(permanent, ...flags));
+  rmSync(staging, { recursive: true });
+  const skill = join(kit.codex, "skills", "example");
+  assert.equal(linkOrigin(skill), join(permanent, "skills", "example"));
+  assert.match(readFileSync(join(skill, "SKILL.md"), "utf8"), /name: example/);
+  const rules = join(permanent, "instructions", "global.md").replaceAll("\\", "/");
+  assert.ok(readFileSync(join(kit.codex, "AGENTS.md"), "utf8").includes(rules));
+});
 
 test("status asks for host and delivery before optional setup and returns a read-only preview", (t) => {
   const kit = installerFixture(t);

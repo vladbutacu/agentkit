@@ -17,7 +17,7 @@ import {
 import { foreignInstructions, removeInstructions, syncInstructions, type InstructionMode } from "./instructions.mjs";
 import { syncKiloEngineeringHooks } from "./kilo-hooks.mjs";
 import { syncKiroHooks } from "./kiro-hooks.mjs";
-import { installPaths, type InstallPaths, type Tool } from "./paths.mjs";
+import { installPaths, requirePermanentSource, type InstallPaths, type Tool } from "./paths.mjs";
 import { checkUpdate, exactTag } from "./release.mjs";
 import { availableRunners, syncUpdateSchedule, syncVaultSchedule, updateScheduleEnabled } from "./schedule.mjs";
 import { requireAutomaticCheckout, supportsNode, update } from "./update.mjs";
@@ -241,6 +241,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
       uninstall(paths, writer);
       return 0;
     }
+    requirePermanentSource(paths);
 
     const selected = values.tools ? new Set(values.tools.split(",") as Tool[]) : detectTools(paths);
     const unknown = [...selected].filter((tool) => !Object.hasOwn(paths.tools, tool));

@@ -18,7 +18,7 @@ The full installer registers the native plugin where available and sets up instr
 **Ask your coding agent** with this prompt.
 
 ```text
-Set up Agentkit for my coding tools using https://github.com/VladButacu/agentkit#install. Reuse my existing official release if present. Otherwise, use the latest release from https://github.com/VladButacu/agentkit/releases/latest. Use the installer’s --status flow and ask me whether to enable automatic updates. Summarize my choices before applying them.
+Set up Agentkit using https://github.com/VladButacu/agentkit#install. Reuse my existing official release at its permanent path if present. For a fresh install, download agentkit.tar.gz from https://github.com/VladButacu/agentkit/releases/latest and extract it directly into a new ~/.agentkit directory. If that path is occupied by something else, ask me where to install it. Run --status from the permanent directory, ask each returned question once, and reuse answers I already gave. Summarize the choices, including daily updates, before asking me to approve the install. Apply run_with from the same directory.
 ```
 
 **Install manually** by downloading `agentkit.tar.gz` from the [latest release](https://github.com/VladButacu/agentkit/releases/latest). Run the commands from your download directory for a first install. If `~/.agentkit` already exists, see [Update and uninstall](#update-and-uninstall). For Git installs, check out a stable release tag in a dedicated checkout and run the installer there.
@@ -26,17 +26,19 @@ Set up Agentkit for my coding tools using https://github.com/VladButacu/agentkit
 **macOS or Linux**
 
 ```sh
-tar -xzf agentkit.tar.gz
-mv agentkit ~/.agentkit
-sh ~/.agentkit/install.sh
+mkdir "$HOME/.agentkit" &&
+  tar -xzf agentkit.tar.gz --strip-components 1 -C "$HOME/.agentkit" &&
+  sh "$HOME/.agentkit/install.sh"
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-tar.exe -xzf agentkit.tar.gz
-Move-Item agentkit $HOME\.agentkit
-node $HOME\.agentkit\hooks\runtime\install.mjs
+$agentkitInstall = Join-Path $HOME .agentkit
+New-Item -ItemType Directory -Path $agentkitInstall -ErrorAction Stop | Out-Null
+tar.exe -xzf agentkit.tar.gz --strip-components 1 -C $agentkitInstall
+if ($LASTEXITCODE -ne 0) { throw "Agentkit archive extraction failed." }
+node (Join-Path $agentkitInstall hooks/runtime/install.mjs)
 ```
 
 Add `--auto-update` to the installer command to enable daily updates for an extracted release or a clean Git checkout at a stable release tag.
@@ -44,11 +46,11 @@ Add `--auto-update` to the installer command to enable daily updates for an extr
 <details>
 <summary>Install choices and wizard for agents</summary>
 
-From the install directory, run `sh install.sh --status` or, on Windows, `node hooks\runtime\install.mjs --status`. This read-only call returns the next question as JSON with `step`, `question`, `options`, and the answer `flag`. The `free_text` and `multiple` fields tell you which answers to accept.
+Put the release in its permanent install directory first. From there, run `sh install.sh --status` or, on Windows, `node hooks\runtime\install.mjs --status`. This read-only call returns the next question as JSON with `step`, `question`, `options`, and the answer `flag`. The `free_text` and `multiple` fields tell you which answers to accept.
 
-1. Show the options using your question tool. Let the user choose every answer, including defaults.
+1. Pass choices the user already gave as flags. Ask each question when `--status` returns it.
 2. Rerun `--status` with all answers supplied as flags until `step` is `done`.
-3. Summarize the choices and get the user's agreement. Run the installer with the flags in `run_with`.
+3. Summarize the choices and get the user's agreement. Run the installer with the flags in `run_with` from the same directory.
 
 Without `--status`, the installer stops and prints the first unanswered question. Ask the user and rerun with its flag. The installer remembers answers and asks once about a new plugin added by an update.
 

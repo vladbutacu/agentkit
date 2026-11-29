@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
 import { resolved, within } from "./files.mts";
 export { executable } from "../../hooks/runtime/process.mjs";
@@ -35,5 +35,17 @@ export function installPaths(repo: string) {
 
 export type InstallPaths = ReturnType<typeof installPaths>;
 export type Tool = keyof InstallPaths["tools"];
+
+export function requirePermanentSource({ repo, home }: InstallPaths): void {
+  const source = resolved(repo);
+  const userHome = resolved(home);
+  const temporaryRoots = process.platform === "win32" ? [tmpdir()] : [tmpdir(), "/tmp", "/var/tmp"];
+  for (const root of temporaryRoots.map(resolved)) {
+    const insideTemporaryHome = userHome !== root && within(userHome, root) && within(source, userHome);
+    if (within(source, root) && !insideTemporaryHome) {
+      throw new Error(`Agentkit is in a temporary directory: ${source}. Set up the release in an unused permanent directory such as ${join(home, ".agentkit")}, then rerun from there.`);
+    }
+  }
+}
 
 export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode"]);

@@ -37,7 +37,7 @@ export function installerFixture(t: TestContext) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "agentkit installer parity "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home");
-  const repo = join(root, "repository");
+  const repo = join(home, "repository");
   const claude = join(home, ".claude");
   const codex = join(home, ".codex");
   const config = join(home, "config");
@@ -46,8 +46,8 @@ export function installerFixture(t: TestContext) {
   const runtime = join(repo, "hooks", "runtime");
   const entry = join(runtime, "install.mjs");
   const manifest = join(runtime, "plugins", "manifest.json");
-  mkdirSync(runtime, { recursive: true });
   mkdirSync(home);
+  mkdirSync(runtime, { recursive: true });
   copyFileSync(new URL("../../hooks/runtime/install.mjs", import.meta.url), entry);
   copyFileSync(new URL("../../.node-version", import.meta.url), join(repo, ".node-version"));
   putJson(manifest, {});

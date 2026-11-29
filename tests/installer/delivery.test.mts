@@ -359,8 +359,7 @@ test("Cursor keeps its pinned plugin alongside Kilo and removes it only when req
   kit.git(kit.repo, "tag", "v1.0.0");
 
   // Use a fresh Cursor home for the successful attempt so the foreign path stays intact.
-  const secondHome = join(kit.root, "alternate home");
-  mkdirSync(secondHome);
+  const secondHome = kit.root;
   kit.env.HOME = kit.env.USERPROFILE = secondHome;
   const secondClone = join(secondHome, ".cursor", "plugins", "local", "agentkit");
   assertSuccess(kit.invoke(...request));
