@@ -7,6 +7,7 @@ const runtimeArtifacts: readonly (readonly [string, string, boolean?])[] = [
   ["hooks/runtime/prose-instruction.mjs", "hooks/runtime/prose-instruction.mjs"],
   ["skills/design/scripts/to-tickets/validate-tickets.mjs", "skills/design/scripts/to-tickets/validate-tickets.mjs"],
   ["skills/repo-ops/scripts/render-template.mjs", "skills/repo-ops/scripts/render-template.mjs"],
+  ["skills/repo-ops/scripts/scratch-cleanup.mjs", "skills/repo-ops/scripts/scratch-cleanup.mjs"],
   ["src/installer/release.mjs", "hooks/runtime/release.mjs", true],
   ["hooks/engineering/engineering-mode.mjs", "hooks/engineering/engineering-mode.mjs"],
   ["hooks/engineering/kiro-mode.mjs", "hooks/engineering/kiro-mode.mjs"],

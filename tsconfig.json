@@ -21,6 +21,7 @@
     "src/distribution/runtime-artifacts.mts",
     "skills/design/scripts/to-tickets/validate-tickets.mts",
     "skills/repo-ops/scripts/render-template.mts",
+    "skills/repo-ops/scripts/scratch-cleanup.mts",
     "src/installer/release.mts",
     "hooks/engineering/engineering-mode.mts",
     "hooks/engineering/kiro-mode.mts",

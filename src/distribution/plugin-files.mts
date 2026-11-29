@@ -103,6 +103,7 @@ export const pluginFiles = [
   "skills/repo-ops/references/repo-bootstrap.md",
   "skills/repo-ops/references/ship.md",
   "skills/repo-ops/scripts/render-template.mjs",
+  "skills/repo-ops/scripts/scratch-cleanup.mjs",
   "skills/repo-ops/scripts/repo-bootstrap/bootstrap.mjs",
   "skills/repo-ops/templates/git-hosts.json",
   "skills/repo-ops/templates/makefile-generator/electron-backend.mk",
