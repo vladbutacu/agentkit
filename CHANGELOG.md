@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.22.0](https://github.com/vladbutacu/agentkit/compare/v0.21.0...v0.22.0) (2026-11-29)
+
+
+### Features
+
+* add a local Agentkit activity dashboard ([#73](https://github.com/vladbutacu/agentkit/issues/73)) ([f66a2e6](https://github.com/vladbutacu/agentkit/commit/f66a2e691835b4b59973dbdda83fa12ad0a110fc))
+* clean up feature scratch records after merge ([#74](https://github.com/vladbutacu/agentkit/issues/74)) ([22a28c8](https://github.com/vladbutacu/agentkit/commit/22a28c812911c08205ec5e896ed63e9ca7506c1f))
+* guide Agentkit setup and configure Codex subagents ([#70](https://github.com/vladbutacu/agentkit/issues/70)) ([8f974f6](https://github.com/vladbutacu/agentkit/commit/8f974f6f1fec7ceef0a8e187fad30d4857ea5e9b))
+
+
+### Bug Fixes
+
+* retry telemetry database initialization when SQLite is busy ([#75](https://github.com/vladbutacu/agentkit/issues/75)) ([128dec0](https://github.com/vladbutacu/agentkit/commit/128dec0488a8b3a9a7d67ca04e49acc38d471b42))
+* validate feature approvals before ticket execution ([#69](https://github.com/vladbutacu/agentkit/issues/69)) ([ba147d5](https://github.com/vladbutacu/agentkit/commit/ba147d532e24c1321dd4e15add178a2b6473e98e))
+
 ## [0.21.0](https://github.com/vladbutacu/agentkit/compare/v0.20.1...v0.21.0) (2026-11-28)
 
 
