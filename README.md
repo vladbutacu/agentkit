@@ -131,6 +131,7 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | --- | --- |
 | [Engineering](skills/engineering/SKILL.md) | Test-first changes, debugging, verification, reviews, and branch work |
 | [Design](skills/design/SKILL.md) | Design decisions, module boundaries, planning, and tickets |
+| [Audit](skills/audit/SKILL.md) | Read-only repository audits for bugs, security risks, test gaps, and slow or unnecessary code |
 | [Writing](skills/writing/SKILL.md) | Prose, agent instructions, and release notes |
 | [Inquiry](skills/inquiry/SKILL.md) | Source-backed research and session retrospectives |
 | [Frontend](skills/frontend/SKILL.md) | UI implementation, specialist guidance, and QA |
