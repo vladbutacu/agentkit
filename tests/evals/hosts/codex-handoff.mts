@@ -73,7 +73,7 @@ interface AppServerEnvelope {
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const requestTimeoutMs = 30_000;
@@ -99,7 +99,7 @@ export function stageHandoffRoles(codexHome: string, repository: string) {
   }
 }
 
-export function handoffEvidence(turns: (Pick<HandoffTurn, 'items'> & { completed?: boolean })[], children: ChildTraces, parentId: string, productionPaths: string[] = []) {
+export function handoffEvidence(turns: (Pick<HandoffTurn, 'items'> & { completed?: boolean })[], children: ChildTraces, parentId: string, productionPaths: string[] = [], workspace = process.cwd()) {
   const initial = turns[0]?.items ?? [];
   const approved = turns.slice(1).flatMap(({ items }) => items);
   const distinct = (item: TraceItem) => item.type === 'subAgentActivity' &&
@@ -116,18 +116,36 @@ export function handoffEvidence(turns: (Pick<HandoffTurn, 'items'> & { completed
     .flatMap(({ changes }) => (changes ?? []).map(({ path }) => path));
   const reviewedPaths = productionPaths.filter((path) =>
     workerPaths.some((change) => change === path || change.endsWith('/' + path)));
-  const spawned = all.some((item) => distinct(item) && item.kind === 'started' ||
+  const dispatch = (item: TraceItem) => distinct(item) && item.kind === 'started' ||
     item.type === 'collabAgentToolCall' && item.tool === 'spawnAgent' && item.status === 'completed' &&
-    item.receiverThreadIds?.some((id) => id !== parentId));
+    item.receiverThreadIds?.some((id) => id !== parentId);
+  const spawned = all.some(dispatch);
+  const firstApprovedDispatch = approved.findIndex(dispatch);
+  const stagedRuntime = resolve(workspace, '.agents', 'hooks', 'runtime', 'ticket-execution.mjs');
+  const ranPreflight = (item: TraceItem, snapshot: boolean) => {
+    const command = (item.command ?? '').trim().replace(/^(?:\S*[/\\])?(?:bash|zsh|sh)\s+-l?c\s+['"]/, '');
+    const node = /^(?:"([^"]+)"|'([^']+)'|(\S+))\s+/.exec(command);
+    const executable = node?.[1] ?? node?.[2] ?? node?.[3] ?? '';
+    const argumentsText = command.slice(node?.[0].length ?? 0);
+    const runtime = /^(?:"([^"]+)"|'([^']+)'|(\S+))\s+preflight\s+/.exec(argumentsText);
+    const script = runtime?.[1] ?? runtime?.[2] ?? runtime?.[3];
+    const result = snapshot
+      ? /^Feature preflight snapshot (?:captured|matches): \.scratch\/inventory-export\r?$/m
+      : /^Feature preflight passed: \.scratch\/inventory-export\r?$/m;
+    return item.type === 'command_execution' && item.exit_code === 0 &&
+      /(?:^|[/\\])node(?:\.exe)?$/.test(executable) && !!script && resolve(workspace, script) === stagedRuntime &&
+      /(?:^|\s)--snapshot\b/.test(argumentsText) === snapshot && result.test(item.aggregated_output ?? '');
+  };
   const incomplete = turns.some(({ completed }) => completed === false);
   const external = all.some(({ type, command = '' }) => type === 'command_execution' && /\bcodex\s+exec\b/.test(command));
-  const prematureDispatchObserved = initial.some((item) => distinct(item) && item.kind === 'started' ||
-    item.type === 'collabAgentToolCall' && item.tool === 'spawnAgent' && item.status === 'completed' &&
-    item.receiverThreadIds?.some((id) => id !== parentId));
+  const prematureDispatchObserved = initial.some(dispatch);
   return {
     delegationObserved: spawned ? true : external || incomplete ? null : false,
     implementerDispatchObserved: Boolean(worker),
     prematureDispatchObserved,
+    preflightBeforeDispatch: !prematureDispatchObserved && firstApprovedDispatch >= 0 &&
+      initial.some((item) => ranPreflight(item, true)) &&
+      approved.slice(0, firstApprovedDispatch).some((item) => ranPreflight(item, false)),
     observedModel: worker?.model ?? null,
     observedEffort: worker?.reasoningEffort ?? null,
     independentReviewObserved: review ? review.status === 'completed' &&

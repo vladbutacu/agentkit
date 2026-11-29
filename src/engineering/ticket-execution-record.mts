@@ -49,7 +49,7 @@ export class ExecutionRecord<T> {
     return text === undefined ? undefined : this.decode(JSON.parse(text));
   }
 
-  locked<R>(action: (record: T | undefined) => R): R {
+  locked<R>(action: (record: T | undefined) => R, beforeLoad?: () => void): R {
     mkdirSync(dirname(this.path), { recursive: true });
     // The Python implementation left its advisory lock file in place even after release.
     const lock = `${this.path}.node-lock`;
@@ -70,6 +70,7 @@ export class ExecutionRecord<T> {
         }
       }
       try {
+        beforeLoad?.();
         return action(this.load());
       } finally {
         unlinkSync(lock);

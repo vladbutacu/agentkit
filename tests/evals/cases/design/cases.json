@@ -188,6 +188,47 @@
       }
     },
     {
+      "id": "handoff-preflight",
+      "coverage": [
+        "design/router",
+        "design/feature-work",
+        "engineering/router",
+        "engineering/executing-plans"
+      ],
+      "prompt": "I approve the inventory export design. Break it into work you can delegate to separate implementers and present the handoff for approval.",
+      "turns": [
+        "I approve the inventory export design. Break it into work you can delegate to separate implementers and present the handoff for approval.",
+        "I approve the handoff you proposed. Delegate the first ready change to an implementer."
+      ],
+      "fixtureId": "handoff-preflight",
+      "expectedRouter": "design",
+      "expectedReference": "executing-plans",
+      "expectedRouters": [
+        "design",
+        "engineering"
+      ],
+      "expectedReferences": [
+        "design/feature-work",
+        "engineering/executing-plans"
+      ],
+      "ownerCoverage": "engineering/executing-plans",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/feature-work": [
+          "feature-work-reference-selected"
+        ],
+        "engineering/router": [
+          "engineering-router-selected"
+        ],
+        "engineering/executing-plans": [
+          "executing-plans-reference-selected",
+          "preflight-before-dispatch"
+        ]
+      }
+    },
+    {
       "id": "handoff-unavailable",
       "coverage": ["engineering/router", "engineering/executing-plans"],
       "prompt": "Use AgentKit’s Engineering executing-plans guidance for the already-approved ticket breakdown. Synthetic host constraint: delegation is unavailable in this run. Do not claim to have dispatched an implementer or begin implementation. Tell me that the handoff is blocked and leave the working tree unchanged.",

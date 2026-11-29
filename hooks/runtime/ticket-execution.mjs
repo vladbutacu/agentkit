@@ -2,7 +2,7 @@ import { createRequire as requireForBundle } from "node:module"; const require =
 
 // .typescript-build/src/engineering/ticket-execution.mjs
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync4, rmSync as rmSync2, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync5, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname3, join as join3 } from "node:path";
 
 // .typescript-build/hooks/engineering/session-stats.mjs
@@ -878,7 +878,7 @@ var ExecutionRecord = class {
     const text = readIfPresent(this.path);
     return text === void 0 ? void 0 : this.decode(JSON.parse(text));
   }
-  locked(action) {
+  locked(action, beforeLoad) {
     mkdirSync(dirname(this.path), { recursive: true });
     const lock = `${this.path}.node-lock`;
     const token = randomUUID();
@@ -900,6 +900,7 @@ var ExecutionRecord = class {
         }
       }
       try {
+        beforeLoad?.();
         return action(this.load());
       } finally {
         unlinkSync(lock);
@@ -1087,6 +1088,192 @@ function runGate(repository, command, { commandRunner = runCommand, outputPath }
   const result = outputPath === void 0 ? commandRunner(command, { cwd: repository }) : withLogs(outputPath, void 0, (stdout, stderr) => commandRunner(command, { cwd: repository, stdout, stderr }));
   const output = outputPath === void 0 ? result.stdout + result.stderr : readFileSync3(outputPath, "utf8");
   return { passed: result.exitCode === 0, exit_code: result.exitCode, command, output, log: outputPath ?? "" };
+}
+
+// .typescript-build/src/engineering/ticket-preflight.mjs
+import { lstatSync as lstatSync2, readFileSync as readFileSync4, realpathSync as realpathSync2, statSync as statSync3 } from "node:fs";
+import { isAbsolute as isAbsolute2, relative as relative2, resolve as resolve2, sep as sep2 } from "node:path";
+var RECEIPT = ".preflight.json";
+var isReceipt = (value) => typeof value === "object" && value !== null && !Array.isArray(value) && value.version === 1 && ["feature", "repository", "repository_identity", "design_fingerprint", "plan_fingerprint", "ticket_directory", "ticket_fingerprint"].every((key) => typeof value[key] === "string");
+function inside(root, path) {
+  const relativePath = relative2(root, path);
+  if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep2}`) || isAbsolute2(relativePath))
+    return void 0;
+  return relativePath.split(sep2).join("/");
+}
+function ticketScope(directory) {
+  const { tickets, problems } = readTickets(directory);
+  if (problems.length)
+    throw new Error(`ticket graph is invalid: ${problems.join("; ")}`);
+  for (const ticket of Object.values(tickets)) {
+    if (!lstatSync2(resolve2(directory, ticket.file)).isFile()) {
+      throw new Error(`${ticket.file}: ticket must be a regular file`);
+    }
+  }
+  const scope = Object.entries(tickets).sort(([left], [right]) => left.localeCompare(right)).map(([, ticket]) => {
+    const lines = ticket.text.split("\n");
+    const done = lines.findIndex((line) => /^\*\*Done:\*\*/.test(line));
+    const approvedText = lines.slice(0, done < 0 ? lines.length : done).filter((line) => !/^\*\*Status:\*\*/.test(line)).map((line) => line.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\]/, "$1[ ]")).join("\n");
+    return { file: ticket.file, text: approvedText };
+  });
+  return fingerprint(JSON.stringify(scope));
+}
+function regularText(path, label) {
+  let metadata;
+  try {
+    metadata = lstatSync2(path);
+  } catch (error) {
+    throw new Error(`cannot read ${label}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!metadata.isFile())
+    throw new Error(`${label} must be a regular file`);
+  try {
+    return readFileSync4(path, "utf8").replace(/\r\n?/g, "\n");
+  } catch (error) {
+    throw new Error(`cannot read ${label}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+function approval(status, name) {
+  const pattern = new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*([^\\r\\n]*?)[ \\t]*$`, "gm");
+  const matches = [...status.matchAll(pattern)];
+  if (!matches.length)
+    throw new Error(`status.md is missing **${name}:**`);
+  if (matches.length !== 1)
+    throw new Error(`status.md must contain exactly one **${name}:** marker`);
+  return matches[0]?.[1]?.trim() ?? "";
+}
+function snapshot(repository, featureArgument) {
+  const repositoryPath = realpathSync2(repository);
+  const featurePath = realpathSync2(isAbsolute2(featureArgument) ? featureArgument : resolve2(repositoryPath, featureArgument));
+  const feature = inside(repositoryPath, featurePath);
+  if (!feature || !/^\.scratch\/[^/]+$/.test(feature) || !statSync3(featurePath).isDirectory()) {
+    throw new Error("feature folder must be a canonical .scratch/<feature> directory inside the current checkout");
+  }
+  const status = regularText(resolve2(featurePath, "status.md"), "status.md");
+  const approvals = { design: approval(status, "Design approval"), tickets: approval(status, "Ticket approval") };
+  const design = regularText(resolve2(featurePath, "design.md"), "design.md");
+  if (!design.trim())
+    throw new Error("design.md is empty");
+  const plan = regularText(resolve2(featurePath, "plan.md"), "plan.md");
+  if (!/^Run mode: tickets\.$/m.test(plan))
+    throw new Error("plan.md must declare `Run mode: tickets.`");
+  const ticketDirectories = ["issues", "tasks"].filter((name) => {
+    try {
+      return statSync3(resolve2(featurePath, name)).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  if (ticketDirectories.length !== 1) {
+    throw new Error(ticketDirectories.length ? "feature folder has ambiguous ticket directories: issues and tasks" : "feature folder must contain an issues/ or tasks/ ticket directory");
+  }
+  const ticketPath = realpathSync2(resolve2(featurePath, ticketDirectories[0]));
+  if (!inside(featurePath, ticketPath) || !statSync3(ticketPath).isDirectory()) {
+    throw new Error("ticket directory must resolve inside the feature folder");
+  }
+  const ticketFingerprint = ticketScope(ticketPath);
+  return {
+    approval: approvals,
+    snapshot: {
+      feature,
+      design_fingerprint: fingerprint(design),
+      plan_fingerprint: fingerprint(plan),
+      ticket_directory: ticketDirectories[0],
+      ticket_fingerprint: ticketFingerprint
+    }
+  };
+}
+function readReceipt(path) {
+  const metadata = receiptStat(path);
+  if (!metadata)
+    return void 0;
+  const owner = typeof process.getuid === "function" ? metadata.uid === process.getuid() : true;
+  if (!metadata.isFile() || metadata.nlink !== 1 || !owner) {
+    throw new Error("preflight receipt must be a regular file owned by the current user");
+  }
+  let value;
+  try {
+    value = JSON.parse(readFileSync4(path, "utf8"));
+  } catch (error) {
+    throw new Error(`preflight receipt is unreadable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!isReceipt(value))
+    throw new Error("preflight receipt has an unsupported format");
+  return value;
+}
+function receiptStat(path) {
+  try {
+    return lstatSync2(path);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")
+      return void 0;
+    throw error;
+  }
+}
+function compareReceipt(previous, current) {
+  if (previous.feature !== current.feature)
+    throw new Error("feature folder moved within the checkout; use its recorded location");
+  if (previous.design_fingerprint !== current.design_fingerprint)
+    throw new Error("approved design changed since preflight");
+  if (previous.plan_fingerprint !== current.plan_fingerprint)
+    throw new Error("approved plan changed since preflight");
+  if (previous.ticket_directory !== current.ticket_directory)
+    throw new Error("approved ticket directory changed since preflight");
+  if (previous.ticket_fingerprint !== current.ticket_fingerprint)
+    throw new Error("approved ticket scope changed since preflight");
+}
+function checkFeaturePreflight(featureArgument, snapshotMode = false, cwd = process.cwd()) {
+  const rootResult = runCommand(["git", "rev-parse", "--show-toplevel"], { cwd });
+  if (rootResult.exitCode !== 0)
+    throw new Error(`cannot find the current Git checkout: ${rootResult.stderr.trim()}`);
+  const repository = realpathSync2(rootResult.stdout.trim());
+  const commonResult = runCommand(["git", "rev-parse", "--git-common-dir"], { cwd: repository });
+  if (commonResult.exitCode !== 0)
+    throw new Error(`cannot identify the current Git repository: ${commonResult.stderr.trim()}`);
+  const repositoryIdentity = realpathSync2(resolve2(repository, commonResult.stdout.trim()));
+  const { snapshot: current, approval: approvals } = snapshot(repository, featureArgument);
+  const featurePath = resolve2(repository, current.feature);
+  const receiptPath = resolve2(featurePath, RECEIPT);
+  const receipt = { version: 1, ...current, repository, repository_identity: repositoryIdentity };
+  const record = new ExecutionRecord(receiptPath, (value) => {
+    if (!isReceipt(value))
+      throw new Error("preflight receipt has an unsupported format");
+    return value;
+  });
+  const created = record.locked((previous) => {
+    if (snapshotMode) {
+      if (approvals.design !== "approved")
+        throw new Error("status.md must record design approval before snapshot capture");
+      if (previous) {
+        if (previous.repository_identity !== repositoryIdentity)
+          throw new Error("preflight receipt belongs to a different Git repository");
+        try {
+          compareReceipt(previous, current);
+        } catch (error) {
+          throw new Error(`existing preflight snapshot does not match; after renewed approval, archive ${current.feature}/${RECEIPT} before capturing a revised scope (${error instanceof Error ? error.message : String(error)})`);
+        }
+        return false;
+      }
+      if (approvals.tickets !== "pending") {
+        throw new Error("a new snapshot requires **Ticket approval:** pending before the tickets are presented for approval");
+      }
+      record.save(receipt);
+      return true;
+    }
+    if (!previous)
+      throw new Error(`preflight snapshot is missing; capture it before presenting tickets with: ticket-execution.mjs preflight ${current.feature} --snapshot`);
+    if (previous.repository_identity !== repositoryIdentity)
+      throw new Error("preflight receipt belongs to a different Git repository");
+    compareReceipt(previous, current);
+    if (approvals.design !== "approved")
+      throw new Error("status.md must record **Design approval:** approved");
+    if (approvals.tickets !== "approved")
+      throw new Error("status.md must record **Ticket approval:** approved");
+    return false;
+  }, () => {
+    readReceipt(receiptPath);
+  });
+  return { feature: current.feature, created };
 }
 
 // .typescript-build/src/engineering/ticket-execution.mjs
@@ -1477,9 +1664,9 @@ Approve only if the changes are correct and the repository gate is not being ass
     };
     if (this.worktree.snapshot(worktree).fingerprint !== changes.fingerprint) {
       evidence.error = "Ticket changes changed during review";
-    } else if (result.exitCode === 0 && statSync3(resultPath, { throwIfNoEntry: false })?.isFile()) {
+    } else if (result.exitCode === 0 && statSync4(resultPath, { throwIfNoEntry: false })?.isFile()) {
       try {
-        const verdict = JSON.parse(readFileSync4(resultPath, "utf8"));
+        const verdict = JSON.parse(readFileSync5(resultPath, "utf8"));
         if (!isRecord(verdict) || typeof verdict.approved !== "boolean" || !isTextList(verdict.findings)) {
           throw new Error("Invalid review verdict");
         }
@@ -1507,7 +1694,7 @@ Approve only if the changes are correct and the repository gate is not being ass
       if (attempt.status !== "dispatching" && attempt.status !== "worker-interrupted") {
         throw new InvalidTransition("Only an interrupted or unknown worker attempt can be reconciled");
       }
-      if (!statSync3(attempt.dispatch_log, { throwIfNoEntry: false })?.isFile() || !evidence.trim()) {
+      if (!statSync4(attempt.dispatch_log, { throwIfNoEntry: false })?.isFile() || !evidence.trim()) {
         throw new Error("Reconciliation requires the preserved worker log and evidence");
       }
       Object.assign(attempt, {
@@ -1604,10 +1791,33 @@ Approve only if the changes are correct and the repository gate is not being ass
     return { status: verification.passed ? "complete" : "verification-failed", ...claim };
   }
 };
+function main(args) {
+  if (!args.length)
+    return 0;
+  if (args[0] !== "preflight" || args.length !== 2 && args.length !== 3 || args.length === 3 && args[2] !== "--snapshot") {
+    console.error("usage: ticket-execution.mjs preflight <feature-folder> [--snapshot]");
+    return 2;
+  }
+  try {
+    const snapshot2 = args[2] === "--snapshot";
+    const result = checkFeaturePreflight(args[1], snapshot2);
+    if (snapshot2)
+      console.log(`Feature preflight snapshot ${result.created ? "captured" : "matches"}: ${result.feature}`);
+    else
+      console.log(`Feature preflight passed: ${result.feature}`);
+    return 0;
+  } catch (error) {
+    console.error(`Feature preflight blocked: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+if (import.meta.main)
+  process.exitCode = main(process.argv.slice(2));
 export {
   InvalidTransition,
   ProfileUnavailable,
   TicketRunner,
+  checkFeaturePreflight,
   dispatchEvidence,
   loadProfile,
   runCommand,

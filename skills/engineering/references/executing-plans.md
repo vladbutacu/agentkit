@@ -1,6 +1,6 @@
 # Executing plans
 
-Run an approved plan from its runnable frontier. Use fresh subagents for independent work when available and the inline loop when they are unavailable.
+Run an approved plan from its runnable frontier. Use fresh subagents for ready tickets when available. Run an inline plan yourself.
 
 ## Setup
 
@@ -8,6 +8,23 @@ Run an approved plan from its runnable frontier. Use fresh subagents for indepen
 2. Create a ledger file outside the tracked tree, named for the plan. When the feature has a scratch directory, keep the ledger, task briefs and implementer reports there. One line per finished task, naming its ticket when the plan is published as tickets. It outranks memory: after a compaction or a restart, read the ledger and `git log`, and the tickets too, and resume from them. Never redo a task the ledger lists.
 3. Scan the plan once. For any two tasks that share a file or an interface, and any task that contradicts itself, record a ruling before starting.
 4. The frontier is all tasks whose blockers are done. Use ticket numbers to break ties when capacity is limited. A ticket's acceptance criteria are its steps.
+
+## Ticket handoff
+
+For features in ticket mode, the lead owns the approved record in `.scratch/<feature>/`. Use the Agentkit package that supplied this skill for the runtime path. Run both commands from the project checkout that holds the record.
+
+1. Before presenting the ticket breakdown, save the approved design, ticket-mode plan, and draft Markdown tickets. Keep one local ticket directory even if the team also tracks issues externally. In `status.md`, record these two lines.
+
+   ```markdown
+   **Design approval:** approved
+   **Ticket approval:** pending
+   ```
+
+   Run `node "<Agentkit package>/hooks/runtime/ticket-execution.mjs" preflight ".scratch/<feature>" --snapshot`. Present the breakdown after the command confirms the snapshot.
+2. After the user approves the captured breakdown, change the ticket marker to `**Ticket approval:** approved`. Run the same command without `--snapshot`. Start editing or dispatching only after exit zero and the `Feature preflight passed` output. Link the checked record in the handoff.
+3. If the implementation moves to another worktree, carry the whole feature directory, including `.preflight.json`. Run preflight again from that checkout and report the updated record path. When the scope changes intentionally, archive the old receipt in the feature folder, capture a new pending proposal, and obtain approval for the revised scope before checking it.
+
+A blocked preflight identifies which artifact, approval, or snapshot needs attention. Resolve that condition before editing or dispatching. Inline plans use the setup and task steps without a ticket preflight.
 
 ## Per task
 
