@@ -4,7 +4,7 @@ Run an approved plan from its runnable frontier. Use fresh subagents for ready t
 
 ## Setup
 
-1. Work in an isolated branch or worktree (`branch-hygiene.md`) with a green baseline. If the baseline is red, stop and report it per `branch-hygiene.md`.
+1. Set up the branch using [branch hygiene](branch-hygiene.md) and establish a green baseline. If the baseline is red, stop and report it per `branch-hygiene.md`.
 2. Create a ledger file outside the tracked tree, named for the plan. When the feature has a scratch directory, keep the ledger, task briefs and implementer reports there. One line per finished task, naming its ticket when the plan is published as tickets. It outranks memory: after a compaction or a restart, read the ledger and `git log`, and the tickets too, and resume from them. Never redo a task the ledger lists.
 3. Scan the plan once. For any two tasks that share a file or an interface, and any task that contradicts itself, record a ruling before starting.
 4. The frontier is all tasks whose blockers are done. Use ticket numbers to break ties when capacity is limited. A ticket's acceptance criteria are its steps.
@@ -36,7 +36,7 @@ A blocked preflight identifies which artifact, approval, or snapshot needs atten
 6. Check each finding against the code before fixing (`receiving-review.md`). Record a rejected finding with its evidence in the Ruling format. Fix the rest in rounds. Each round is one fix and one review of the fix diff only. After five rounds, rule on what remains, record it, and move on. Minor findings are logged and do not enter the loop.
 7. Record the task in the ledger only when its tests pass. For a ticket, each criterion ticks as the tests covering it pass, and the last tick appends the ticket's Done line; an unticked criterion means the work is not finished.
 
-Use available worker slots for independent frontier tasks by default. Assign file and interface ownership before dispatch. Give concurrent implementers separate worktrees. While they run, advance independent read-only work against fixed inputs, such as reviewing evidence or running evals on a stable revision. Record a concrete blocker when no independent task can proceed.
+Assign file and interface ownership before dispatch. Run concurrent implementers in separate checkouts when those checkouts are already available or the user approves creating them. Otherwise, run implementers in sequence. While they run, advance independent read-only work against fixed inputs, such as reviewing evidence or running evals on a stable revision. Record a concrete blocker when no independent task can proceed.
 
 Run tasks with overlapping ownership or shared mutable state in sequence. Integrate and verify one change at a time. After each completion or blocker, recalculate the frontier and dispatch newly runnable work.
 
