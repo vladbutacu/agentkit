@@ -1,0 +1,28 @@
+{
+  "name": "agentkit-dashboard",
+  "displayName": "Agentkit Dashboard",
+  "description": "Open the local Agentkit usage dashboard from the status bar.",
+  "publisher": "vladbutacu",
+  "version": "1.0.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "main": "./extension.cjs",
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentkit.openDashboard",
+        "title": "Open Dashboard",
+        "category": "Agentkit"
+      }
+    ]
+  }
+}

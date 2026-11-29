@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,6 +13,7 @@ const levels = new Map([
     ["full", ""],
     ["ultra", "Question unnecessary scope before implementing."],
 ]);
+const dashboardCommands = new Set(["/agentkit-dashboard", "open agentkit dashboard"]);
 const command = /^\/(?:agentkit:)?engineering-mode (off|lite|full|ultra)$/;
 async function savedLevel(path) {
     try {
@@ -81,6 +83,16 @@ async function main() {
             const context = change || await engineeringContext(host, cursorEvent, "SessionStart");
             console.log(JSON.stringify({ ...(kind === "beforeSubmitPrompt" ? { continue: true } : {}),
                 ...(context ? { additional_context: context } : {}) }));
+        }
+        else if (host === "codex" && kind === "UserPromptSubmit" && typeof event.prompt === "string" &&
+            dashboardCommands.has(event.prompt.trim().toLowerCase())) {
+            const dashboard = join(import.meta.dirname, "..", "telemetry", "dashboard.mjs");
+            const result = spawnSync(process.execPath, [dashboard, "--open"], {
+                cwd: dirname(dashboard), stdio: "ignore", windowsHide: true, timeout: 10_000,
+            });
+            console.log(JSON.stringify({ decision: "block", reason: result.status === 0
+                    ? "Opened the Agentkit dashboard."
+                    : "Could not open the Agentkit dashboard. Open it from a local terminal." }));
         }
         else if (kind === "SessionStart" || kind === "UserPromptSubmit" || kind === "SubagentStart") {
             const context = await engineeringContext(host, event, kind);

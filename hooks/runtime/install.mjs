@@ -1515,7 +1515,32 @@ var codexStatus = {
   UserPromptSubmit: "Agentkit \xB7 Handle mode and stats commands",
   SubagentStart: "Agentkit \xB7 Load engineering mode for subagent"
 };
-var events = Object.keys(codexStatus);
+var engineeringEvents = Object.keys(codexStatus);
+var telemetryEvents = {
+  claude: [
+    "SessionStart",
+    "SessionEnd",
+    "UserPromptSubmit",
+    "UserPromptExpansion",
+    "Stop",
+    "StopFailure",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "SubagentStart",
+    "SubagentStop"
+  ],
+  codex: [
+    "SessionStart",
+    "SessionEnd",
+    "UserPromptSubmit",
+    "Stop",
+    "Interrupt",
+    "PreToolUse",
+    "PostToolUse",
+    "SubagentStart",
+    "SubagentStop"
+  ]
+};
 function shellQuote(part) {
   return /^[a-zA-Z0-9_@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", `'"'"'`)}'`;
 }
@@ -1531,12 +1556,24 @@ function syncHooks(settings, host, enabled, repo, legacyLauncher) {
     throw new Error(`Invalid ${host} hooks configuration`);
   const hooks = { ...settings.hooks };
   const script = join6(repo, "hooks", "engineering", "engineering-mode.mjs");
+  const recorder = join6(repo, "hooks", "telemetry", "record.mjs");
+  const telemetry = telemetryEvents[host];
+  const events2 = /* @__PURE__ */ new Set([...engineeringEvents, ...telemetry]);
   const node = enabled && host === "codex" ? executable("node") : void 0;
   const launcher = node && resolved(node) === resolved(process.execPath) ? node : process.execPath;
   const command = handler(host, launcher, script);
+  const record = { ...handler(host, launcher, recorder), timeout: 2 };
   const previous = handler(host, legacyLauncher, join6(repo, "scripts", "engineering_mode.py"));
-  const matches = (hook) => isDeepStrictEqual2(hook, previous) || isObject(hook) && hook.type === "command" && typeof hook.command === "string" && (isDeepStrictEqual2(hook.args, [script, host]) || hook.command.endsWith(` ${commandLine([script, host])}`));
-  for (const event of events) {
+  const managedArgs = [script, recorder].map((entry2) => [entry2, host]);
+  const matches = (hook) => {
+    if (isDeepStrictEqual2(hook, previous))
+      return true;
+    if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string")
+      return false;
+    const line = hook.command;
+    return managedArgs.some((args) => isDeepStrictEqual2(hook.args, args) || line.endsWith(` ${commandLine(args)}`));
+  };
+  for (const event of events2) {
     const value = hooks[event];
     if (value === void 0 && !enabled)
       continue;
@@ -1550,10 +1587,12 @@ function syncHooks(settings, host, enabled, repo, legacyLauncher) {
         return [group];
       return kept.length ? [{ ...group, hooks: kept }] : [];
     });
-    if (enabled) {
+    if (enabled && Object.hasOwn(codexStatus, event)) {
       const hook = host === "codex" ? { ...command, statusMessage: codexStatus[event] } : command;
       groups.push({ hooks: [hook] });
     }
+    if (enabled && telemetry.includes(event))
+      groups.push({ hooks: [record] });
     if (groups.length)
       hooks[event] = groups;
     else
@@ -1578,7 +1617,8 @@ function syncCodexHooks(writer, paths, enabled, legacyLauncher) {
 }
 
 // .typescript-build/src/installer/cursor-hooks.mjs
-var events2 = ["sessionStart", "beforeSubmitPrompt"];
+var engineeringEvents2 = ["sessionStart", "beforeSubmitPrompt"];
+var telemetryEvents2 = [...engineeringEvents2, "sessionEnd", "stop", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop"];
 function syncCursorHooks(writer, paths, enabled) {
   const path = join7(paths.tools.cursor, "hooks.json");
   if (!enabled && !present(path))
@@ -1588,12 +1628,19 @@ function syncCursorHooks(writer, paths, enabled) {
     throw new Error("Invalid Cursor hooks configuration");
   const hooks = { ...settings.hooks };
   const entry2 = join7("hooks", "engineering", "engineering-mode.mjs");
+  const recorder = join7("hooks", "telemetry", "record.mjs");
   const args = ["cursor", "--agentkit-managed"];
   const command = commandLine([process.execPath, join7(paths.repo, entry2), ...args]);
+  const record = commandLine([process.execPath, join7(paths.repo, recorder), ...args]);
   const suffix = ` ${commandLine(args)}`;
-  const owns = (hook) => isObject(hook) && typeof hook.command === "string" && hook.command.endsWith(suffix) && hook.command.slice(0, -suffix.length).replace(/["']$/, "").endsWith(`${sep2}${entry2}`);
+  const owns = (hook) => {
+    if (!isObject(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix))
+      return false;
+    const executablePath = hook.command.slice(0, -suffix.length).replace(/["']$/, "");
+    return [entry2, recorder].some((script) => executablePath.endsWith(`${sep2}${script}`));
+  };
   let changed = false;
-  for (const event of events2) {
+  for (const event of telemetryEvents2) {
     const entries = hooks[event];
     if (entries !== void 0 && !Array.isArray(entries))
       throw new Error(`Invalid Cursor ${event} hooks configuration`);
@@ -1601,8 +1648,10 @@ function syncCursorHooks(writer, paths, enabled) {
     if (!enabled && retained.length === (entries?.length ?? 0))
       continue;
     changed = true;
-    if (enabled)
+    if (enabled && engineeringEvents2.includes(event))
       retained.push({ command });
+    if (enabled)
+      retained.push({ command: record, timeout: 2 });
     if (retained.length)
       hooks[event] = retained;
     else
@@ -1610,6 +1659,21 @@ function syncCursorHooks(writer, paths, enabled) {
   }
   if (changed)
     writer.writeJson(path, { ...settings, version: settings.version ?? 1, hooks });
+}
+function syncCursorDashboard(writer, paths, enabled) {
+  const target = join7(paths.tools.cursor, "extensions", "vladbutacu.agentkit-dashboard-1.0.0");
+  if (!enabled) {
+    writer.removeOwned(target);
+    return;
+  }
+  const source = join7(paths.repo, "hooks", "cursor", "extension");
+  if (!present(join7(source, "package.json")))
+    return;
+  if (present(target) && !writer.owned(target)) {
+    console.log(`PENDING: Keeping the existing Cursor extension at ${target}`);
+    return;
+  }
+  writer.syncLink(target, source);
 }
 
 // .typescript-build/src/installer/delivery.mjs
@@ -3369,7 +3433,7 @@ export { default } from ${JSON.stringify(server)};
 
 // .typescript-build/src/installer/kiro-hooks.mjs
 import { join as join14 } from "node:path";
-var events3 = { startup: "SessionStart", prompt: "UserPromptSubmit", compact: "PostCompact" };
+var events = { startup: "SessionStart", prompt: "UserPromptSubmit", compact: "PostCompact" };
 var description = "Agentkit engineering mode (managed by Agentkit)";
 function syncKiroHooks(writer, paths, enabled) {
   const file = join14(paths.home, ".kiro", "hooks", "agentkit-engineering-mode.json");
@@ -3396,7 +3460,7 @@ function syncKiroHooks(writer, paths, enabled) {
   const command = commandLine([process.execPath, join14(paths.repo, "hooks", "engineering", "kiro-mode.mjs")]);
   writer.writeJson(file, {
     version: "v1",
-    hooks: Object.entries(events3).map(([name, trigger]) => ({
+    hooks: Object.entries(events).map(([name, trigger]) => ({
       name: `agentkit-engineering-mode-${name}`,
       description,
       trigger,
@@ -4502,6 +4566,7 @@ async function install(paths, writer, selected, answers) {
   if (deliveryTools.has("cursor")) {
     writer.syncLinks(join21(paths.tools.cursor, "skills"), { ...allPluginSkills, ...modes.cursor === "plugin" ? features : own });
     syncCursorHooks(writer, paths, modes.cursor === "links");
+    syncCursorDashboard(writer, paths, true);
   }
   if (deliveryTools.has("kilo")) {
     writer.syncLinks(join21(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
@@ -4570,6 +4635,7 @@ function uninstall(paths, writer) {
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
   syncCursorHooks(writer, paths, false);
+  syncCursorDashboard(writer, paths, false);
   syncKiloEngineeringHooks(writer, paths, false);
   syncKiroHooks(writer, paths, false);
   const config = join21(paths.claude, "settings.json");
@@ -4587,7 +4653,7 @@ function uninstall(paths, writer) {
   if (present(legacy))
     writer.removeFile(legacy);
   syncKiroAgent(writer, paths, true);
-  console.log("Left in place for you: user content, agentkit caches, backups, machine notes, and the clone itself.");
+  console.log("Left in place for you: user content, Agentkit activity history, caches, backups, machine notes, and the clone itself.");
 }
 async function main(args, repo = defaultRepo) {
   try {

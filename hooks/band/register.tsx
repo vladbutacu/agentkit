@@ -15,6 +15,13 @@ async function scanDefinitions($: EngineInterface) {
   return result?.exitCode === 0 ? parseDefs(result.stdout) : new Map<string, string>()
 }
 
+async function openDashboard($: EngineInterface) {
+  const root = $.plugin.root
+  const result = await $.process.run(['node', `${root}/hooks/telemetry/dashboard.mjs`, '--open'],
+    { cwd: root, timeoutMs: 10_000 }).catch(() => undefined)
+  if (result?.exitCode !== 0) await $.ui.toast('Could not open the Agentkit dashboard.')
+}
+
 export const register: Register = (on) => {
   let known = new Map<string, string>()
 
@@ -101,6 +108,7 @@ export const register: Register = (on) => {
           {!state.details && !narrow && compact && <Text dimColor wrap="truncate-end">{compact}</Text>}
           <Box flexGrow={1} />
           <Button key="audit" plain label="Audit" onPress={() => $.command.run({ command: 'agentkit:audit' })} />
+          <Button key="dashboard" plain label="Dashboard" onPress={() => openDashboard($)} />
           {showEvals && <Button key="evals" plain label="Evals" onPress={() => $.command.run({ command: 'agentkit:evals' })} />}
           <Button key="details" plain label={state.details ? 'Compact' : 'Details'}
             onPress={() => update($, band, current => ({ ...current, details: !current.details }))} />

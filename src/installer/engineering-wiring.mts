@@ -9,8 +9,14 @@ const codexStatus = {
   UserPromptSubmit: "Agentkit · Handle mode and stats commands",
   SubagentStart: "Agentkit · Load engineering mode for subagent",
 } as const;
-const events = Object.keys(codexStatus) as (keyof typeof codexStatus)[];
-type Host = "claude" | "codex";
+const engineeringEvents = Object.keys(codexStatus) as (keyof typeof codexStatus)[];
+const telemetryEvents = {
+  claude: ["SessionStart", "SessionEnd", "UserPromptSubmit", "UserPromptExpansion", "Stop", "StopFailure",
+    "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop"],
+  codex: ["SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "Interrupt",
+    "PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"],
+};
+type Host = keyof typeof telemetryEvents;
 
 function shellQuote(part: string): string {
   return /^[a-zA-Z0-9_@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", "'\"'\"'")}'`;
@@ -31,13 +37,21 @@ export function syncHooks(settings: JsonObject, host: Host, enabled: boolean, re
   if (settings.hooks !== undefined && !isObject(settings.hooks)) throw new Error(`Invalid ${host} hooks configuration`);
   const hooks: JsonObject = { ...settings.hooks };
   const script = join(repo, "hooks", "engineering", "engineering-mode.mjs");
+  const recorder = join(repo, "hooks", "telemetry", "record.mjs");
+  const telemetry = telemetryEvents[host];
+  const events = new Set([...engineeringEvents, ...telemetry]);
   const node = enabled && host === "codex" ? executable("node") : undefined;
   const launcher = node && resolved(node) === resolved(process.execPath) ? node : process.execPath;
   const command = handler(host, launcher, script);
+  const record = { ...handler(host, launcher, recorder), timeout: 2 };
   const previous = handler(host, legacyLauncher, join(repo, "scripts", "engineering_mode.py"));
-  const matches = (hook: unknown) => isDeepStrictEqual(hook, previous) || (isObject(hook) && hook.type === "command" &&
-    typeof hook.command === "string" && (isDeepStrictEqual(hook.args, [script, host]) ||
-    hook.command.endsWith(` ${commandLine([script, host])}`)));
+  const managedArgs = [script, recorder].map((entry) => [entry, host]);
+  const matches = (hook: unknown) => {
+    if (isDeepStrictEqual(hook, previous)) return true;
+    if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string") return false;
+    const line = hook.command;
+    return managedArgs.some((args) => isDeepStrictEqual(hook.args, args) || line.endsWith(` ${commandLine(args)}`));
+  };
   for (const event of events) {
     const value = hooks[event];
     if (value === undefined && !enabled) continue;
@@ -49,10 +63,11 @@ export function syncHooks(settings: JsonObject, host: Host, enabled: boolean, re
       if (kept.length === group.hooks.length) return [group];
       return kept.length ? [{ ...group, hooks: kept }] : [];
     });
-    if (enabled) {
-      const hook = host === "codex" ? { ...command, statusMessage: codexStatus[event] } : command;
+    if (enabled && Object.hasOwn(codexStatus, event)) {
+      const hook = host === "codex" ? { ...command, statusMessage: codexStatus[event as keyof typeof codexStatus] } : command;
       groups.push({ hooks: [hook] });
     }
+    if (enabled && telemetry.includes(event)) groups.push({ hooks: [record] });
     if (groups.length) hooks[event] = groups;
     else delete hooks[event];
   }

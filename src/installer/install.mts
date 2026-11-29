@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { archiveBackup, isArchiveInstall } from "./archive-update.mjs";
 import { chooseDream, chooseInstructionModes, detectTools, loadManifest, selectPlugins, type DreamAnswer } from "./choices.mjs";
-import { syncCursorHooks } from "./cursor-hooks.mjs";
+import { syncCursorDashboard, syncCursorHooks } from "./cursor-hooks.mjs";
 import { cleanDelivery, installedDeliveryTools, legacySharedSkills, resolveDelivery, type Preference } from "./delivery.mjs";
 import { checkout, installDesloppify, nativePlugin } from "./dependencies.mjs";
 import { syncCodexHooks, syncHooks } from "./engineering-wiring.mjs";
@@ -122,6 +122,7 @@ async function install(
   if (deliveryTools.has("cursor")) {
     writer.syncLinks(join(paths.tools.cursor, "skills"), { ...allPluginSkills, ...(modes.cursor === "plugin" ? features : own) });
     syncCursorHooks(writer, paths, modes.cursor === "links");
+    syncCursorDashboard(writer, paths, true);
   }
   if (deliveryTools.has("kilo")) {
     writer.syncLinks(join(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
@@ -185,6 +186,7 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
   syncCursorHooks(writer, paths, false);
+  syncCursorDashboard(writer, paths, false);
   syncKiloEngineeringHooks(writer, paths, false);
   syncKiroHooks(writer, paths, false);
   const config = join(paths.claude, "settings.json");
@@ -201,7 +203,7 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   syncVaultSchedule(writer, paths, { runner: "none" });
   if (present(legacy)) writer.removeFile(legacy);
   syncKiroAgent(writer, paths, true);
-  console.log("Left in place for you: user content, agentkit caches, backups, machine notes, and the clone itself.");
+  console.log("Left in place for you: user content, Agentkit activity history, caches, backups, machine notes, and the clone itself.");
 }
 
 export async function main(args: string[], repo = defaultRepo): Promise<number> {

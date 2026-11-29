@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { test } from "node:test";
@@ -44,6 +44,14 @@ test("the staged plugin runs outside the development checkout with only operatio
     "hooks/engineering/kiro-mode.mjs",
     "hooks/hooks.json",
     "hooks/kilo/server.mjs",
+    "hooks/cursor/extension/extension.cjs",
+    "hooks/cursor/extension/package.json",
+    "hooks/telemetry/dashboard.mjs",
+    "hooks/telemetry/dashboard.html",
+    "hooks/telemetry/dashboard.css",
+    "hooks/telemetry/dashboard-client.js",
+    "hooks/telemetry/record.mjs",
+    "hooks/telemetry/store.mjs",
     "hooks/opencode/tui.tsx",
     "hooks/runtime/profiles/codex/agentkit-implementer.config.toml",
     "hooks/runtime/check-node.mjs",
@@ -110,6 +118,23 @@ test("the staged plugin runs outside the development checkout with only operatio
   });
   assert.equal(cursor.status, 0, cursor.stderr);
   assert.match(JSON.parse(cursor.stdout).additional_context, /Before drafting or revising text.*references\/prose\.md/);
+
+  const telemetry = spawnSync(process.execPath, ["hooks/telemetry/record.mjs", "cursor"], {
+    cwd: destination,
+    encoding: "utf8",
+    env,
+    input: JSON.stringify({ hook_event_name: "sessionStart", conversation_id: "private-staged-session" }),
+  });
+  assert.equal(telemetry.status, 0, telemetry.stderr);
+  const { readEvents } = await import(pathToFileURL(join(destination, "hooks", "telemetry", "store.mjs")).href) as
+    typeof import("../../hooks/telemetry/store.mts");
+  const savedEvents = readEvents({ host: "cursor" }, join(env.XDG_STATE_HOME, "agentkit", "telemetry"));
+  assert.equal(savedEvents.length, 1);
+  assert.equal(savedEvents[0]?.kind, "session");
+  assert.notEqual(savedEvents[0]?.session, "private-staged-session");
+  const dashboard = spawnSync(process.execPath, ["hooks/telemetry/dashboard.mjs", "--status"], { cwd: destination, encoding: "utf8", env });
+  assert.equal(dashboard.status, 0, dashboard.stderr);
+  assert.deepEqual(JSON.parse(dashboard.stdout), { collection: "automatic", retentionDays: null });
 
   const tickets = join(temp, "tickets");
   mkdirSync(tickets);
@@ -218,12 +243,15 @@ test("the archive installs and refreshes a real Cursor plugin directory", (t) =>
   const flags = ["--tools", "cursor", "--plugins", "none", "--delivery", "native"];
   const plugin = join(home, ".cursor", "plugins", "local", "agentkit");
   const skill = join("skills", "design", "SKILL.md");
+  const statusExtension = join(home, ".cursor", "extensions", "vladbutacu.agentkit-dashboard-1.0.0");
   const result = install(...flags);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(lstatSync(plugin).isSymbolicLink(), false);
   assert.equal(readFileSync(join(plugin, skill), "utf8"), readFileSync(join(destination, skill), "utf8"));
   assert.ok(!existsSync(join(plugin, "tests")));
   assert.ok(!existsSync(join(plugin, "src")));
+  assert.equal(readFileSync(join(statusExtension, "extension.cjs"), "utf8"),
+    readFileSync(join(destination, "hooks/cursor/extension/extension.cjs"), "utf8"));
 
   writeFileSync(join(destination, skill), "Updated design skill\n");
   const update = install(...flags);
@@ -232,12 +260,16 @@ test("the archive installs and refreshes a real Cursor plugin directory", (t) =>
   const removed = install("--uninstall");
   assert.equal(removed.status, 0, removed.stdout + removed.stderr);
   assert.ok(!existsSync(plugin));
+  assert.ok(!existsSync(statusExtension));
 
   const fallback = spawnSync(process.execPath, ["--import", denyLinks, "hooks/runtime/install.mjs",
     "--tools", "cursor", "--plugins", "none", "--delivery", "links"], { cwd: destination, env, encoding: "utf8" });
   assert.equal(fallback.status, 0, fallback.stdout + fallback.stderr);
   assert.match(fallback.stdout, /links are unavailable/);
   assert.equal(lstatSync(join(home, ".cursor", "skills", "design")).isSymbolicLink(), false);
+  assert.ok(!lstatSync(statusExtension).isSymbolicLink());
+  assert.equal(readFileSync(join(statusExtension, ".agentkit-source"), "utf8").trim(),
+    realpathSync(join(destination, "hooks", "cursor", "extension")));
 });
 
 test("the stage ignores unlisted files and refuses symlinked required files", (t) => {
