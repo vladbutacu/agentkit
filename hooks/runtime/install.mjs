@@ -1231,7 +1231,7 @@ function removeInstructions(writer, path, former) {
 }
 
 // .typescript-build/src/installer/paths.mjs
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute as isAbsolute2, join as join4, parse, resolve as resolve4 } from "node:path";
 function customKiroProfile(home, configured) {
   if (!configured || !isAbsolute2(configured))
@@ -1262,6 +1262,17 @@ function installPaths(repo) {
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, codex, claude, tools, ...kiroCliProfile ? { kiroCliProfile } : {} };
+}
+function requirePermanentSource({ repo, home }) {
+  const source = resolved(repo);
+  const userHome = resolved(home);
+  const temporaryRoots = process.platform === "win32" ? [tmpdir()] : [tmpdir(), "/tmp", "/var/tmp"];
+  for (const root of temporaryRoots.map(resolved)) {
+    const insideTemporaryHome = userHome !== root && within(userHome, root) && within(source, userHome);
+    if (within(source, root) && !insideTemporaryHome) {
+      throw new Error(`Agentkit is in a temporary directory: ${source}. Set up the release in an unused permanent directory such as ${join4(home, ".agentkit")}, then rerun from there.`);
+    }
+  }
 }
 var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode"]);
 
@@ -3823,7 +3834,7 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
 import { spawnSync as spawnSync2 } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
 import { existsSync as existsSync11, mkdirSync as mkdirSync7, mkdtempSync as mkdtempSync4, readdirSync as readdirSync8, readFileSync as readFileSync6, realpathSync as realpathSync4, renameSync as renameSync7, rmdirSync, rmSync as rmSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync5 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir as tmpdir2 } from "node:os";
 import { basename as basename3, dirname as dirname8, join as join16 } from "node:path";
 var entry = "hooks/runtime/install.mjs";
 function version(value) {
@@ -3849,7 +3860,7 @@ function tagFile(checkout2, tag, file) {
   }
 }
 function checkAutomaticInstaller(tag, installer, required) {
-  const stage = mkdtempSync4(join16(realpathSync4(tmpdir()), "agentkit-upgrade-check-"));
+  const stage = mkdtempSync4(join16(realpathSync4(tmpdir2()), "agentkit-upgrade-check-"));
   try {
     const stagedEntry = join16(stage, entry);
     mkdirSync7(dirname8(stagedEntry), { recursive: true });
@@ -4237,7 +4248,7 @@ import { join as join20 } from "node:path";
 // .typescript-build/src/installer/codex-models.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync as mkdtempSync5, rmSync as rmSync7 } from "node:fs";
-import { tmpdir as tmpdir2 } from "node:os";
+import { tmpdir as tmpdir3 } from "node:os";
 import { join as join19 } from "node:path";
 var timeoutMs = 3e3;
 var maxOutputChars = 2 * 1024 * 1024;
@@ -4259,7 +4270,7 @@ function readModels(value) {
   });
 }
 function listCodexModels() {
-  const isolatedHome = mkdtempSync5(join19(tmpdir2(), "agentkit-codex-models-"));
+  const isolatedHome = mkdtempSync5(join19(tmpdir3(), "agentkit-codex-models-"));
   return new Promise((resolve7) => {
     let output = "";
     let receivedChars = 0;
@@ -4694,6 +4705,7 @@ async function main(args, repo = defaultRepo) {
       uninstall(paths, writer);
       return 0;
     }
+    requirePermanentSource(paths);
     const selected = values.tools ? new Set(values.tools.split(",")) : detectTools(paths);
     const unknown = [...selected].filter((tool) => !Object.hasOwn(paths.tools, tool));
     if (unknown.length)

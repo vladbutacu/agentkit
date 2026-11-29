@@ -9,18 +9,27 @@ import { fileURLToPath } from "node:url";
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
 const stager = join(checkout, ".typescript-build", "src", "distribution", "stage-plugin.mjs");
 
-test("the installed package supplies skill links without the development checkout", (t) => {
+test("a release extracted directly into .agentkit supplies skill links without the development checkout", (t) => {
   const workspace = mkdtempSync(join(tmpdir(), "agentkit package install "));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
-  const payload = join(workspace, "payload");
+  const packageRoot = join(workspace, "agentkit");
+  const archive = join(workspace, "agentkit.tar.gz");
   const userDir = join(workspace, "home");
+  const payload = join(userDir, ".agentkit");
   const codexDir = join(userDir, ".codex");
   const rules = join(codexDir, "AGENTS.md");
   mkdirSync(codexDir, { recursive: true });
   writeFileSync(rules, "Personal instructions\n");
 
-  const staged = spawnSync(process.execPath, [stager, payload], { cwd: checkout, encoding: "utf8" });
+  const staged = spawnSync(process.execPath, [stager, packageRoot], { cwd: checkout, encoding: "utf8" });
   assert.equal(staged.status, 0, staged.stderr || staged.error?.message);
+  const tar = process.platform === "win32" ? "tar.exe" : "tar";
+  const packed = spawnSync(tar, ["-czf", archive, "-C", workspace, "agentkit"], { encoding: "utf8" });
+  assert.equal(packed.status, 0, packed.stderr || packed.error?.message);
+  rmSync(packageRoot, { recursive: true });
+  mkdirSync(payload);
+  const extracted = spawnSync(tar, ["-xzf", archive, "--strip-components", "1", "-C", payload], { encoding: "utf8" });
+  assert.equal(extracted.status, 0, extracted.stderr || extracted.error?.message);
   const env = {
     ...process.env,
     HOME: userDir,
@@ -32,10 +41,18 @@ test("the installed package supplies skill links without the development checkou
     XDG_DATA_HOME: join(userDir, "data"),
     XDG_STATE_HOME: join(userDir, "state"),
   };
-  const result = spawnSync(process.execPath, [
+  const preview = spawnSync(process.execPath, [
     "hooks/runtime/install.mjs",
-    "--tools", "codex", "--delivery", "links", "--plugins", "none", "--instructions", "keep",
-  ], { cwd: payload, env, encoding: "utf8" });
+    "--status", "--tools", "codex", "--delivery", "links", "--plugins", "none", "--instructions", "keep",
+    "--no-auto-update", "--codex-subagent-model", "inherit", "--codex-subagent-effort", "inherit",
+  ], { cwd: payload, env: { ...env, PATH: "" }, encoding: "utf8" });
+  assert.equal(preview.status, 0, preview.stderr || preview.error?.message);
+  const { step, run_with: flags } = JSON.parse(preview.stdout);
+  assert.equal(step, "done");
+  assert.ok(!existsSync(join(codexDir, "skills")));
+  const result = spawnSync(process.execPath, ["hooks/runtime/install.mjs", ...flags], {
+    cwd: payload, env, encoding: "utf8",
+  });
   assert.equal(result.status, 0, result.stderr || result.error?.message);
   assert.doesNotMatch(result.stdout, /make update/);
 

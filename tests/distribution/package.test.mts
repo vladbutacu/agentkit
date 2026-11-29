@@ -16,8 +16,8 @@ function stage(destination: string, source = root) {
 test("the staged plugin runs outside the development checkout with only operational files", async (t) => {
   const temp = mkdtempSync(join(tmpdir(), "agentkit distribution "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const destination = join(temp, "installed plugin");
   const home = join(temp, "home");
+  const destination = join(home, "installed plugin");
   mkdirSync(home);
   const env = {
     ...process.env,
@@ -187,7 +187,7 @@ test("the operational package registers the Cursor, Kiro, and Kilo adapters and 
   const temp = mkdtempSync(join(tmpdir(), "agentkit host adapters "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const home = join(temp, "home");
-  const destination = join(temp, "agentkit package");
+  const destination = join(home, "agentkit package");
   mkdirSync(home);
   const shipped = stage(destination);
   assert.equal(shipped.status, 0, shipped.stderr);
@@ -224,8 +224,8 @@ test("the operational package registers the Cursor, Kiro, and Kilo adapters and 
 test("the archive installs and refreshes a real Cursor plugin directory", (t) => {
   const temp = mkdtempSync(join(tmpdir(), "agentkit archive copy "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const destination = join(temp, "agentkit release");
   const home = join(temp, "home");
+  const destination = join(home, "agentkit release");
   mkdirSync(home);
   const shipped = stage(destination);
   assert.equal(shipped.status, 0, shipped.stderr);

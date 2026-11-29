@@ -14,10 +14,10 @@ const stager = join(checkout, ".typescript-build", "src", "distribution", "stage
 test("replacing the package at its installed path preserves skill links and saved choices", (t) => {
   const workspace = mkdtempSync(join(tmpdir(), "agentkit package handoff "));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
-  const candidate = join(workspace, "operational release");
-  const installation = join(workspace, "installed Agentkit");
-  const legacy = join(workspace, "legacy backup");
   const home = join(workspace, "home");
+  const candidate = join(home, "operational release");
+  const installation = join(home, "installed Agentkit");
+  const legacy = join(home, "legacy backup");
   const codex = join(home, ".codex");
   const instructions = join(codex, "AGENTS.md");
   mkdirSync(codex, { recursive: true });
