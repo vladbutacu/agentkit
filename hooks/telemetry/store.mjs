@@ -56,6 +56,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 const day = 86_400_000;
+const sqliteBusy = 5;
+const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
+const writeTimeoutMs = 500;
+const retryWait = new Int32Array(new SharedArrayBuffer(4));
 function transaction(db, apply) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -63,7 +67,8 @@ function transaction(db, apply) {
         db.exec("COMMIT");
     }
     catch (error) {
-        db.exec("ROLLBACK");
+        if (db.isTransaction)
+            db.exec("ROLLBACK");
         throw error;
     }
 }
@@ -77,7 +82,26 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
         if (error.code !== "EEXIST")
             throw error;
     }
-    const db = new DatabaseSync(path, { timeout: 500 });
+    const deadline = performance.now() + openBudgetMs;
+    let timeout = 100;
+    for (;;) {
+        try {
+            return connectStore(path, timeout);
+        }
+        catch (error) {
+            const sqliteError = error;
+            if (sqliteError.code !== "ERR_SQLITE_ERROR" || ((sqliteError.errcode ?? 0) & 0xff) !== sqliteBusy)
+                throw error;
+            const remaining = Math.floor(deadline - performance.now());
+            if (remaining <= 0)
+                throw error;
+            Atomics.wait(retryWait, 0, 0, Math.min(25, remaining));
+            timeout = Math.max(0, Math.min(100, Math.floor(deadline - performance.now())));
+        }
+    }
+}
+function connectStore(path, timeout) {
+    const db = new DatabaseSync(path, { timeout });
     try {
         db.exec("PRAGMA secure_delete = ON");
         const version = () => db.prepare("PRAGMA user_version").get()?.user_version;
@@ -112,6 +136,7 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
         }
         if (version() !== 1)
             throw new Error("Unsupported telemetry database version");
+        db.exec(`PRAGMA busy_timeout = ${writeTimeoutMs}`);
         return db;
     }
     catch (error) {

@@ -24,6 +24,10 @@ type EventRow = Pick<TelemetryEvent, "at" | "host" | "session" | "kind"> & {
   [K in Exclude<keyof TelemetryEvent, "at" | "host" | "session" | "kind">]-?: NonNullable<TelemetryEvent[K]> | null;
 };
 const day = 86_400_000;
+const sqliteBusy = 5;
+const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
+const writeTimeoutMs = 500;
+const retryWait = new Int32Array(new SharedArrayBuffer(4));
 
 function transaction(db: DatabaseSync, apply: () => void): void {
   db.exec("BEGIN IMMEDIATE");
@@ -31,7 +35,7 @@ function transaction(db: DatabaseSync, apply: () => void): void {
     apply();
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }
@@ -45,7 +49,24 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
 
-  const db = new DatabaseSync(path, { timeout: 500 });
+  const deadline = performance.now() + openBudgetMs;
+  let timeout = 100;
+  for (;;) {
+    try {
+      return connectStore(path, timeout);
+    } catch (error) {
+      const sqliteError = error as { code?: string; errcode?: number };
+      if (sqliteError.code !== "ERR_SQLITE_ERROR" || ((sqliteError.errcode ?? 0) & 0xff) !== sqliteBusy) throw error;
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) throw error;
+      Atomics.wait(retryWait, 0, 0, Math.min(25, remaining));
+      timeout = Math.max(0, Math.min(100, Math.floor(deadline - performance.now())));
+    }
+  }
+}
+
+function connectStore(path: string, timeout: number): DatabaseSync {
+  const db = new DatabaseSync(path, { timeout });
   try {
     db.exec("PRAGMA secure_delete = ON");
     const version = () => db.prepare("PRAGMA user_version").get()?.user_version;
@@ -78,6 +99,7 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
       });
     }
     if (version() !== 1) throw new Error("Unsupported telemetry database version");
+    db.exec(`PRAGMA busy_timeout = ${writeTimeoutMs}`);
     return db;
   } catch (error) {
     db.close();
