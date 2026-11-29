@@ -75,13 +75,32 @@ test("the staged plugin runs outside the development checkout with only operatio
     assert.equal(statSync(join(destination, "install.sh")).mode & 0o111, 0o111);
   }
 
-  const status = spawnSync(process.execPath, ["hooks/runtime/install.mjs", "--status", "--tools", "codex", "--plugins", "none"], {
+  const status = spawnSync(process.execPath, ["hooks/runtime/install.mjs", "--status", "--tools", "codex", "--delivery", "links",
+    "--plugins", "none", "--no-auto-update", "--codex-subagent-model", "inherit", "--codex-subagent-effort", "inherit"], {
     cwd: destination,
     encoding: "utf8",
     env,
   });
   assert.equal(status.status, 0, status.stderr);
   assert.equal(JSON.parse(status.stdout).step, "done");
+
+  const customRole = join(home, ".codex", "agents", "custom.toml");
+  mkdirSync(join(home, ".codex", "agents"), { recursive: true });
+  writeFileSync(customRole, 'name = "custom"\ndescription = "Keep me"\n');
+  const configured = spawnSync(process.execPath, ["hooks/runtime/install.mjs", "--tools", "codex", "--plugins", "none",
+    "--delivery", "native", "--instructions", "keep", "--codex-subagent-model", "gpt-6-luna",
+    "--codex-subagent-effort", "high"], { cwd: destination, encoding: "utf8", env });
+  assert.equal(configured.status, 0, configured.stdout + configured.stderr);
+  for (const role of ["blind-reviewer", "scout"]) {
+    const text = readFileSync(join(home, ".codex", "agents", `${role}.toml`), "utf8");
+    assert.match(text, /^model = "gpt-6-luna"$/m);
+    assert.match(text, /^model_reasoning_effort = "high"$/m);
+  }
+  assert.equal(readFileSync(customRole, "utf8"), 'name = "custom"\ndescription = "Keep me"\n');
+  const refresh = spawnSync(process.execPath, ["hooks/runtime/install.mjs", "--tools", "codex", "--plugins", "none",
+    "--delivery", "native", "--instructions", "keep", "--refresh-native"], { cwd: destination, encoding: "utf8", env });
+  assert.equal(refresh.status, 0, refresh.stdout + refresh.stderr);
+  assert.match(readFileSync(join(home, ".codex", "agents", "scout.toml"), "utf8"), /^model_reasoning_effort = "high"$/m);
 
   const cursor = spawnSync(process.execPath, ["hooks/engineering/engineering-mode.mjs", "cursor"], {
     cwd: destination,

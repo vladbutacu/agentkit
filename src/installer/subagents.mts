@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { isLink, readText, type InstallerFiles } from "./files.mjs";
 import { type Delivery } from "./delivery.mjs";
 import { type InstallPaths, type Tool } from "./paths.mjs";
+import type { CodexSubagentPreferences } from "./subagent-preferences.mjs";
 
 type Agent = { name: string; description: string; tools: string[]; body: string };
 const marker = "agentkit: generated from agents/";
@@ -19,7 +20,7 @@ export function parseAgent(path: string): Agent {
   return { name, description, tools, body: `${match[2].trim()}\n` };
 }
 
-export function renderAgent(tool: Tool, agent: Agent): string {
+export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSubagentPreferences = {}): string {
   const { name, description, tools, body } = agent;
   const readOnly = tools.length > 0 && tools.every((name) => readTools.has(name));
   const note = `${marker}${name}.md; install replaces this file`;
@@ -27,6 +28,8 @@ export function renderAgent(tool: Tool, agent: Agent): string {
   if (tool === "codex") {
     return [
       `# ${note}`, `name = ${JSON.stringify(name)}`, `description = ${JSON.stringify(description)}`,
+      ...(codexPreferences.model ? [`model = ${JSON.stringify(codexPreferences.model)}`] : []),
+      ...(codexPreferences.reasoningEffort ? [`model_reasoning_effort = ${JSON.stringify(codexPreferences.reasoningEffort)}`] : []),
       `developer_instructions = ${JSON.stringify(body)}`,
       ...(readOnly ? ["", "[features]", "shell_tool = false"] : []), "",
     ].join("\n");
@@ -58,7 +61,7 @@ function owned(path: string): boolean {
 
 export function syncAgents(
   writer: InstallerFiles, paths: InstallPaths, selected: ReadonlySet<Tool>,
-  modes: Partial<Record<Tool, Delivery>>, uninstall = false,
+  modes: Partial<Record<Tool, Delivery>>, uninstall = false, codexPreferences: CodexSubagentPreferences = {},
 ): void {
   const places = directories(paths);
   const root = join(paths.repo, "agents");
@@ -72,7 +75,8 @@ export function syncAgents(
     const suffix = tool === "codex" ? ".toml" : ".md";
     scans.set(folder, suffix);
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin") continue;
-    for (const agent of agents) wanted.set(join(folder, agent.name + suffix), renderAgent(tool, agent));
+    for (const agent of agents) wanted.set(join(folder, agent.name + suffix), renderAgent(tool, agent,
+      tool === "codex" ? codexPreferences : {}));
   }
   for (const [folder, suffix] of scans) {
     if (!existsSync(folder)) continue;

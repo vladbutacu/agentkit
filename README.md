@@ -52,12 +52,16 @@ From the install directory, run `sh install.sh --status` or, on Windows, `node h
 
 Without `--status`, the installer stops and prints the first unanswered question. Ask the user and rerun with its flag. The installer remembers answers and asks once about a new plugin added by an update.
 
+When Codex is selected, the wizard asks which model and reasoning effort Agentkit's named subagents should use. These preferences apply only to Agentkit roles. Each can be set to `inherit` independently during reconfiguration.
+
 | Choice | Flags |
 | --- | --- |
 | Optional plugins and features | `--plugins desloppify,obsidian`, `all`, or `none` |
 | Nightly Obsidian dream | `--dream codex --dream-model <id or default> --dream-time 03:00` or `--dream none`. The wizard offers installed CLIs. A user can enter `--dream-command '<command>'` directly. Agents leave this flag to the user. |
 | Existing `AGENTS.md` or `CLAUDE.md` | Pass `--instructions` with `keep`, `append`, or `replace`. Rewrites are backed up. |
 | Install for specific tools | `--tools codex,claude` |
+| Codex Agentkit subagent model | `--codex-subagent-model <id>` or `--codex-subagent-model inherit` |
+| Codex Agentkit subagent reasoning effort | `--codex-subagent-effort <effort>` or `--codex-subagent-effort inherit` |
 | Automatic updates for an archive or release checkout | `--auto-update` or `--no-auto-update` |
 
 </details>
