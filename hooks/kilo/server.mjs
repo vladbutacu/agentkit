@@ -1,6 +1,6 @@
 import { engineeringContext } from "../engineering/context.mjs";
 import { errorText } from "../runtime/value.mjs";
-async function server({ client }) {
+async function server({ client }, loadContext = engineeringContext) {
     async function appendContext(session, output) {
         if (!session)
             return;
@@ -17,7 +17,7 @@ async function server({ client }) {
                 current = parent;
             }
         }
-        const context = await engineeringContext("kilo", {
+        const context = await loadContext("kilo", {
             session_id: session, parent_session_ids: parentIds(),
         }, "SessionStart").catch((error) => {
             console.error(`Agentkit Kilo context load failed: ${errorText(error)}`);
@@ -30,7 +30,7 @@ async function server({ client }) {
         "chat.message": async ({ sessionID }, { parts }) => {
             const prompt = parts.filter((part) => part.type === "text" && !part.synthetic && !part.ignored)
                 .map((part) => part.text ?? "").join("\n");
-            await engineeringContext("kilo", { session_id: sessionID, prompt }, "UserPromptSubmit").catch((error) => {
+            await loadContext("kilo", { session_id: sessionID, prompt }, "UserPromptSubmit").catch((error) => {
                 console.error(`Agentkit Kilo mode update failed: ${errorText(error)}`);
                 return "";
             });

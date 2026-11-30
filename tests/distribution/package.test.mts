@@ -195,7 +195,7 @@ test("the staged plugin runs outside the development checkout with only operatio
       ["linux", "xdg-open", []], ["darwin", "open", []], ["win32", "rundll32.exe", ["url.dll,FileProtocolHandler"]],
     ] as const) {
       const capture = join(temp, `browser-${platform}`);
-      const launched = spawnSync(process.execPath, ["--import", preload, "hooks/telemetry/dashboard.mjs", "--open"], {
+      const launched = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, "hooks/telemetry/dashboard.mjs", "--open"], {
         cwd: destination,
         encoding: "utf8",
         timeout: 10_000,
@@ -417,7 +417,7 @@ fs.rmSync = (path, options) => {
 };
 syncBuiltinESMExports();
 `);
-    return { destination, result: spawnSync(process.execPath, ["--import", preload, stageEntry, destination], {
+    return { destination, result: spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, stageEntry, destination], {
       cwd: root,
       encoding: "utf8",
       env: {

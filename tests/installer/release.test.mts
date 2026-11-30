@@ -62,7 +62,7 @@ test("the release probe uses a checkout's own HEAD and leaves enclosing reposito
   result = check(worktree);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /v1\.1\.0 available \(running v1\.0\.0\)/);
-  assert.match(result.stdout, /Run: node '[^']*\/hooks\/runtime\/install\.mjs' --update/);
+  assert.match(result.stdout, /Run: node '[^']*[\\/]hooks[\\/]runtime[\\/]install\.mjs' --update/);
   assert.doesNotMatch(result.stdout, /make -C/);
   assert.equal(check(worktree).stdout, result.stdout);
   writeFileSync(marker, "{");

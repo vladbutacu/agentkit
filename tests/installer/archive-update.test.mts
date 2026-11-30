@@ -5,6 +5,7 @@ import fs, { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync,
 import { syncBuiltinESMExports } from "node:module";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { errorText } from "../../hooks/runtime/value.mts";
 import type { Tool } from "../../src/installer/paths.mts";
 import { assertSuccess, installerFixture, put, putJson } from "./installer-fixture.mts";
@@ -219,7 +220,7 @@ globalThis.fetch = async (url) => {
   putJson(join(kit.state, "delivery.json"), { preference: "links", preferences: { codex: "links" }, resolved: { codex: "links" }, complete: true });
   const entry = join(kit.installed, "hooks", "runtime", "install.mjs");
   const env: NodeJS.ProcessEnv = { ...kit.env, AGENTKIT_TEST_RELEASES: metadata };
-  const update = () => spawnSync(process.execPath, ["--import", preload, entry, "--update"], {
+  const update = () => spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, entry, "--update"], {
     cwd: kit.root, env, encoding: "utf8", timeout: 30_000,
   });
   putJson(join(kit.codex, "hooks.json"), { hooks: "invalid" });

@@ -398,7 +398,7 @@ test("a dirty native Cursor clone remains the only delivery when refresh fails",
   assert.equal(existsSync(join(cursor, "skills", "example", "SKILL.md")), false);
 });
 
-test("a Cursor fetch failure reports Git diagnostics and keeps first-install skill fallback", (t) => {
+test("a Cursor fetch failure reports Git diagnostics and keeps first-install skill fallback", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   ownRepository(kit);
   const realGit = executable("git");
@@ -417,7 +417,7 @@ test("a Cursor fetch failure reports Git diagnostics and keeps first-install ski
   assert.deepEqual(readJson(join(kit.state, "delivery.json")).resolved, { cursor: "links" });
 });
 
-test("a Cursor origin lookup failure is reported instead of treated as absent configuration", (t) => {
+test("a Cursor origin lookup failure is reported instead of treated as absent configuration", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   putJson(join(kit.repo, ".cursor-plugin", "plugin.json"), { name: "agentkit" });
   ownRepository(kit);

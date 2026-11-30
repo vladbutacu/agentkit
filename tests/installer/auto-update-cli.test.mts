@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { assertSuccess, installerFixture, put, putJson } from "./installer-fixture.mts";
 
@@ -83,7 +83,7 @@ test("setup rejects dream modifiers without an explicit runner", (t) => {
   assert.equal(existsSync(kit.state), false);
 });
 
-test("an explicit update check reports Git failures without changing the notice marker", (t) => {
+test("an explicit update check reports Git failures without changing the notice marker", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   kit.init(kit.repo);
   kit.commit(kit.repo, "Tagless install");
@@ -182,7 +182,7 @@ test("disabled dream options are rejected in status and apply while bare none re
 test("status and apply reject Codex efforts outside the selected model catalog", (t) => {
   const kit = installerFixture(t);
   put(join(kit.repo, ".agentkit-package"), "agentkit\n");
-  const codex = join(kit.root, "codex");
+  const codex = join(kit.root, process.platform === "win32" ? "codex.mjs" : "codex");
   put(codex, `#!/usr/bin/env node
 let input = "";
 process.stdin.setEncoding("utf8");
@@ -201,8 +201,13 @@ process.stdin.on("data", (chunk) => {
   }
 });
 `);
-  chmodSync(codex, 0o755);
-  kit.env.PATH = `${kit.root}:${process.env.PATH}`;
+  if (process.platform === "win32") {
+    put(join(kit.root, "codex.cmd"), `@echo off\r\n"${process.execPath}" "${codex}" %*\r\n`);
+    kit.env.PATHEXT = ".EXE;.CMD;.BAT";
+  } else {
+    chmodSync(codex, 0o755);
+  }
+  kit.env.PATH = [kit.root, kit.env.PATH].join(delimiter);
   const choices = ["--tools", "codex", "--delivery", "links", "--plugins", "none", "--instructions", "keep",
     "--codex-subagent-model", "gpt-6-luna", "--codex-subagent-effort", "medium"];
   for (const result of [kit.invoke("--status", ...choices, "--no-auto-update"), kit.invoke("--dry-run", ...choices)]) {

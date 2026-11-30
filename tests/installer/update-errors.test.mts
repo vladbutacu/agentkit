@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { installerFixture, put, putJson } from "./installer-fixture.mts";
 
 test("the installer reports pending publication and cleanup failures together", (t) => {
@@ -55,7 +56,7 @@ fs.rmSync = (path, options) => String(path).includes(".pending-update-")
 syncBuiltinESMExports();
 `);
 
-  const result = spawnSync(process.execPath, ["--import", preload, join(kit.repo, "hooks/runtime/install.mjs"), "--run-auto-update"], {
+  const result = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, join(kit.repo, "hooks/runtime/install.mjs"), "--run-auto-update"], {
     cwd: kit.repo,
     encoding: "utf8",
     env: kit.env,

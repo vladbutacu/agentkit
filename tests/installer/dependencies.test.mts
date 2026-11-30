@@ -12,7 +12,7 @@ import { assertSuccess, installerFixture, put, putJson, skill } from "./installe
 const repository = "https://agentkit.invalid/vendor/example.git";
 const desloppifyRef = "3a7735d531a96b6a226bfbdc9fd662b14195f857";
 
-test("marketplace ownership preserves a failed Git config lookup", (t) => {
+test("marketplace ownership preserves a failed Git config lookup", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   kit.init(kit.repo);
   kit.git(kit.repo, "remote", "add", "origin", "https://example.invalid/custom-agentkit.git");
@@ -93,7 +93,7 @@ test("the managed Desloppify install uses its immutable manifest revision", (t) 
   assert.match(result.stdout, /https:\/\/github\.com\/peteromallet\/desloppify\.git/);
 });
 
-test("a managed Desloppify PATH link refreshes from the current manifest checkout", (t) => {
+test("a managed Desloppify PATH link refreshes from the current manifest checkout", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   const environment = join(kit.data, "desloppify");
   const scripts = join(environment, "bin");

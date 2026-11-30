@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { existsSync, renameSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import server from "../../hooks/opencode/server.js";
@@ -89,7 +87,7 @@ test("mode storage failures leave context and compaction events unchanged", asyn
 
 test("OpenCode registers without rules, handles off without reading them, and contains active read failures", async (t) => {
   const rules = fileURLToPath(new URL("../../skills/engineering/references/engineering-mode.md", import.meta.url));
-  const unavailable = join(tmpdir(), `agentkit-missing-rules-${process.pid}`);
+  const unavailable = `${rules}.${process.pid}.missing`;
   assert.equal(existsSync(unavailable), false);
   renameSync(rules, unavailable);
   t.after(() => renameSync(unavailable, rules));

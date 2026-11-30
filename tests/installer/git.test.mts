@@ -8,7 +8,7 @@ import { gitOrigin, run, runStatus } from "../../src/installer/installer-command
 
 test("installer command failures preserve spawn cause and report its code", () => {
   const status = runStatus("agentkit-missing-command", []);
-  assert.equal(status.status, -1);
+  assert.notEqual(status.status, 0);
   assert.equal(status.stdout, "");
   assert.equal((status.error as NodeJS.ErrnoException).code, "ENOENT");
   assert.throws(() => run("agentkit-missing-command", []), (error: unknown) => {

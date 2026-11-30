@@ -119,7 +119,7 @@ test("cleanup preserves changed scratch files, unverified PR heads and failed lo
   assert.equal(existsSync(healthy), false);
 });
 
-test("bulk cleanup reports operational failures to stderr and exits unsuccessfully after processing other features", (t) => {
+test("bulk cleanup reports operational failures to stderr and exits unsuccessfully after processing other features", { skip: process.platform === "win32" }, (t) => {
   const { repo, env, head, feature, record } = fixture(t);
   const offline = feature("offline");
   const merged = feature("merged");

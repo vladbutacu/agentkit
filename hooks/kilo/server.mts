@@ -7,7 +7,7 @@ type Input = {
   client: { session: { get(input: { path: { id: string } }): Promise<{ data?: { parentID?: string | null } }> } };
 };
 
-async function server({ client }: Input) {
+async function server({ client }: Input, loadContext = engineeringContext) {
   async function appendContext(session: string | undefined, output: string[]): Promise<void> {
     if (!session) return;
     async function* parentIds(): AsyncGenerator<string> {
@@ -22,7 +22,7 @@ async function server({ client }: Input) {
         current = parent;
       }
     }
-    const context = await engineeringContext("kilo", {
+    const context = await loadContext("kilo", {
       session_id: session, parent_session_ids: parentIds(),
     }, "SessionStart").catch((error) => {
       console.error(`Agentkit Kilo context load failed: ${errorText(error)}`);
@@ -35,7 +35,7 @@ async function server({ client }: Input) {
     "chat.message": async ({ sessionID }: Session, { parts }: { parts: readonly Part[] }) => {
       const prompt = parts.filter((part) => part.type === "text" && !part.synthetic && !part.ignored)
         .map((part) => part.text ?? "").join("\n");
-      await engineeringContext("kilo", { session_id: sessionID, prompt }, "UserPromptSubmit").catch((error) => {
+      await loadContext("kilo", { session_id: sessionID, prompt }, "UserPromptSubmit").catch((error) => {
         console.error(`Agentkit Kilo mode update failed: ${errorText(error)}`);
         return "";
       });

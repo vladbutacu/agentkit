@@ -6,7 +6,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { executable } from "../../hooks/runtime/process.mjs";
 import { installerFixture, put } from "./installer-fixture.mts";
 import { isolatedGitEnvironment } from "../git-fixture.mts";
@@ -477,7 +477,7 @@ fs.rmSync = (path, options) => String(path).includes("agentkit-upgrade-check-")
   : remove(path, options);
 syncBuiltinESMExports();
 `);
-  const result = kit.invoke({ NODE_OPTIONS: `--import="${preload}"` });
+  const result = kit.invoke({ NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /Operation and cleanup failed at automatic installer check/);
   assert.match(result.stderr, /missing\.mjs/);
@@ -502,7 +502,7 @@ fs.renameSync = (from, to) => String(from).includes(".update-lock-") && String(t
 syncBuiltinESMExports();
 `);
   const before = kit.git(kit.repo, "rev-parse", "HEAD");
-  const result = kit.invoke({ NODE_OPTIONS: `--import="${preload}"` });
+  const result = kit.invoke({ NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /Operation and cleanup failed at update lock candidate/);
   assert.match(result.stderr, /lock claim refused/);
@@ -535,7 +535,7 @@ else appendFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT, JSON.stringify(pro
   assert.deepEqual(kit.receipts(), [["--tools", "codex,cursor", "--refresh-native"]]);
 });
 
-test("a Git file read failure does not select the legacy updater or change HEAD", (t) => {
+test("a Git file read failure does not select the legacy updater or change HEAD", { skip: process.platform === "win32" }, (t) => {
   const kit = automaticUpdateFixture(t);
   kit.git(kit.origin, "tag", "v3.0.0", kit.latest);
   const before = kit.git(kit.repo, "rev-parse", "HEAD");

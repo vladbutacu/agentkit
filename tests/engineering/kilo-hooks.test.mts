@@ -110,17 +110,12 @@ test("Kilo transforms real prompts, model context and compaction with a per-sess
 
 test("Kilo reports context and mode-write failures while keeping hooks fail-open", async (t) => {
   const kit = installerFixture(t);
-  const blockedState = join(kit.root, "state-file");
-  put(blockedState, "not a directory");
-  const oldState = process.env.XDG_STATE_HOME;
-  process.env.XDG_STATE_HOME = blockedState;
-  t.after(() => {
-    if (oldState === undefined) delete process.env.XDG_STATE_HOME;
-    else process.env.XDG_STATE_HOME = oldState;
-  });
   const { default: plugin } = await import(new URL("../../hooks/kilo/server.mjs", import.meta.url).href) as
     typeof import("../../hooks/kilo/server.mjs");
-  const hooks = await plugin.server({ client: { session: { get: async () => ({ data: {} }) } } });
+  const hooks = await plugin.server(
+    { client: { session: { get: async () => ({ data: {} }) } } },
+    async (_host, _event, kind) => { throw new Error(`${kind} state unavailable: ENOTDIR`); },
+  );
   const diagnostics: string[] = [];
   const originalError = console.error;
   console.error = (...values: unknown[]) => diagnostics.push(values.join(" "));

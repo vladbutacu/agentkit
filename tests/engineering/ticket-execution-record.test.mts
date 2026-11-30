@@ -39,7 +39,7 @@ test("ticket record write removes its temporary file when publication fails", (t
   mkdirSync(path);
   const record = testRecord(path);
 
-  assert.throws(() => record.save({ status: "pending" }), /EISDIR|illegal operation/i);
+  assert.throws(() => record.save({ status: "pending" }), /EISDIR|EPERM|illegal operation/i);
   assert.deepEqual(readdirSync(root), ["record"]);
 });
 
