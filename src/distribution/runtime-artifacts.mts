@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { installerDependencyManifest, parseInstallerDependencies } from "../installer/updates/runtime-manifest.mjs";
+import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mjs";
 import { runtimeArtifacts } from "./runtime-inventory.mjs";
 
 const compiledRoot = new URL("../../", import.meta.url);
@@ -33,16 +32,11 @@ for (const [compiledPath, runtimePath, bundle, external] of runtimeArtifacts) {
     if (runtimePath === "hooks/runtime/install.mjs") {
       const metadata = Object.values(result.metafile.outputs).find((item) => item.entryPoint?.endsWith("src/installer/install.mjs"));
       if (!metadata) throw new Error("No installer bundle metadata produced");
-      const externalDependencies = [...new Set(metadata.imports.filter((item) => item.external && item.path.startsWith("."))
-        .map((item) => {
-          const dependency = resolve(dirname(runtimePath), item.path);
-          const relativePath = relative(fileURLToPath(checkoutRoot), dependency);
-          if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || relativePath.startsWith(sep)) {
-            throw new Error(`Installer runtime dependency escapes package: ${item.path}`);
-          }
-          return relativePath.split(sep).join("/");
-        }))].sort();
-      installerDependencies = parseInstallerDependencies(JSON.stringify(externalDependencies));
+      const externalDependencies = metadata.imports.filter((item) => item.external && item.path.startsWith("."));
+      if (externalDependencies.length) {
+        throw new Error(`Installer bundle must be self-contained: ${externalDependencies.map(({ path }) => path).join(", ")}`);
+      }
+      installerDependencies = [];
     }
   }
   contents = contents.replaceAll("\r\n", "\n");

@@ -204,21 +204,23 @@ test("OpenCode updates external XDG configuration and backs up changed bytes", (
   const kit = installerFixture(t);
   const external = join(kit.root, "external config");
   kit.env.XDG_CONFIG_HOME = external;
+  kit.env.PATH = "";
   const root = join(external, "opencode");
   const config = join(root, "opencode.json");
   const prose = join(root, "agentkit-prose.md");
   const source = join(kit.repo, "instructions", "global.md");
   put(source, "## Prose\n\nUse the first rule.\n");
+  putJson(config, { plugins: [] });
   const flags = ["--tools", "opencode", "--plugins", "none", "--delivery", "links"];
 
   assertSuccess(kit.invoke(...flags));
   const originalProse = readFileSync(prose, "utf8");
-  putJson(config, { plugin: [join(kit.data, "plugins", "stale")], instructions: [prose] });
+  putJson(config, { plugins: [join(kit.data, "plugins", "stale")], instructions: [prose] });
   const originalConfig = readFileSync(config, "utf8");
   put(source, "## Prose\n\nUse the updated rule.\n");
   assertSuccess(kit.invoke(...flags));
 
-  assert.deepEqual(readJson(config), { plugin: [], instructions: [prose] });
+  assert.deepEqual(readJson(config), { plugins: [join(kit.repo, "hooks", "opencode")], instructions: [prose] });
   assert.match(readFileSync(prose, "utf8"), /Use the updated rule/);
   const backups = join(kit.state, "backups");
   const contents = readdirSync(backups, { recursive: true, encoding: "utf8" })

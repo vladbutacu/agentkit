@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { readTargetSource } from "../../src/installer/files.mts";
 import { assertSuccess, installerFixture, put, putJson, snapshot } from "./installer-fixture.mts";
@@ -107,10 +107,13 @@ test("status rejects mutating installer actions before changing installed state"
 test("a failed automatic schedule leaves the delivery incomplete so setup asks again", (t) => {
   const kit = installerFixture(t);
   put(join(kit.repo, ".agentkit-package"), "agentkit\n");
-  const launchctl = join(kit.root, "launchctl");
-  put(launchctl, "#!/bin/sh\nif [ \"$1\" = bootstrap ]; then echo scheduler unavailable >&2; exit 1; fi\nexit 0\n");
-  chmodSync(launchctl, 0o755);
-  kit.env.PATH = `${kit.root}:${process.env.PATH}`;
+  const scheduler = process.platform === "darwin" ? "launchctl" : process.platform === "win32" ? "schtasks.cmd" : "systemctl";
+  const launcher = join(kit.root, scheduler);
+  put(launcher, process.platform === "win32"
+    ? "@echo off\r\necho scheduler unavailable 1>&2\r\nexit /b 1\r\n"
+    : "#!/bin/sh\necho scheduler unavailable >&2\nexit 1\n");
+  if (process.platform !== "win32") chmodSync(launcher, 0o755);
+  kit.env.PATH = [kit.root, process.env.PATH].filter(Boolean).join(delimiter);
 
   const failed = kit.invoke("--tools", "claude", "--plugins", "none", "--delivery", "links",
     "--instructions", "keep", "--auto-update");
