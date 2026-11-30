@@ -1,11 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import { isEngineeringMode, modeContext } from '../engineering/mode-policy.mjs';
+import { errorText } from '../runtime/value.mjs';
 
-const levels = new Map([
-  ['lite', 'Call out a smaller option when there is a meaningful tradeoff.'],
-  ['full', ''],
-  ['ultra', 'Question unnecessary scope before implementing.'],
-  ['off', ''],
-]);
 const keyFor = (sessionID: string) => `engineering-mode/${sessionID}`;
 
 type Pending<T> = T | Promise<T>;
@@ -28,23 +24,38 @@ interface OpenCodeContext {
 export default {
   id: 'agentkit',
   async setup({ session, storage, command }: OpenCodeContext) {
-    const rules = (await readFile(new URL('../../skills/engineering/references/engineering-mode.md', import.meta.url), 'utf8')).trim();
+    let rules: string | undefined;
 
     async function activeLevel(sessionID: string) {
+      const seen = new Set<string>();
       for (let current: string | undefined | null = sessionID; current;) {
+        if (seen.has(current)) break;
+        seen.add(current);
         const level = await storage.get(keyFor(current));
-        if (typeof level === "string" && levels.has(level)) return level;
-        current = (await session.get({ sessionID: current }))?.parentID;
+        if (isEngineeringMode(level)) return level;
+        try {
+          current = (await session.get({ sessionID: current }))?.parentID;
+        } catch {
+          break;
+        }
       }
       return 'full';
     }
 
     async function applyMode(event: SystemEvent) {
-      const level = await activeLevel(event.sessionID);
-      const text = level === 'off'
-        ? 'Agentkit engineering mode: off. Stop applying the previously injected mode.'
-        : [`Agentkit engineering mode: ${level}.`, rules, levels.get(level)].filter(Boolean).join('\n');
-      event.system.push({ type: 'text', text });
+      let level: string;
+      try {
+        level = await activeLevel(event.sessionID);
+        if (level === 'off') {
+          event.system.push({ type: 'text', text: modeContext(level, '') });
+          return;
+        }
+        rules ??= (await readFile(new URL('../../skills/engineering/references/engineering-mode.md', import.meta.url), 'utf8')).trim();
+        event.system.push({ type: 'text', text: modeContext(level, rules) });
+      } catch (error) {
+        console.error(`OpenCode could not prepare Agentkit engineering context: ${errorText(error)}`);
+        return;
+      }
     }
 
     await session.hook('context', applyMode);
@@ -54,7 +65,7 @@ export default {
       description: 'Set the engineering mode for this session',
       async execute({ sessionID, prompt }) {
         const level = prompt.text?.trim();
-        if (!level || !levels.has(level)) throw new Error('Use /engineering-mode lite, full, ultra, or off.');
+        if (!isEngineeringMode(level)) throw new Error('Use /engineering-mode lite, full, ultra, or off.');
         await storage.set(keyFor(sessionID), level);
       },
     }));

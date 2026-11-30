@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { executable } from "../../src/installer/paths.mts";
+import { executable } from "../../hooks/runtime/process.mjs";
 import { installerFixture, put } from "./installer-fixture.mts";
+import { isolatedGitEnvironment } from "../git-fixture.mts";
 
 const installer = fileURLToPath(new URL("../../hooks/runtime/install.mjs", import.meta.url));
 
@@ -17,9 +18,10 @@ test("an update requiring a newer runtime leaves the installed revision in place
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const origin = join(root, "origin");
   const local = join(root, "installed");
+  const gitEnv = isolatedGitEnvironment(join(root, "git-global", "config"));
   mkdirSync(origin);
   const git = (cwd: string, ...args: string[]) => {
-    const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+    const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: gitEnv });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
@@ -28,6 +30,7 @@ test("an update requiring a newer runtime leaves the installed revision in place
   git(origin, "init", "-b", "main");
   mkdirSync(join(origin, "hooks", "runtime"), { recursive: true });
   copyFileSync(installer, join(origin, "hooks", "runtime", "install.mjs"));
+  copyFileSync(new URL("../../hooks/runtime/process.mjs", import.meta.url), join(origin, "hooks", "runtime", "process.mjs"));
   writeFileSync(join(origin, ".node-version"), "26.13.1\n");
   git(origin, "add", ".");
   commit("old release");
@@ -39,7 +42,7 @@ test("an update requiring a newer runtime leaves the installed revision in place
   git(origin, "tag", "v2.0.0");
 
   const update = spawnSync(process.execPath, [join(local, "hooks", "runtime", "install.mjs"), "--update"], {
-    encoding: "utf8", cwd: local,
+    encoding: "utf8", cwd: local, env: gitEnv,
   });
   assert.equal(update.status, 1, update.stderr);
   assert.match(update.stderr, /v2\.0\.0 requires Node\.js 90\.1\.0/);
@@ -103,6 +106,7 @@ function automaticUpdateFixture(t: Parameters<typeof installerFixture>[0], relea
   kit.init(origin);
   put(join(origin, ".node-version"), "26.13.1\n");
   put(join(origin, entry), "// old installer\n");
+  put(join(origin, "hooks/runtime/install-dependencies.json"), "[]\n");
   const previous = kit.commit(origin, "previous release");
   kit.git(origin, "tag", "v1.0.0");
   const repo = kit.repo + "-installed";
@@ -110,41 +114,51 @@ function automaticUpdateFixture(t: Parameters<typeof installerFixture>[0], relea
   kit.git(kit.root, "clone", ...cloneArgs, origin, repo);
   kit.git(repo, "checkout", "--detach", "v1.0.0");
   put(join(origin, entry), `
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 const supportedOptions = { "refresh-native": { type: "boolean" }, "run-auto-update": { type: "boolean" } };
 if (process.argv.includes("--help")) {
   console.log("Options: " + Object.keys(supportedOptions).map((name) => "--" + name).join(" "));
   process.exit(0);
 }
-appendFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT, JSON.stringify(process.argv.slice(2)) + "\\n");
-if (process.env.AGENTKIT_TEST_UPDATE_HOLD === "true") {
-  await new Promise((done) => setTimeout(done, 2000));
-  writeFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT + ".done", "");
+if (process.env.AGENTKIT_TEST_INSTALLER_READY && process.env.AGENTKIT_TEST_INSTALLER_RELEASE) {
+  writeFileSync(process.env.AGENTKIT_TEST_INSTALLER_READY, String(process.pid));
+  while (!existsSync(process.env.AGENTKIT_TEST_INSTALLER_RELEASE)) await new Promise((done) => setTimeout(done, 20));
 }
+appendFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT, JSON.stringify(process.argv.slice(2)) + "\\n");
+if (process.env.AGENTKIT_TEST_INSTALLER_DONE) writeFileSync(process.env.AGENTKIT_TEST_INSTALLER_DONE, "done");
 process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
 `);
   const latest = kit.commit(origin, "latest release");
   kit.git(origin, "tag", "v2.0.0");
   put(join(origin, "unreleased.txt"), "Development work.\n");
   const unreleased = kit.commit(origin, "unreleased work");
-  const builtUpdater = new URL("../../.typescript-build/src/installer/update.mjs", import.meta.url).href;
+  const builtUpdater = new URL("../../.typescript-build/src/installer/updates/update.mjs", import.meta.url).href;
+  const builtValues = new URL("../../.typescript-build/hooks/runtime/value.mjs", import.meta.url).href;
+  let selectedHosts = ["codex", "cursor"];
   const args = [
     "--input-type=module", "-e",
-    `import { update } from ${JSON.stringify(builtUpdater)}; try {
+    `import { update } from ${JSON.stringify(builtUpdater)}; import { errorText } from ${JSON.stringify(builtValues)}; try {
       process.exitCode = await update(process.argv[1], {
-        automatic: true, state: process.argv[2], tools: ["codex", "cursor"],
+        automatic: true, state: process.argv[2], tools: JSON.parse(process.env.AGENTKIT_TEST_HOSTS ?? "[]"),
+        loadTools: () => JSON.parse(process.env.AGENTKIT_TEST_HOSTS ?? "[]"),
       });
-    } catch (error) { console.error(error.message); process.exitCode = 1; }`,
+    } catch (error) { console.error(errorText(error)); process.exitCode = 1; }`,
     repo, kit.state,
   ];
+  const manualArgs = [...args];
+  manualArgs[2] = manualArgs[2]!.replace("automatic: true", "automatic: false");
   const options = (extraEnv: NodeJS.ProcessEnv) => ({
-    env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: receipt, ...extraEnv }, cwd: repo, encoding: "utf8" as const,
+    env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: receipt, AGENTKIT_TEST_HOSTS: JSON.stringify(selectedHosts), ...extraEnv }, cwd: repo, encoding: "utf8" as const,
+  });
+  const start = (extraEnv: NodeJS.ProcessEnv = {}) => spawn(process.execPath, args, {
+    cwd: repo, env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: receipt, AGENTKIT_TEST_HOSTS: JSON.stringify(selectedHosts), ...extraEnv }, stdio: ["ignore", "pipe", "pipe"],
   });
   const invoke = (extraEnv: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, args, options(extraEnv));
-  const start = (extraEnv: NodeJS.ProcessEnv) => spawn(process.execPath, args, options(extraEnv));
+  const invokeManual = (extraEnv: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, manualArgs, options(extraEnv));
   const receipts = () => existsSync(receipt) ? readFileSync(receipt, "utf8").trim().split("\n")
     .map((line) => JSON.parse(line) as string[]) : [];
-  return { ...kit, repo, origin, previous, latest, unreleased, invoke, start, receipts, finished: receipt + ".done" };
+  const setHosts = (hosts: string[]) => { selectedHosts = hosts; };
+  return { ...kit, repo, origin, previous, latest, unreleased, invoke, invokeManual, start, receipts, setHosts };
 }
 
 test("automatic update installs the published stable tag and refreshes only the selected hosts", (t) => {
@@ -159,6 +173,38 @@ test("automatic update installs the published stable tag and refreshes only the 
   assert.deepEqual(kit.receipts(), [["--tools", "codex,cursor", "--refresh-native"]]);
   assert.equal(kit.invoke().status, 0);
   assert.equal(kit.receipts().length, 1);
+});
+
+test("manual update selects the same stable release as scheduled updates", (t) => {
+  const kit = automaticUpdateFixture(t);
+  kit.git(kit.origin, "tag", "v3.0.0-rc.1", kit.unreleased);
+  const builtUpdater = new URL("../../.typescript-build/src/installer/updates/update.mjs", import.meta.url).href;
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e",
+    `import { update } from ${JSON.stringify(builtUpdater)}; process.exitCode = await update(process.argv[1]);`, kit.repo], {
+    cwd: kit.repo,
+    env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: join(kit.root, "manual-update.jsonl") },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
+});
+
+test("manual Git update retries the failed release with its original hosts", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const failed = kit.invokeManual({ AGENTKIT_TEST_UPDATE_FAIL: "true" });
+  assert.equal(failed.status, 7, failed.stdout + failed.stderr);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
+  kit.git(kit.origin, "tag", "v3.0.0", kit.unreleased);
+  kit.setHosts([]);
+
+  const retried = kit.invokeManual();
+  assert.equal(retried.status, 0, retried.stdout + retried.stderr);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
+  assert.deepEqual(kit.receipts(), [
+    ["--tools", "codex,cursor", "--refresh-native"],
+    ["--tools", "codex,cursor", "--refresh-native"],
+  ]);
+  assert.equal(readdirSync(kit.state).some((name) => name.startsWith("pending-update-")), false);
 });
 
 test("automatic update leaves a modified or branch checkout untouched", (t) => {
@@ -198,6 +244,11 @@ test("an automatic update that fails to refresh hosts retries the installed rele
   const failed = kit.invoke({ AGENTKIT_TEST_UPDATE_FAIL: "true" });
   assert.equal(failed.status, 7, failed.stdout + failed.stderr);
   assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
+  const pendingName = readdirSync(kit.state).find((name) => name.startsWith("pending-update-"));
+  assert.ok(pendingName);
+  const pending = JSON.parse(readFileSync(join(kit.state, pendingName), "utf8"));
+  assert.deepEqual(pending.tools, ["codex", "cursor"]);
+  kit.setHosts([]);
   assert.equal(kit.invoke().status, 0);
   assert.equal(kit.invoke().status, 0);
   assert.deepEqual(kit.receipts(), [
@@ -206,19 +257,163 @@ test("an automatic update that fails to refresh hosts retries the installed rele
   ]);
 });
 
-test("a second automatic update leaves the running installer alone", async (t) => {
+test("an automatic update without saved hosts cannot start a fresh refresh", (t) => {
   const kit = automaticUpdateFixture(t);
-  const first = kit.start({ AGENTKIT_TEST_UPDATE_HOLD: "true" });
-  t.after(() => { if (first.exitCode === null) first.kill(); });
-  const exited = once(first, "close");
-  const deadline = Date.now() + 5_000;
-  while (!kit.receipts().length && Date.now() < deadline) await delay(20);
-  assert.equal(kit.receipts().length, 1, "first updater entered the installer");
-  const second = kit.invoke();
-  assert.equal(second.status, 0, second.stdout + second.stderr);
-  assert.match(second.stdout, /already running/i);
-  assert.deepEqual(await exited, [0, null]);
-  assert.equal(kit.receipts().length, 1);
+  kit.setHosts([]);
+  const before = kit.git(kit.repo, "rev-parse", "HEAD");
+  const result = kit.invoke();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /valid saved Agentkit host selections/);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), before);
+  assert.deepEqual(kit.receipts(), []);
+  assert.equal(readdirSync(kit.state).some((name) => name.startsWith("pending-update-")), false);
+});
+
+test("automatic updates reject malformed or unrelated pending host selections", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const name = `pending-update-${createHash("sha256").update(kit.repo).digest("hex")}`;
+  const path = join(kit.state, name);
+  const head = kit.git(kit.repo, "rev-parse", "HEAD");
+  put(path, JSON.stringify({ version: 1, repo: kit.repo + "-other", commit: kit.latest, tools: ["codex"] }));
+  const unrelated = kit.invoke();
+  assert.equal(unrelated.status, 1);
+  assert.match(unrelated.stderr, /does not match this installation/);
+  assert.ok(unrelated.stderr.includes(path));
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), head);
+  put(path, JSON.stringify({ version: 1, repo: kit.repo, commit: "bad", tools: ["codex"] }));
+  const malformed = kit.invoke();
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /does not match this installation/);
+  assert.ok(malformed.stderr.includes(path));
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), head);
+  for (const tools of [["unknown"], ["codex", "codex"], []]) {
+    put(path, JSON.stringify({ version: 1, repo: kit.repo, commit: kit.latest, tools }));
+    const invalidTools = kit.invoke();
+    assert.equal(invalidTools.status, 1);
+    assert.match(invalidTools.stderr, /does not match this installation/);
+    assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), head);
+  }
+});
+
+test("invalid pending update records identify their path and preserve the checkout", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const path = join(kit.state, `pending-update-${createHash("sha256").update(kit.repo).digest("hex")}`);
+  const head = kit.git(kit.repo, "rev-parse", "HEAD");
+  mkdirSync(path, { recursive: true });
+  const directory = kit.invoke();
+  assert.equal(directory.status, 1);
+  assert.ok(directory.stderr.includes(path));
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), head);
+  rmSync(path, { recursive: true });
+
+  put(path, "{");
+  const malformed = kit.invoke();
+  assert.equal(malformed.status, 1);
+  assert.ok(malformed.stderr.includes(path));
+  assert.match(malformed.stderr, /Caused by: Expected property name/);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), head);
+
+  put(path, JSON.stringify({ version: 1, repo: kit.repo + "-other", commit: kit.latest, tools: ["codex"] }));
+  const mismatched = kit.invoke();
+  assert.equal(mismatched.status, 1);
+  assert.ok(mismatched.stderr.includes(path));
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), head);
+  assert.deepEqual(kit.receipts(), []);
+});
+
+test("legacy pending commits retry with fresh validated host selections", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const name = `pending-update-${createHash("sha256").update(kit.repo).digest("hex")}`;
+  put(join(kit.state, name), kit.latest);
+  kit.setHosts(["claude"]);
+  const result = kit.invoke();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
+  assert.deepEqual(kit.receipts(), [["--tools", "claude", "--refresh-native"]]);
+});
+
+test("an installer lease survives its killed updater and blocks contenders until it exits", {
+  skip: process.platform === "win32",
+}, async (t) => {
+  const kit = automaticUpdateFixture(t);
+  const ready = join(kit.root, "installer.ready");
+  const done = join(kit.root, "installer.done");
+  const releaseDirectory = mkdtempSync(join(tmpdir(), "agentkit-installer-release-"));
+  const release = join(releaseDirectory, "release");
+  let installerPid = 0;
+  const updater = kit.start({ AGENTKIT_TEST_INSTALLER_READY: ready, AGENTKIT_TEST_INSTALLER_RELEASE: release,
+    AGENTKIT_TEST_INSTALLER_DONE: done });
+  const updaterExit = new Promise((resolve) => updater.once("exit", (code, signal) => resolve({ code, signal })));
+  updater.stdout?.resume();
+  updater.stderr?.resume();
+  t.after(async () => {
+    writeFileSync(release, "");
+    if (updater.exitCode === null && updater.signalCode === null) {
+      updater.kill("SIGKILL");
+      await new Promise<void>((resolve) => updater.once("exit", () => resolve()));
+    }
+    const childDeadline = Date.now() + 5_000;
+    const installerRunning = () => {
+      try {
+        process.kill(installerPid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    while (installerPid && installerRunning() && Date.now() < childDeadline) await delay(20);
+    if (installerPid && installerRunning()) process.kill(installerPid, "SIGKILL");
+    rmSync(releaseDirectory, { recursive: true, force: true });
+  });
+
+  const deadline = Date.now() + 15_000;
+  while (!existsSync(ready) && Date.now() < deadline) await delay(20);
+  assert.equal(existsSync(ready), true, "the production installer claimed its lease");
+  installerPid = Number(readFileSync(ready, "utf8"));
+  assert.ok(Number.isSafeInteger(installerPid) && installerPid > 0);
+  const invokeBounded = async () => {
+    const child = kit.start();
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+    const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
+      child.once("exit", (code, signal) => resolve({ code, signal })));
+    const result = await Promise.race([exited, delay(5_000).then(() => undefined)]);
+    if (!result) {
+      child.kill("SIGKILL");
+      await exited;
+      return { status: null, stdout, stderr, error: new Error("update contender exceeded its deadline") };
+    }
+    return { status: result.code, stdout, stderr, error: undefined };
+  };
+  const whileOwned = await invokeBounded();
+  assert.equal(whileOwned.error, undefined, "a contender should finish before its deadline");
+  assert.equal(whileOwned.status, 0, whileOwned.stdout + whileOwned.stderr);
+  assert.match(whileOwned.stdout, /already running/i);
+
+  updater.kill("SIGKILL");
+  assert.deepEqual(await updaterExit, { code: null, signal: "SIGKILL" });
+  const whileOrphaned = await invokeBounded();
+  assert.equal(whileOrphaned.error, undefined, "a contender should finish before its deadline");
+  assert.equal(whileOrphaned.status, 0, whileOrphaned.stdout + whileOrphaned.stderr);
+  assert.match(whileOrphaned.stdout, /already running/i);
+  assert.equal(kit.receipts().length, 0);
+
+  writeFileSync(release, "");
+  const completionDeadline = Date.now() + 5_000;
+  while (!existsSync(done) && Date.now() < completionDeadline) await delay(20);
+  assert.ok(existsSync(done), "the installer should finish after its release signal");
+  const childDeadline = Date.now() + 5_000;
+  const installerRunning = () => {
+    try { process.kill(installerPid, 0); return true; }
+    catch { return false; }
+  };
+  while (installerRunning() && Date.now() < childDeadline) await delay(20);
+  assert.equal(installerRunning(), false, "the installer process should exit before retry");
+  const retry = await invokeBounded();
+  assert.equal(retry.status, 0, retry.stdout + retry.stderr);
+  assert.equal(kit.receipts().length, 2);
 });
 
 test("automatic update resolves origin main in a single-tag install", (t) => {
@@ -250,29 +445,6 @@ test("automatic update refuses broken and incompatible installers before checkou
   assert.deepEqual(kit.receipts(), []);
 });
 
-test("an automatic update waits while an orphaned installer is still running", {
-  skip: process.platform === "win32",
-}, async (t) => {
-  const kit = automaticUpdateFixture(t);
-  const first = kit.start({ AGENTKIT_TEST_UPDATE_HOLD: "true" });
-  t.after(() => { if (first.exitCode === null && first.signalCode === null) first.kill(); });
-  const exited = once(first, "exit");
-  const deadline = Date.now() + 5_000;
-  while (!kit.receipts().length && Date.now() < deadline) await delay(20);
-  assert.equal(kit.receipts().length, 1, "first updater entered the installer");
-  first.kill("SIGKILL");
-  await exited;
-  const second = kit.invoke();
-  const installerDeadline = Date.now() + 15_000;
-  while (!existsSync(kit.finished) && Date.now() < installerDeadline) await delay(20);
-  assert.ok(existsSync(kit.finished), "orphaned installer completed");
-  assert.equal(second.status, 0, second.stdout + second.stderr);
-  assert.match(second.stdout, /already running/i);
-  assert.equal(kit.receipts().length, 1);
-  assert.equal(kit.invoke().status, 0);
-  assert.equal(kit.receipts().length, 2);
-});
-
 test("automatic update checks installer imports before replacing the running release", (t) => {
   const kit = automaticUpdateFixture(t);
   put(join(kit.origin, "hooks", "runtime", "install.mjs"), `
@@ -288,6 +460,98 @@ console.log("Options: --refresh-native --run-auto-update");
   assert.match(result.stderr, /v3\.0\.0.*installer could not start/i);
   assert.match(result.stderr, /missing\.mjs/);
   assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.previous);
+});
+
+test("automatic installer preflight preserves import failures when staging cleanup also fails", (t) => {
+  const kit = automaticUpdateFixture(t);
+  put(join(kit.origin, "hooks/runtime/install.mjs"), 'import "./missing.mjs";\nconsole.log("Options: --refresh-native --run-auto-update");\n');
+  kit.commit(kit.origin, "installer import failure");
+  kit.git(kit.origin, "tag", "v3.0.0");
+  const preload = join(kit.root, "fail-check-cleanup.mjs");
+  put(preload, `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const remove = fs.rmSync;
+fs.rmSync = (path, options) => String(path).includes("agentkit-upgrade-check-")
+  ? (() => { throw new Error("check cleanup refused"); })()
+  : remove(path, options);
+syncBuiltinESMExports();
+`);
+  const result = kit.invoke({ NODE_OPTIONS: `--import="${preload}"` });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Operation and cleanup failed at automatic installer check/);
+  assert.match(result.stderr, /missing\.mjs/);
+  assert.match(result.stderr, /check cleanup refused/);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.previous);
+});
+
+test("update lock candidate cleanup failures remain visible", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const preload = join(kit.root, "fail-lock-cleanup.mjs");
+  put(preload, `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const remove = fs.rmSync;
+fs.rmSync = (path, options) => String(path).includes(".update-lock-")
+  ? (() => { throw new Error("lock cleanup refused"); })()
+  : remove(path, options);
+const rename = fs.renameSync;
+fs.renameSync = (from, to) => String(from).includes(".update-lock-") && String(to).endsWith("update.lock")
+  ? (() => { throw new Error("lock claim refused"); })()
+  : rename(from, to);
+syncBuiltinESMExports();
+`);
+  const before = kit.git(kit.repo, "rev-parse", "HEAD");
+  const result = kit.invoke({ NODE_OPTIONS: `--import="${preload}"` });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Operation and cleanup failed at update lock candidate/);
+  assert.match(result.stderr, /lock claim refused/);
+  assert.match(result.stderr, /lock cleanup refused/);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), before);
+});
+
+test("automatic update probes an installer with its declared runtime dependency tree", (t) => {
+  const kit = automaticUpdateFixture(t);
+  copyFileSync(new URL("../../hooks/runtime/process.mjs", import.meta.url), join(kit.origin, "hooks/runtime/process.mjs"));
+  put(join(kit.origin, "hooks/runtime/install-dependencies.json"), JSON.stringify([
+    "hooks/runtime/process.mjs", "hooks/runtime/helpers/startup.mjs", "hooks/runtime/helpers/nested.mjs",
+  ]));
+  put(join(kit.origin, "hooks/runtime/helpers/startup.mjs"), 'import "./nested.mjs";\n');
+  put(join(kit.origin, "hooks/runtime/helpers/nested.mjs"), "export {};\n");
+  put(join(kit.origin, "hooks/runtime/install.mjs"), `
+import { appendFileSync } from "node:fs";
+import "./helpers/startup.mjs";
+if (process.argv.includes("--help")) console.log("Options: --refresh-native --run-auto-update");
+else appendFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT, JSON.stringify(process.argv.slice(2)) + "\\n");
+`);
+  kit.commit(kit.origin, "installer with its sibling runtime module");
+  const latest = kit.git(kit.origin, "rev-parse", "HEAD");
+  kit.git(kit.origin, "tag", "v3.0.0");
+
+  const result = kit.invoke();
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), latest);
+  assert.deepEqual(kit.receipts(), [["--tools", "codex,cursor", "--refresh-native"]]);
+});
+
+test("a Git file read failure does not select the legacy updater or change HEAD", (t) => {
+  const kit = automaticUpdateFixture(t);
+  kit.git(kit.origin, "tag", "v3.0.0", kit.latest);
+  const before = kit.git(kit.repo, "rev-parse", "HEAD");
+  const realGit = executable("git");
+  assert.ok(realGit);
+  const bin = join(kit.root, "failing-git");
+  mkdirSync(bin);
+  put(join(bin, "git"), `#!/bin/sh\ncase " $* " in *" show "*) echo "simulated git show failure" >&2; exit 2;; esac\nexec ${JSON.stringify(realGit)} "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  kit.env.PATH = `${bin}:${process.env.PATH}`;
+
+  const result = kit.invoke();
+
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /simulated git show failure/);
+  assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), before);
 });
 
 test("automatic update rejects an installer whose help omits the scheduled option", (t) => {

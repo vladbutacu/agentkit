@@ -1,7 +1,6 @@
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
 import { resolved, within } from "./files.mts";
-export { executable } from "../../hooks/runtime/process.mjs";
 
 function customKiroProfile(home: string, configured: string | undefined): string | undefined {
   if (!configured || !isAbsolute(configured)) return undefined;
@@ -30,11 +29,20 @@ export function installPaths(repo: string) {
     opencode: join(config, "opencode"),
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
-  return { repo, home, config, state, data, codex, claude, tools, ...(kiroCliProfile ? { kiroCliProfile } : {}) };
+  return { repo, home, config, state, data, tools, ...(kiroCliProfile ? { kiroCliProfile } : {}) };
 }
 
+export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode"] as const;
+export type Tool = typeof tools[number];
 export type InstallPaths = ReturnType<typeof installPaths>;
-export type Tool = keyof InstallPaths["tools"];
+
+export function isTool(value: unknown): value is Tool {
+  return typeof value === "string" && (tools as readonly string[]).includes(value);
+}
+
+export function validToolSelection(value: unknown): value is Tool[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isTool) && new Set(value).size === value.length;
+}
 
 export function requirePermanentSource({ repo, home }: InstallPaths): void {
   const source = resolved(repo);

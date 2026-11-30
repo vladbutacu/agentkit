@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,12 +10,19 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
 import { recordHook } from "../../hooks/telemetry/record.mts";
+import { isDashboardCommand } from "../../hooks/telemetry/commands.mts";
 import { iterateEvents, readEvents, readRetention, setRetention, writeEvents } from "../../hooks/telemetry/store.mts";
 
 const entry = fileURLToPath(new URL("../../hooks/telemetry/record.mts", import.meta.url));
 const skill = fileURLToPath(new URL("../../skills/engineering/SKILL.md", import.meta.url));
 const run = promisify(execFile);
 const day = 86_400_000;
+
+test("dashboard command aliases share one normalized predicate", () => {
+  assert.equal(isDashboardCommand(" /AGENTKIT-DASHBOARD "), true);
+  assert.equal(isDashboardCommand("Open Agentkit Dashboard"), true);
+  assert.equal(isDashboardCommand("show agentkit stats"), false);
+});
 
 function directory(t: TestContext) {
   const path = mkdtempSync(join(tmpdir(), "agentkit-telemetry-"));
@@ -43,6 +50,97 @@ test("persists only projected activity and hashes raw host identifiers", (t) => 
   assert.match(events[1]!.key!, /^[a-f\d]{64}$/);
   assert.equal(events[0]!.key, events[2]!.key);
   assert.doesNotMatch(readFileSync(join(stateDirectory, "telemetry.sqlite"), "utf8"), /secret|transcript\.jsonl/);
+});
+
+test("read-only telemetry queries leave an absent store absent", (t) => {
+  const stateDirectory = directory(t);
+  rmSync(stateDirectory, { recursive: true, force: true });
+  assert.deepEqual(readEvents({}, stateDirectory), []);
+  assert.equal(readRetention(stateDirectory), null);
+  assert.equal(existsSync(stateDirectory), false);
+});
+
+test("telemetry reads reject a redirected store directory", (t) => {
+  const root = directory(t);
+  const target = join(root, "target");
+  const redirected = join(root, "redirected");
+  writeEvents([{ host: "codex", session: "one", kind: "tool", at: 1 }], target);
+  symlinkSync(target, redirected, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(() => readEvents({}, redirected), /unsafe telemetry state permissions/);
+});
+
+test("telemetry reads reject enum values outside the event contract", (t) => {
+  const stateDirectory = directory(t);
+  writeEvents([{ host: "codex", session: "one", kind: "tool", at: 1 }], stateDirectory);
+  const db = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
+  db.prepare("UPDATE events SET kind = 'unknown'").run();
+  db.close();
+  assert.throws(() => readEvents({}, stateDirectory), /Invalid telemetry event row/);
+});
+
+test("telemetry validates every write batch before opening the store", (t) => {
+  const root = directory(t);
+  const stateDirectory = join(root, "state");
+  const valid = { host: "codex", session: "test", kind: "tool", at: 1 } as const;
+  for (const [field, value] of [["at", Number.MAX_SAFE_INTEGER + 1], ["at", 8_640_000_000_000_001],
+    ["durationMs", Infinity], ["tokens", 1.5]] as const) {
+    assert.throws(() => writeEvents([valid, { ...valid, at: 2, [field]: value }], stateDirectory),
+      new RegExp(`${field} must be a valid timestamp|${field} must be a safe integer`));
+    assert.equal(existsSync(stateDirectory), false, field);
+  }
+  for (const [field, value] of [["session", 1], ["name", 1], ["key", 1]] as const) {
+    assert.throws(() => writeEvents([{ ...valid, [field]: value } as never], stateDirectory), /must be strings/);
+    assert.equal(existsSync(stateDirectory), false, field);
+  }
+  writeEvents([valid, { ...valid, at: 8_640_000_000_000_000, durationMs: Number.MAX_SAFE_INTEGER,
+    tokens: Number.MAX_SAFE_INTEGER }], stateDirectory);
+  assert.equal(readEvents({}, stateDirectory).length, 2);
+});
+
+test("telemetry transaction preserves the write and rollback failures", (t) => {
+  const stateDirectory = directory(t);
+  writeEvents([{ host: "codex", session: "session", kind: "tool", at: Date.now() }], stateDirectory);
+  const database = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
+  database.exec("CREATE TRIGGER reject_event BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'write refused'); END");
+  database.close();
+  const originalExec = DatabaseSync.prototype.exec;
+  const rollbackFailure = new Error("rollback refused");
+  DatabaseSync.prototype.exec = function (statement: string) {
+    if (statement === "ROLLBACK") throw rollbackFailure;
+    return originalExec.call(this, statement);
+  };
+  t.after(() => { DatabaseSync.prototype.exec = originalExec; });
+  assert.throws(() => writeEvents([{ host: "codex", session: "session", kind: "tool", at: Date.now() }], stateDirectory),
+    (error) => error instanceof AggregateError && error.errors.length === 2 && error.errors[1] === rollbackFailure &&
+      error.errors[0] instanceof Error && /write refused/.test(error.errors[0].message));
+});
+
+test("telemetry rejects negative event measurements before opening the store", (t) => {
+  const stateDirectory = join(directory(t), "state");
+  const valid = { host: "codex", session: "test", kind: "tool", at: 1 } as const;
+  for (const [field, value] of [["at", -1], ["durationMs", -1], ["tokens", -1]] as const) {
+    assert.throws(() => writeEvents([valid, { ...valid, at: 2, [field]: value }], stateDirectory),
+      new RegExp(`${field} must be (?:a valid timestamp|a safe integer >= 0)`));
+    assert.equal(existsSync(stateDirectory), false, field);
+  }
+});
+
+test("telemetry rejects enum values before persisting any event in a batch", (t) => {
+  const stateDirectory = directory(t);
+  const at = Date.now();
+  assert.throws(() => writeEvents([
+    { at, host: "codex", session: "session", kind: "turn", phase: "start" },
+    { at: at + 1, host: "codex", session: "session", kind: "turn", phase: "bogus" } as never,
+  ], stateDirectory), /Invalid telemetry event 1: phase/);
+  assert.deepEqual(readEvents({}, stateDirectory), []);
+});
+
+test("the recorder timestamp override uses the same safe-integer write contract", (t) => {
+  const stateDirectory = join(directory(t), "state");
+  assert.throws(() => recordHook("codex", { session_id: "chat", hook_event_name: "SessionStart" }, {
+    at: Number.MAX_SAFE_INTEGER + 1, stateDirectory,
+  }), /at must be a valid timestamp/);
+  assert.equal(existsSync(stateDirectory), false);
 });
 
 test("counts confirmed Claude skills and named commands without inferring from a prompt", (t) => {
@@ -140,8 +238,12 @@ test("retains history by default and applies a persisted retention cutoff only w
   setRetention(2, stateDirectory);
   assert.equal(readRetention(stateDirectory), 2);
   assert.deepEqual(readEvents({}, stateDirectory).map(({ at }) => at), [now - 2 * day, now - day]);
+  using db = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
+  db.prepare("INSERT INTO events (at, host, session, kind) VALUES (?, 'codex', 'test', 'skill')").run(now - 720 * day);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM events").get()?.count, 3);
   clock.mock.mockImplementation(() => now + 1);
   assert.deepEqual(readEvents({}, stateDirectory).map(({ at }) => at), [now - day]);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM events").get()?.count, 3);
   writeEvents([{ ...base, at: now - 720 * day }], stateDirectory);
   assert.equal(readEvents({}, stateDirectory).length, 1);
   assert.throws(() => setRetention(0, stateDirectory));
@@ -149,6 +251,93 @@ test("retains history by default and applies a persisted retention cutoff only w
   writeEvents([{ ...base, at: now - 720 * day }], stateDirectory);
   assert.equal(readRetention(stateDirectory), null);
   assert.equal(readEvents({}, stateDirectory).length, 2);
+});
+
+test("refuses telemetry state with permissions shared with other users", { skip: process.platform === "win32" }, (t) => {
+  const stateDirectory = directory(t);
+  readRetention(stateDirectory);
+  chmodSync(stateDirectory, 0o750);
+
+  assert.throws(() => readRetention(stateDirectory), /unsafe telemetry state permissions/);
+});
+
+test("retention reads fail clearly when the singleton setting is missing", (t) => {
+  const stateDirectory = directory(t);
+  writeEvents([{ host: "codex", session: "test", kind: "turn", at: Date.now() }], stateDirectory);
+  using db = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
+  db.exec("DELETE FROM settings WHERE id = 1");
+  assert.throws(() => readRetention(stateDirectory), /retention setting is missing or invalid/);
+});
+
+test("telemetry readers wait for a first writer to publish schema version one", async (t) => {
+  const stateDirectory = directory(t);
+  const path = join(stateDirectory, "telemetry.sqlite");
+  const signal = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(`
+    const { parentPort, workerData } = require("node:worker_threads");
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(workerData.path);
+    parentPort.postMessage("created");
+    const signal = new Int32Array(workerData.signal);
+    if (Atomics.wait(signal, 0, 0, 5000) === "timed-out") throw new Error("reader did not release schema writer");
+    db.exec("CREATE TABLE settings (id INTEGER PRIMARY KEY, retention_days INTEGER); INSERT INTO settings VALUES (1, NULL); PRAGMA user_version = 1;");
+    db.close();
+  `, { eval: true, workerData: { path, signal: signal.buffer } });
+  let workerExited = false;
+  worker.once("exit", () => { workerExited = true; });
+  t.after(async () => {
+    if (!workerExited) await worker.terminate();
+  });
+  let messageTimeout: NodeJS.Timeout;
+  await Promise.race([
+    once(worker, "message"),
+    new Promise<never>((_, reject) => {
+      messageTimeout = setTimeout(() => reject(new Error("schema writer did not create the database in time")), 5_000);
+      messageTimeout.unref();
+    }),
+  ]).finally(() => clearTimeout(messageTimeout!));
+  chmodSync(path, 0o600);
+  const originalWait = Atomics.wait;
+  let observedRetry = false;
+  Atomics.wait = ((array: Int32Array, index: number, value: number, timeout?: number) => {
+    observedRetry = true;
+    Atomics.store(signal, 0, 1);
+    Atomics.notify(signal, 0);
+    return originalWait(array, index, value, timeout);
+  }) as typeof Atomics.wait;
+  try {
+    assert.equal(readRetention(stateDirectory), null);
+  } finally {
+    Atomics.wait = originalWait;
+  }
+  assert.equal(observedRetry, true, "reader should retry after observing schema version zero");
+  let exitTimeout: NodeJS.Timeout;
+  const [exitCode] = await Promise.race([
+    once(worker, "exit"),
+    new Promise<never>((_, reject) => {
+      exitTimeout = setTimeout(() => reject(new Error("schema writer did not exit in time")), 5_000);
+      exitTimeout.unref();
+    }),
+  ]).finally(() => clearTimeout(exitTimeout!)) as [number];
+  assert.equal(exitCode, 0);
+});
+
+test("telemetry readers bound a database that remains at schema version zero", (t) => {
+  const stateDirectory = directory(t);
+  const path = join(stateDirectory, "telemetry.sqlite");
+  new DatabaseSync(path).close();
+  chmodSync(path, 0o600);
+  assert.throws(() => readRetention(stateDirectory), /initialization did not finish before the read deadline/);
+});
+
+test("legacy event timestamps outside the JavaScript Date range are omitted from reads", (t) => {
+  const stateDirectory = directory(t);
+  writeEvents([{ host: "codex", session: "extreme", kind: "tool", phase: "end", at: 1 }], stateDirectory);
+  const db = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
+  db.prepare("UPDATE events SET at = ?").run(8_640_000_000_000_001);
+  db.close();
+  const events = readEvents({ host: "codex", session: "extreme" }, stateDirectory);
+  assert.equal(events.length, 0);
 });
 
 test("a dashboard scan does not block a hook recording a new event", (t) => {
@@ -183,6 +372,7 @@ test("initialization retries when another connection holds the first write lock"
   const worker = new Worker(`
     const { parentPort, workerData } = require("node:worker_threads");
     const { DatabaseSync } = require("node:sqlite");
+    require("node:fs").closeSync(require("node:fs").openSync(workerData.path, "wx", 0o600));
     const db = new DatabaseSync(workerData.path);
     db.exec("PRAGMA journal_mode = WAL; BEGIN IMMEDIATE");
     const signal = new Int32Array(workerData.signal);

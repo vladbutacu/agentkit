@@ -1,7 +1,50 @@
-const byId = (id) => document.getElementById(id);
+// @ts-check
+import { isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
+
+/** @typedef {import("./contracts.mjs").OverviewResponse} OverviewResponse */
+/** @typedef {import("./contracts.mjs").SessionSummary} SessionSummary */
+/** @typedef {import("./contracts.mjs").DashboardEvent} DashboardEvent */
+/** @typedef {import("./contracts.mjs").SkillOrigins} SkillOrigins */
+/** @typedef {import("./contracts.mjs").Host} Host */
+
+/**
+ * @typedef {{ document?: Document, location?: Location, fetch?: typeof globalThis.fetch,
+ *   setInterval?: (handler: () => void, milliseconds: number) => number, clearInterval?: (timer: number) => void }} DashboardClientContext
+ */
+
+/** @param {DashboardClientContext} [context] */
+export function startDashboardClient(context = {}) {
+const document = context.document ?? globalThis.document;
+const location = context.location ?? globalThis.location;
+const fetch = context.fetch ?? globalThis.fetch;
+const setInterval = context.setInterval ?? ((handler, milliseconds) =>
+  /** @type {number} */ (/** @type {unknown} */ (globalThis.setInterval(handler, milliseconds))));
+const clearInterval = context.clearInterval ?? ((timer) => globalThis.clearInterval(timer));
+const listeners = new AbortController();
+/** @param {EventTarget} target @param {string} event @param {EventListener} handler */
+const listen = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal });
+
+/** @param {string} id */
+const byId = (id) => {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Dashboard is missing control ${id}.`);
+  return node;
+};
+/** @param {string} id @param {string} value */
 const write = (id, value) => { byId(id).textContent = value; };
+/** @param {string} id */
+const input = (id) => /** @type {HTMLInputElement} */ (byId(id));
+/** @param {string} id */
+const select = (id) => /** @type {HTMLSelectElement} */ (byId(id));
+/** @param {string} id */
+const dialog = (id) => /** @type {HTMLDialogElement} */ (byId(id));
+/** @param {string} id */
+const button = (id) => /** @type {HTMLButtonElement} */ (byId(id));
+/** @type {Record<Host, string>} */
 const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor" };
+/** @type {Partial<Record<DashboardEvent["kind"], string>>} */
 const kinds = { skill: "Skill use", "skill-access": "Skill file read", command: "Command", subagent: "Subagent start" };
+/** @type {Record<string, string>} */
 const tools = { shell: "Shell", read: "Read", write: "Write", search: "Search", network: "Network",
   mcp: "MCP", subagent: "Subagent", skill: "Skill", other: "Other" };
 const formatNumber = new Intl.NumberFormat();
@@ -12,17 +55,28 @@ const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", time
 const localTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const day = 86_400_000;
 const token = location.hash.slice(1);
-const settings = byId("settings");
-const detail = byId("session-detail");
+const settings = dialog("settings");
+const detail = dialog("session-detail");
 
+/** @type {OverviewResponse | undefined} */
 let overview;
 let snapshot = "";
 let page = 0;
+/** @type {AbortController | undefined} */
 let overviewRequest;
+/** @type {SessionSummary | undefined} */
 let currentSession;
+/** @type {number | undefined} */
 let eventPage;
+/** @type {AbortController | undefined} */
 let detailRequest;
+/** @type {AbortController | undefined} */
+let settingsRequest;
+/** @type {Promise<void> | undefined} */
+let retentionSave;
+let active = true;
 
+/** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [value] @param {string} [className] @returns {HTMLElementTagNameMap[K]} */
 function element(tag, value = "", className = "") {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -30,6 +84,7 @@ function element(tag, value = "", className = "") {
   return node;
 }
 
+/** @param {number} milliseconds */
 function formatDuration(milliseconds) {
   if (milliseconds < 1_000) return `${formatNumber.format(Math.round(milliseconds))} ms`;
   if (milliseconds < 60_000) return `${formatDecimal.format(milliseconds / 1000)} s`;
@@ -37,10 +92,12 @@ function formatDuration(milliseconds) {
   return `${formatNumber.format(Math.floor(seconds / 60))}m ${seconds % 60}s`;
 }
 
+/** @param {number} count @param {string} label @param {string} [pluralLabel] */
 function plural(count, label, pluralLabel = `${label}s`) {
   return `${formatNumber.format(count)} ${count === 1 ? label : pluralLabel}`;
 }
 
+/** @param {SkillOrigins} origins @param {Host | null} agentSkillHost */
 function originsText(origins, agentSkillHost) {
   const agent = agentSkillHost
     ? `${formatNumber.format(origins.agent)} agent-selected (${hostNames[agentSkillHost]})`
@@ -50,21 +107,30 @@ function originsText(origins, agentSkillHost) {
   return text;
 }
 
-async function api(path, options = {}) {
+/** @template T @param {string} path @param {(value: unknown) => value is T} predicate @param {RequestInit} [options] @returns {Promise<T>} */
+async function api(path, predicate, options = {}) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("Open the dashboard using its launch link.");
   const { headers, ...rest } = options;
   const response = await fetch(path, { ...rest, headers: { authorization: `Bearer ${token}`, ...headers } });
+  /** @type {unknown} */
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error);
+  if (!response.ok) {
+    const message = value !== null && typeof value === "object" && !Array.isArray(value) &&
+      "error" in value && typeof value.error === "string" ? value.error : `Request failed (${response.status}).`;
+    throw new Error(message);
+  }
+  if (!predicate(value)) throw new Error("The dashboard returned an invalid response.");
   return value;
 }
 
+/** @param {string} id @param {string} [message] @param {boolean} [error] */
 function showNotice(id, message = "", error = false) {
   const notice = byId(id);
   notice.textContent = message;
   notice.classList.toggle("error", error);
 }
 
+/** @param {OverviewResponse} data */
 function drawTrend(data) {
   const chart = byId("chart");
   const series = data.series;
@@ -81,7 +147,7 @@ function drawTrend(data) {
   const plot = element("div", "", "plot");
   const yAxis = element("div", "", "y-axis");
   const bars = element("div", "", "bars");
-  bars.style.setProperty("--buckets", series.length);
+  bars.style.setProperty("--buckets", String(series.length));
   const step = Math.ceil(Math.max(...series.map((point) => point.count)) / 4);
   const max = step * 4;
   for (let value = max; value >= 0; value -= step) yAxis.append(element("span", formatNumber.format(value)));
@@ -105,6 +171,7 @@ function drawTrend(data) {
   byId("chart-table").replaceChildren(table);
 }
 
+/** @param {OverviewResponse["performance"]} stats */
 function drawPerformance(stats) {
   const knownRate = stats.knownToolOutcomes ? formatDecimal.format(stats.failures / stats.knownToolOutcomes * 100) : null;
   const rows = [
@@ -113,7 +180,7 @@ function drawPerformance(stats) {
       `${plural(stats.timedTurns, "timed turn")} out of ${formatNumber.format(stats.turns)}`],
     ["Tool failures", knownRate === null ? "Unavailable" : `${knownRate}%`,
       `${plural(stats.failures, "failure")} in ${plural(stats.knownToolOutcomes, "known outcome")} · ${plural(stats.tools, "completed call")}`],
-    ["Reported tokens", stats.tokenSamples ? formatNumber.format(stats.tokens) : "Unavailable",
+    ["Reported tokens", stats.tokens === null || !stats.tokenSamples ? "Unavailable" : formatNumber.format(stats.tokens),
       `${plural(stats.tokenSamples, "turn")} with token counts`],
   ];
   byId("performance").replaceChildren(...rows.map(([label, value, note]) => {
@@ -126,14 +193,17 @@ function drawPerformance(stats) {
   }));
 }
 
+/** @param {Pick<OverviewResponse, "actions" | "agentSkillHost">} data */
 function drawActions({ actions, agentSkillHost }) {
-  const filter = byId("action-kind");
-  filter.querySelector('[value="agent"]').disabled = !agentSkillHost;
+  const filter = select("action-kind");
+  const agentOption = filter.querySelector('[value="agent"]');
+  if (!agentOption) throw new Error("Dashboard is missing the agent action filter.");
+  /** @type {HTMLOptionElement} */ (agentOption).disabled = !agentSkillHost;
   if (!agentSkillHost && filter.value === "agent") filter.value = "skill";
   const kind = filter.value;
   const origin = kind === "manual" || kind === "agent" ? kind : "";
   const matches = actions.filter((action) => !kind || action.kind === kind || (origin && action.origins?.[origin]))
-    .map((action) => ({ ...action, shownCount: origin ? action.origins[origin] : action.count }))
+    .map((action) => ({ ...action, shownCount: origin ? action.origins?.[origin] ?? 0 : action.count }))
     .sort((left, right) => right.shownCount - left.shownCount || left.name.localeCompare(right.name));
   const max = matches[0]?.shownCount || 1;
   const visible = matches.map(({ name, kind, origins, shownCount }) => {
@@ -152,6 +222,7 @@ function drawActions({ actions, agentSkillHost }) {
   byId("actions-empty").hidden = Boolean(visible.length);
 }
 
+/** @param {OverviewResponse} data */
 function drawSessions(data) {
   const rows = data.sessions.map((session) => {
     const row = element("li");
@@ -169,27 +240,28 @@ function drawSessions(data) {
   byId("sessions").replaceChildren(...rows);
   byId("sessions-empty").hidden = Boolean(rows.length);
   const pages = Math.ceil(data.counts.sessions / data.pageSize);
-  byId("session-controls").hidden = pages < 2;
-  byId("session-previous").disabled = data.page === 0;
-  byId("session-next").disabled = data.page >= pages - 1;
+  byId("session-controls").hidden = !data.hasOlder && !data.hasNewer;
+  button("session-previous").disabled = !data.hasNewer;
+  button("session-next").disabled = !data.hasOlder;
   write("session-page", pages ? `Page ${data.page + 1} of ${pages}` : "");
 }
 
 function filterParams() {
-  const params = new URLSearchParams({ range: byId("range").value });
-  const host = byId("host").value;
+  const params = new URLSearchParams({ range: select("range").value });
+  const host = select("host").value;
   if (host) params.set("host", host);
   return params;
 }
 
-async function refresh() {
+async function refresh(requestedPage = page) {
+  if (!active) return;
   overviewRequest?.abort();
   overviewRequest = new AbortController();
   const { signal } = overviewRequest;
   const params = filterParams();
-  params.set("page", page);
+  params.set("page", String(requestedPage));
   try {
-    const data = await api(`/api/overview?${params}`, { signal });
+    const data = await api(`/api/overview?${params}`, isOverviewResponse, { signal });
     if (signal.aborted) return;
     page = data.page;
     showNotice("notice", "");
@@ -209,19 +281,21 @@ async function refresh() {
     drawActions(data);
     drawSessions(data);
   } catch (error) {
-    if (!signal.aborted) showNotice("notice", error.message, true);
+    if (!signal.aborted) showNotice("notice", error instanceof Error ? error.message : "Could not load the dashboard.", true);
   }
 }
 
+/** @param {DashboardEvent} event */
 function eventLabel(event) {
   if (event.kind === "session") return `Session ${event.phase === "end" ? "ended" : "started"}`;
   if (event.kind === "turn") return "Turn ended";
-  if (event.kind === "tool") return `${tools[event.name] ?? "Other"} tool`;
+  if (event.kind === "tool") return `${tools[event.name ?? "other"] ?? "Other"} tool`;
   let kind = kinds[event.kind];
   if (event.kind === "subagent" && event.phase === "end") kind = "Subagent stop";
-  return event.name && event.name !== "other" ? `${kind} · ${event.name}` : kind;
+  return event.name && event.name !== "other" ? `${kind ?? "Activity"} · ${event.name}` : kind ?? "Activity";
 }
 
+/** @param {DashboardEvent} event */
 function drawEvent(event) {
   const row = element("li", "", "event-row");
   const label = element("div");
@@ -239,28 +313,31 @@ function drawEvent(event) {
   return row;
 }
 
-async function loadSession() {
+async function loadSession(requestedPage = eventPage ?? 0) {
+  if (!currentSession) return;
   detailRequest?.abort();
   detailRequest = new AbortController();
   const { signal } = detailRequest;
   const params = filterParams();
   params.set("session", currentSession.session);
   params.set("host", currentSession.host);
-  params.set("page", eventPage);
+  params.set("page", String(requestedPage));
   showNotice("detail-status", "Loading session activity…");
   try {
-    const result = await api(`/api/session?${params}`, { signal });
+    const result = await api(`/api/session?${params}`, isSessionResponse, { signal });
     if (signal.aborted) return;
+    eventPage = result.page;
     byId("event-list").replaceChildren(...result.events.map(drawEvent));
-    byId("event-controls").hidden = !result.earlier && !eventPage;
-    byId("event-previous").disabled = !result.earlier;
-    byId("event-next").disabled = !eventPage;
+    byId("event-controls").hidden = !result.hasOlder && !result.hasNewer;
+    button("event-previous").disabled = !result.hasOlder;
+    button("event-next").disabled = !result.hasNewer;
     showNotice("detail-status", result.events.length ? "" : "No events on this page.");
   } catch (error) {
-    if (!signal.aborted) showNotice("detail-status", error.message, true);
+    if (!signal.aborted) showNotice("detail-status", error instanceof Error ? error.message : "Could not load session activity.", true);
   }
 }
 
+/** @param {SessionSummary} session */
 function openSession(session) {
   currentSession = session;
   eventPage = 0;
@@ -272,70 +349,98 @@ function openSession(session) {
 }
 
 function previewCutoff() {
-  const limited = byId("retention-mode").value === "limited";
-  const days = byId("retention-days");
+  const limited = select("retention-mode").value === "limited";
+  const days = input("retention-days");
   byId("day-field").hidden = !limited;
   days.disabled = !limited;
   days.required = limited;
-  const canPreview = limited && Number.isInteger(days.valueAsNumber) && days.checkValidity();
-  const cutoff = canPreview ? localDate.format(Date.now() - days.valueAsNumber * day) : "";
+  const canPreview = limited && Number.isSafeInteger(days.valueAsNumber) && days.checkValidity();
+  const date = canPreview ? new Date(Date.now() - days.valueAsNumber * day) : undefined;
+  const cutoff = date && Number.isFinite(date.getTime()) ? localDate.format(date) : "";
   write("cutoff", cutoff ? `Saving this limit permanently deletes events recorded before ${cutoff}.` : "");
 }
 
-byId("filters").addEventListener("change", () => { page = 0; void refresh(); });
-byId("filters").addEventListener("submit", (event) => event.preventDefault());
-byId("action-kind").addEventListener("change", () => { if (overview) drawActions(overview); });
-byId("session-previous").addEventListener("click", () => { page--; void refresh(); });
-byId("session-next").addEventListener("click", () => { page++; void refresh(); });
-byId("event-previous").addEventListener("click", () => { eventPage++; void loadSession(); });
-byId("event-next").addEventListener("click", () => { eventPage--; void loadSession(); });
-detail.addEventListener("close", () => detailRequest?.abort());
+listen(byId("filters"), "change", () => { page = 0; void refresh(); });
+listen(byId("filters"), "submit", (event) => event.preventDefault());
+listen(byId("action-kind"), "change", () => { if (overview) drawActions(overview); });
+listen(button("session-previous"), "click", () => { void refresh(Math.max(0, page - 1)); });
+listen(button("session-next"), "click", () => { void refresh(page + 1); });
+listen(button("event-previous"), "click", () => { void loadSession((eventPage ?? 0) + 1); });
+listen(button("event-next"), "click", () => { void loadSession(Math.max(0, (eventPage ?? 0) - 1)); });
+listen(detail, "close", () => detailRequest?.abort());
+listen(settings, "close", () => settingsRequest?.abort());
 
 for (const dialog of [settings, detail]) {
-  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  const close = dialog.querySelector("[data-close]");
+  if (!close) throw new Error("Dashboard dialog is missing its close control.");
+  listen(close, "click", () => dialog.close());
 }
-byId("settings-open").addEventListener("click", async () => {
-  byId("save-settings").disabled = true;
-  byId("retention-mode").disabled = true;
+listen(byId("settings-open"), "click", async () => {
+  settingsRequest?.abort();
+  settingsRequest = new AbortController();
+  const { signal } = settingsRequest;
+  button("save-settings").disabled = true;
+  select("retention-mode").disabled = true;
   byId("day-field").hidden = true;
   showNotice("settings-status", "Loading retention settings…");
   settings.showModal();
   try {
-    const { retentionDays } = await api("/api/settings");
-    byId("retention-mode").value = retentionDays === null ? "indefinite" : "limited";
-    byId("retention-days").value = retentionDays ?? "";
+    if (retentionSave) await retentionSave;
+    if (signal.aborted || !settings.open) return;
+    const { retentionDays } = await api("/api/settings", isRetentionSettings, { signal });
+    if (signal.aborted || !settings.open) return;
+    select("retention-mode").value = retentionDays === null ? "indefinite" : "limited";
+    input("retention-days").value = retentionDays === null ? "" : String(retentionDays);
     previewCutoff();
-    byId("retention-mode").disabled = false;
-    byId("save-settings").disabled = false;
+    select("retention-mode").disabled = false;
+    button("save-settings").disabled = false;
     showNotice("settings-status");
-    if (settings.open) byId("retention-mode").focus();
+    byId("retention-mode").focus();
   } catch (error) {
-    showNotice("settings-status", error.message, true);
+    if (!signal.aborted) showNotice("settings-status", error instanceof Error ? error.message : "Could not load retention settings.", true);
   }
 });
-byId("retention-mode").addEventListener("change", previewCutoff);
-byId("retention-days").addEventListener("input", previewCutoff);
-byId("settings-form").addEventListener("submit", async (event) => {
+listen(select("retention-mode"), "change", previewCutoff);
+listen(input("retention-days"), "input", previewCutoff);
+listen(byId("settings-form"), "submit", async (event) => {
   event.preventDefault();
-  byId("save-settings").disabled = true;
-  const retentionDays = byId("retention-mode").value === "indefinite" ? null : byId("retention-days").valueAsNumber;
-  try {
-    await api("/api/settings", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ retentionDays }),
-    });
-    showNotice("settings-status", "Retention saved.");
-    void refresh();
-  } catch (error) {
-    showNotice("settings-status", error.message, true);
-  } finally {
-    byId("save-settings").disabled = false;
-  }
+  if (retentionSave) return;
+  const request = settingsRequest;
+  const isCurrent = () => request !== undefined && settingsRequest === request && !request.signal.aborted && settings.open;
+  button("save-settings").disabled = true;
+  const retentionDays = select("retention-mode").value === "indefinite" ? null : input("retention-days").valueAsNumber;
+  let saving = Promise.resolve();
+  saving = (async () => {
+    try {
+      await api("/api/settings", isRetentionSettings, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retentionDays }),
+      });
+      if (isCurrent()) showNotice("settings-status", "Retention saved.");
+      if (active) void refresh();
+    } catch (error) {
+      if (isCurrent()) showNotice("settings-status", error instanceof Error ? error.message : "Could not save retention settings.", true);
+    } finally {
+      if (isCurrent()) button("save-settings").disabled = false;
+      if (retentionSave === saving) retentionSave = undefined;
+    }
+  })();
+  retentionSave = saving;
+  await saving;
 });
 
 void refresh();
-setInterval(() => {
+const timer = setInterval(() => {
   if (!document.hidden && !detail.open && !byId("sessions").contains(document.activeElement)) void refresh();
 }, 30_000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !detail.open) void refresh(); });
+listen(document, "visibilitychange", () => { if (!document.hidden && !detail.open) void refresh(); });
+return () => {
+  active = false;
+  clearInterval(timer);
+  listeners.abort();
+  overviewRequest?.abort();
+  detailRequest?.abort();
+  settingsRequest?.abort();
+};
+}

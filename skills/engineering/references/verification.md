@@ -27,6 +27,8 @@ Words that signal a skipped check: "should", "probably", "seems to", "looks righ
 
 Obtain one independent review of the final integrated diff when a change alters behavior, ships a new surface, or completes an executed plan. Use the approved requirements as the rubric. Reuse an independent review if it covered that same diff and those requirements. Otherwise dispatch a fresh `blind-reviewer`. Read its findings before the done claim. The reviewer sees the work, not the conversation that produced it. When the subagent is not installed, reread the work cold against the requirements and apply the same rubric yourself.
 
+Codex reviewer role instructions do not enforce a read-only filesystem boundary. When review requires enforced read-only access, use a read-only parent sandbox or launch Codex with `codex exec --sandbox read-only`. Use native reviewer dispatch only when the caller's sandbox already supplies the required boundary. If neither option is available, report the review gate as unavailable.
+
 ## Regression test cycle
 
 Write the test and see it pass. Revert the fix and see the test fail. Restore the fix and see it pass. A test that stays green with the fix removed does not guard anything.

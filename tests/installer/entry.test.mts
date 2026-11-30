@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { installerFixture, putJson } from "./installer-fixture.mts";
 
 const entry = fileURLToPath(new URL("../../hooks/runtime/install.mjs", import.meta.url));
 
@@ -46,4 +47,51 @@ test("the Node installer drives its status wizard, installs skill links and pres
   assert.equal(uninstall.status, 0, uninstall.stderr);
   assert.equal(existsSync(skill), false);
   assert.equal(readFileSync(instructions, "utf8"), "My instructions\n");
+});
+
+test("foreign vault schedule ownership blocks install and uninstall before host changes", (t) => {
+  const kit = installerFixture(t);
+  putJson(join(kit.state, "dream-schedule.json"), { repo: join(kit.root, "other-checkout"), platform: "linux" });
+  const instructions = join(kit.codex, "AGENTS.md");
+  mkdirSync(kit.codex, { recursive: true });
+  writeFileSync(instructions, "Keep these instructions.\n");
+  const flags = ["--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", "--no-auto-update"];
+  const install = kit.invoke(...flags);
+  assert.equal(install.status, 1);
+  assert.match(install.stderr, /scheduled by another Agentkit installation/);
+  assert.equal(readFileSync(instructions, "utf8"), "Keep these instructions.\n");
+  assert.equal(existsSync(join(kit.codex, "skills", "example")), false);
+
+  const uninstall = kit.invoke("--uninstall");
+  assert.equal(uninstall.status, 1);
+  assert.match(uninstall.stderr, /scheduled by another Agentkit installation/);
+  assert.equal(readFileSync(instructions, "utf8"), "Keep these instructions.\n");
+});
+
+test("uninstall rejects a host filter before removing installer-managed integrations", (t) => {
+  const kit = installerFixture(t);
+  const result = kit.invoke("--uninstall", "--tools", "codex");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--tools cannot be combined with --uninstall/);
+  assert.equal(existsSync(join(kit.codex, "skills")), false);
+});
+
+test("dream options are rejected before persisting a plugin selection without Obsidian", (t) => {
+  const kit = installerFixture(t);
+  const args = ["--tools", "codex", "--plugins", "none", "--delivery", "links", "--no-auto-update",
+    "--instructions", "keep", "--dream-command", "echo dream"];
+  for (const result of [kit.invoke(...args), kit.invoke("--status", ...args)]) {
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Dream options require the Obsidian plugin/);
+  }
+  assert.equal(existsSync(join(kit.state, "plugins.json")), false);
+  assert.equal(existsSync(join(kit.state, "delivery.json")), false);
+
+  const valid = kit.invoke("--status", "--tools", "codex", "--plugins", "obsidian", "--delivery", "links",
+    "--no-auto-update", "--instructions", "keep", "--dream-command", "echo dream", "--dream-time", "03:00",
+    "--codex-subagent-model", "inherit", "--codex-subagent-effort", "inherit");
+  assert.equal(valid.status, 0, valid.stdout + valid.stderr);
+  const replay = JSON.parse(valid.stdout) as { step: string; run_with: string[] };
+  assert.equal(replay.step, "done", valid.stdout);
+  assert.ok(replay.run_with.includes("--dream-command"));
 });

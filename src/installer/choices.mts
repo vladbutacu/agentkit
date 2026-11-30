@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Dependency } from "./dependencies.mts";
-import { isObject, readJson, type InstallerFiles } from "./files.mts";
+import { InvalidJsonContentError, readJson, type InstallerFiles } from "./files.mts";
+import { isRecord } from "../../hooks/runtime/value.mts";
 import { foreignInstructions, type InstructionMode } from "./instructions.mts";
-import { executable, type InstallPaths, type Tool } from "./paths.mts";
+import { executable } from "../../hooks/runtime/process.mts";
+import type { InstallPaths, Tool } from "./paths.mts";
 
 export const manifestFields: ReadonlySet<string> = new Set(["repository", "marketplace", "skills", "opencode", "cli", "description", "ref"]);
 const instructionModes: InstructionMode[] = ["keep", "append", "replace"];
@@ -16,12 +18,15 @@ export type DreamSelection = { runner: string; model?: string | null; time?: str
 export const DREAM_TIME = "03:00";
 
 export function validateManifest(value: unknown): Manifest {
-  if (!isObject(value)) throw new Error("Plugin manifest must be a JSON object");
+  if (!isRecord(value)) throw new Error("Plugin manifest must be a JSON object");
   const entries: [string, Dependency][] = [];
   for (const [name, entry] of Object.entries(value)) {
-    if (name === "$schema") continue;
+    if (name === "$schema") {
+      if (typeof entry !== "string") throw new Error("Manifest $schema must be a string");
+      continue;
+    }
     if (!/^[a-z][a-z0-9-]*$(?![\s\S])/.test(name)) throw new Error(`Invalid plugin name in manifest: ${name}`);
-    if (!isObject(entry)) throw new Error(`Manifest entry must be an object: ${name}`);
+    if (!isRecord(entry)) throw new Error(`Manifest entry must be an object: ${name}`);
     const unknown = Object.keys(entry).filter((field) => !manifestFields.has(field)).sort();
     if (unknown.length) throw new Error(`Unknown manifest fields for ${name}: ${unknown.join(", ")}`);
     const { repository, ref, marketplace, skills, opencode, cli, description } = entry;
@@ -70,7 +75,7 @@ export function storedSelection(state: string): { selected: Set<string>; offered
   let saved;
   try { saved = readJson(path); }
   catch (error) {
-    if (error instanceof Error && (error instanceof SyntaxError || error.message.startsWith("Expected a JSON object:"))) return undefined;
+    if (error instanceof InvalidJsonContentError) return undefined;
     throw error;
   }
   const selected = strings(saved.selected) ?? [];
@@ -92,27 +97,34 @@ export function requestedPlugins(manifest: Manifest, requested: string): Set<str
   return wanted;
 }
 
+export type PluginPreference = { selected: string[]; offered: string[] };
+export type PluginSelection = { selected: Set<string>; preference?: PluginPreference };
+
 export async function selectPlugins(
   manifest: Manifest, requested: string | undefined, files: InstallerFiles, prompt?: Prompt, useSaved = false,
-): Promise<Set<string>> {
+  validate?: (plugins: ReadonlySet<string>) => void,
+): Promise<PluginSelection> {
   const names = new Set(Object.keys(manifest));
-  const save = (plugins: Set<string>, offered: Set<string>) => {
-    files.writeStateJson("plugins.json", { selected: [...plugins].sort(), offered: [...offered].sort() });
-    return plugins;
+  const decided = (plugins: Set<string>, offered: Set<string>): PluginSelection => {
+    validate?.(plugins);
+    return { selected: plugins, preference: { selected: [...plugins].sort(), offered: [...offered].sort() } };
   };
-  if (requested) return save(requestedPlugins(manifest, requested), names);
+  if (requested) return decided(requestedPlugins(manifest, requested), names);
   const saved = storedSelection(files.state);
   const selected = new Set([...(saved?.selected ?? [])].filter((name) => names.has(name)));
   const offered = saved?.offered ?? new Set<string>();
   const unasked = [...names].filter((name) => !offered.has(name)).sort();
-  if (!unasked.length || (useSaved && saved)) return selected;
+  if (!unasked.length || (useSaved && saved)) {
+    validate?.(selected);
+    return { selected };
+  }
   if (prompt) {
     console.log("Select the plugins and features to install:");
     for (const name of unasked) {
       const answer = await prompt(`  ${name} (${manifest[name]?.description ?? ""}) [Y/n] `);
       if (!["n", "no"].includes(answer.trim().toLowerCase())) selected.add(name);
     }
-    return save(selected, new Set([...offered, ...names]));
+    return decided(selected, new Set([...offered, ...names]));
   }
   if (!saved) {
     throw new Error(`Choose the plugins and features to install. Available: ${catalog(manifest, names)}. Ask the user, then rerun with --plugins <comma-separated-names>, --plugins all or --plugins none.`);
@@ -120,6 +132,14 @@ export async function selectPlugins(
   const add = [...new Set([...selected, ...unasked])].sort().join(",");
   const keep = [...selected].sort().join(",") || "none";
   throw new Error(`New plugins to choose: ${catalog(manifest, unasked)}. Ask the user, then rerun with --plugins ${add} to add them, or --plugins ${keep} to skip them.`);
+}
+
+export function persistPluginSelection(files: InstallerFiles, manifest: Manifest, selected: ReadonlySet<string>): void {
+  const names = new Set(Object.keys(manifest));
+  const previous = storedSelection(files.state);
+  files.writeStateJson("plugins.json", {
+    selected: [...selected].sort(), offered: [...new Set([...(previous?.offered ?? []), ...names])].sort(),
+  });
 }
 
 export function detectTools(paths: InstallPaths, kiroApps = ["/Applications/Kiro.app", join(paths.home, "Applications", "Kiro.app")]): Set<Tool> {
@@ -150,10 +170,11 @@ export function keptInstructionFiles(state: string): Set<string> {
 
 export async function chooseInstructionModes(
   paths: readonly string[], requested: InstructionMode | undefined, files: InstallerFiles, prompt?: Prompt,
+  hostRootFor?: (path: string) => string | undefined,
 ): Promise<Map<string, InstructionMode>> {
   const modes = new Map<string, InstructionMode>();
   const kept = keptInstructionFiles(files.state);
-  for (const path of paths.filter(foreignInstructions)) {
+  for (const path of paths.filter((path) => foreignInstructions(path, files, hostRootFor?.(path)))) {
     if (requested) modes.set(path, requested);
     else if (kept.has(path)) modes.set(path, "keep");
     else if (prompt) {
@@ -166,14 +187,17 @@ export async function chooseInstructionModes(
       throw new Error(`${path} already holds your own instructions. Ask the user, then rerun with --instructions keep (leave it), --instructions append (add agentkit's below yours) or --instructions replace (yours are backed up first).`);
     }
   }
-  if (!files.dryRun && modes.size) {
-    for (const [path, mode] of modes) {
-      if (mode === "keep") kept.add(path);
-      else kept.delete(path);
-    }
-    files.writeStateJson("instructions.json", { keep: [...kept].sort() });
-  }
   return modes;
+}
+
+export function persistInstructionModes(files: InstallerFiles, modes: ReadonlyMap<string, InstructionMode>): void {
+  if (files.dryRun || !modes.size) return;
+  const kept = keptInstructionFiles(files.state);
+  for (const [path, mode] of modes) {
+    if (mode === "keep") kept.add(path);
+    else kept.delete(path);
+  }
+  files.writeStateJson("instructions.json", { keep: [...kept].sort() });
 }
 
 function dreamQuestion(available: Runners): string {
@@ -185,32 +209,45 @@ function dreamQuestion(available: Runners): string {
 
 export function validateDream(requested: DreamAnswer, available: Runners): DreamSelection {
   const { runner, model, command } = requested;
-  if (runner === "none") return { runner };
+  if (runner === "none") {
+    if (model != null || requested.time != null || command != null) {
+      throw new Error("--dream none cannot be combined with dream model, time or command options");
+    }
+    return { runner };
+  }
   const time = requested.time || DREAM_TIME;
   if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$(?![\s\S])/.test(time)) throw new Error(`Dream time must be HH:MM in 24-hour time: ${time}`);
   if (runner === "command") {
+    if (model != null) throw new Error("--dream command cannot be combined with --dream-model");
     if (!command) throw new Error("--dream command needs the command itself: pass --dream-command '<command>'");
     return { runner, command, time };
   }
+  if (command != null) throw new Error("--dream-command requires --dream command");
   if (!runner || !Object.hasOwn(available, runner)) {
     throw new Error(`No ${runner ?? "None"} agent CLI found on this machine. ${dreamQuestion(available)}`);
   }
   return { runner, model: !model || model === "default" ? null : model, time };
 }
 
+export function savedDream(state: string, available: Runners): DreamSelection | undefined {
+  const store = join(state, "dream.json");
+  if (!existsSync(store)) return undefined;
+  const saved = readJson(store);
+  const runner = typeof saved.runner === "string" ? saved.runner : undefined;
+  if (!runner || ["model", "time", "command"].some((key) => saved[key] != null && typeof saved[key] !== "string")) {
+    throw new Error(`Invalid saved dream selection: ${store}`);
+  }
+  return validateDream({ runner, model: typeof saved.model === "string" ? saved.model : null,
+    time: typeof saved.time === "string" ? saved.time : undefined,
+    command: typeof saved.command === "string" ? saved.command : undefined }, available);
+}
+
 export async function chooseDream(
   requested: DreamAnswer | undefined, available: Runners, files: InstallerFiles, prompt?: Prompt,
 ): Promise<DreamSelection> {
-  const store = join(files.state, "dream.json");
-  if (!requested && existsSync(store)) {
-    const saved = readJson(store);
-    const runner = typeof saved.runner === "string" ? saved.runner : undefined;
-    if (!runner || ["model", "time", "command"].some((key) => saved[key] != null && typeof saved[key] !== "string")) {
-      throw new Error(`Invalid saved dream selection: ${store}`);
-    }
-    return validateDream({ runner, model: typeof saved.model === "string" ? saved.model : null,
-      time: typeof saved.time === "string" ? saved.time : undefined,
-      command: typeof saved.command === "string" ? saved.command : undefined }, { [runner]: "" });
+  if (!requested) {
+    const saved = savedDream(files.state, available);
+    if (saved) return saved;
   }
   if (!requested) {
     if (!prompt) throw new Error(dreamQuestion(available));
@@ -224,6 +261,9 @@ export async function chooseDream(
     }
   }
   const dream = validateDream(requested, available);
-  files.writeStateJson("dream.json", dream);
   return dream;
+}
+
+export function persistDream(files: InstallerFiles, dream: DreamSelection): void {
+  files.writeStateJson("dream.json", dream);
 }

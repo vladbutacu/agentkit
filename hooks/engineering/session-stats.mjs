@@ -51,12 +51,11 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
 import { open } from "node:fs/promises";
-export function isRecord(value) {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "../runtime/value.mjs";
 export async function codexStats(path) {
     const fields = [];
     let completed = 0;
+    let transcriptUnavailable = false;
     let tokens = {};
     if (path) {
         try {
@@ -93,8 +92,11 @@ export async function codexStats(path) {
         }
         catch {
             // A transcript may be unavailable when the host rotates it.
+            transcriptUnavailable = true;
         }
     }
+    if (transcriptUnavailable)
+        fields.push("Codex transcript unavailable.");
     for (const [label, key] of [["Total tokens", "total_tokens"], ["Output tokens", "output_tokens"]]) {
         const value = tokens[key];
         if (typeof value === "number" && Number.isInteger(value) && value >= 0) {

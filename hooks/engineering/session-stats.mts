@@ -1,12 +1,10 @@
 import { open } from "node:fs/promises";
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "../runtime/value.mjs";
 
 export async function codexStats(path: string | undefined): Promise<string> {
   const fields: string[] = [];
   let completed = 0;
+  let transcriptUnavailable = false;
   let tokens: Record<string, unknown> = {};
   if (path) {
     try {
@@ -27,8 +25,10 @@ export async function codexStats(path: string | undefined): Promise<string> {
       }
     } catch {
       // A transcript may be unavailable when the host rotates it.
+      transcriptUnavailable = true;
     }
   }
+  if (transcriptUnavailable) fields.push("Codex transcript unavailable.");
   for (const [label, key] of [["Total tokens", "total_tokens"], ["Output tokens", "output_tokens"]] as const) {
     const value = tokens[key];
     if (typeof value === "number" && Number.isInteger(value) && value >= 0) {

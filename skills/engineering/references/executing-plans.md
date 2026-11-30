@@ -24,7 +24,7 @@ For features in ticket mode, the lead owns the approved record in `.scratch/<fea
 2. After the user approves the captured breakdown, change the ticket marker to `**Ticket approval:** approved`. Run the same command without `--snapshot`. Start editing or dispatching only after exit zero and the `Feature preflight passed` output. Link the checked record in the handoff.
 3. If the implementation moves to another worktree, carry the whole feature directory, including `.preflight.json`. Run preflight again from that checkout and report the updated record path. When the scope changes intentionally, archive the old receipt in the feature folder, capture a new pending proposal, and obtain approval for the revised scope before checking it.
 
-A blocked preflight identifies which artifact, approval, or snapshot needs attention. Resolve that condition before editing or dispatching. Inline plans use the setup and task steps without a ticket preflight.
+A blocked preflight identifies which artifact, approval, or snapshot needs attention. Resolve that condition before editing or dispatching. Ticket descriptions use prose only and do not contain code fences. Inline plans use the setup and task steps without a ticket preflight.
 
 ## Per task
 
@@ -32,7 +32,7 @@ A blocked preflight identifies which artifact, approval, or snapshot needs atten
 2. Write the task's text and the paths it needs to a brief file. Pass the path. A subagent given pasted history gets a bloated prompt and less attention on the task.
 3. The implementer follows `tdd.md`, runs the suite, and writes its full report to a file. It returns a short status: done, done with concerns, blocked, or needs context. It does not dispatch subagents.
 4. Handle the status. Concerns about correctness or scope are fixed before review. Needs context: supply it and rerun. Blocked: take it to the user in the stuck format of `instructions/global.md` in the agentkit repository. Do not repeat the same attempt.
-5. Review the task changes since `BASE` with a fresh `blind-reviewer`. Include uncommitted changes and new files when the task is left uncommitted. Give it the task text, the diff and the plan's review focus. Its rubric: spec compliance, then quality. It does not trust the report, never lowers a finding because the implementer explained it, and does not rerun the suite. A defect the plan mandated is still reported, labelled as plan-mandated.
+5. Review the task changes since `BASE` with a fresh `blind-reviewer`. Include uncommitted changes and new files when the task is left uncommitted. Give it the task text, the diff and the plan's review focus. Its rubric: spec compliance, then quality. It does not trust the report, never lowers a finding because the implementer explained it, and does not rerun the suite. A defect the plan mandated is still reported, labelled as plan-mandated. For Codex's enforced read-only invocation, follow [Independent review](verification.md#independent-review).
 6. Check each finding against the code before fixing (`receiving-review.md`). Record a rejected finding with its evidence in the Ruling format. Fix the rest in rounds. Each round is one fix and one review of the fix diff only. After five rounds, rule on what remains, record it, and move on. Minor findings are logged and do not enter the loop.
 7. Record the task in the ledger only when its tests pass. For a ticket, each criterion ticks as the tests covering it pass, and the last tick appends the ticket's Done line; an unticked criterion means the work is not finished.
 

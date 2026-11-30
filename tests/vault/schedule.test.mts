@@ -6,12 +6,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { InstallPaths } from "../../src/installer/paths.mjs";
-import type { DreamSelection } from "../../src/installer/schedule.mjs";
+import type { DreamSelection } from "../../src/installer/choices.mjs";
 const compiled = new URL("../../.typescript-build/src/installer/", import.meta.url);
 const { InstallerFiles, readJson } = await import(new URL("files.mjs", compiled).href) as
   typeof import("../../src/installer/files.mjs");
-const { syncVaultSchedule, syncUpdateSchedule, updateScheduleEnabled } = await import(new URL("schedule.mjs", compiled).href) as
+const { syncVaultSchedule } = await import(new URL("schedule.mjs", compiled).href) as
   typeof import("../../src/installer/schedule.mjs");
+const { syncUpdateSchedule, updateScheduleEnabled } = await import(new URL("updates/schedule.mjs", compiled).href) as
+  typeof import("../../src/installer/updates/schedule.mjs");
 const { removeVaultHooks } = await import(new URL("vault-wiring.mjs", compiled).href) as
   typeof import("../../src/installer/vault-wiring.mjs");
 
@@ -26,7 +28,7 @@ function fixture(t: TestContext, dryRun = false) {
   const repo = join(home, 'checkout $active %example');
   const tools = { claude, codex, crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
     "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"), opencode: join(config, "opencode") };
-  const paths: InstallPaths = { repo, home, config, state, data, claude, codex, tools };
+  const paths: InstallPaths = { repo, home, config, state, data, tools };
   const files = new InstallerFiles(home, repo, state, data, dryRun);
   const calls: string[][] = [];
   const command = (executable: string, args: readonly string[]) => { calls.push([executable, ...args]); return ""; };
@@ -70,9 +72,11 @@ test("systemd escapes executable and argument paths and enables the timer", (t) 
   sync("linux", dream);
   const units = join(paths.config, "systemd", "user");
   const service = readFileSync(join(units, "agentkit-vault-dream.service"), "utf8");
+  const timer = readFileSync(join(units, "agentkit-vault-dream.timer"), "utf8");
   assert.ok(service.includes("checkout $$active %%example"));
   assert.match(service, /vault-dream\.mjs/);
-  assert.match(readFileSync(join(units, "agentkit-vault-dream.timer"), "utf8"), /OnCalendar=\*-\*-\* 02:05:00/);
+  assert.match(timer, /Description=Nightly agentkit vault dream/);
+  assert.match(timer, /OnCalendar=\*-\*-\* 02:05:00/);
   assert.ok(calls.some((args) => args.join(" ") === "systemctl --user enable --now agentkit-vault-dream.timer"));
   sync("linux", disabled);
   assert.ok(!existsSync(join(units, "agentkit-vault-dream.service")));
@@ -89,6 +93,53 @@ test("Task Scheduler quotes paths with spaces and keeps its existing registratio
   assert.ok(invocation?.includes(`"${join(paths.repo, "features", "obsidian", "scripts", "vault-dream.mjs")}"`));
   sync("win32", disabled);
   assert.ok(calls.some((args) => args.includes("/Delete")));
+});
+
+test("a rejected vault schedule removal preserves its record for retry", (t) => {
+  const { paths, files, sync } = fixture(t);
+  sync("win32", { ...dream, command: '"C:\\Program Files\\Quux\\quux.exe" --fast' });
+  const record = join(paths.state, "dream-schedule.json");
+  const command = (program: string, args: readonly string[]) => {
+    if (program === "schtasks" && args[0] === "/Delete") throw new Error("scheduler rejected removal");
+    if (program === "schtasks" && args[0] === "/Query") return '"\\agentkit vault dream","ready"';
+    return "";
+  };
+
+  assert.throws(() => syncVaultSchedule(files, paths, disabled, "win32", command), /scheduler rejected removal/);
+  assert.ok(existsSync(record));
+});
+
+test("a schedule record publication failure rolls back newly registered jobs", (t) => {
+  const { paths, files, calls, command } = fixture(t);
+  const writeStateJson = files.writeStateJson.bind(files);
+  files.writeStateJson = (name, value) => {
+    if (name === "dream-schedule.json" || name === "update-schedule.json") throw new Error(`failed to publish ${name}`);
+    writeStateJson(name, value);
+  };
+
+  assert.throws(() => syncVaultSchedule(files, paths, dream, "linux", command), /failed to publish dream-schedule\.json/);
+  assert.ok(calls.some(([program, ...args]) => program === "systemctl" && args.includes("disable")));
+  assert.ok(!existsSync(join(paths.config, "systemd", "user", "agentkit-vault-dream.timer")));
+
+  calls.length = 0;
+  assert.throws(() => syncUpdateSchedule(files, paths, true, "win32", command), /failed to publish update-schedule\.json/);
+  assert.ok(calls.some(([program, ...args]) => program === "schtasks" && args.includes("/Delete")));
+  assert.ok(!existsSync(join(paths.state, "update-environment.cjs")));
+});
+
+test("a checkout cannot replace or disable another checkout's vault schedule", (t) => {
+  const { paths, sync, calls } = fixture(t);
+  sync("linux", dream);
+  calls.length = 0;
+  const otherRepo = `${paths.repo}-other`;
+  const otherPaths = { ...paths, repo: otherRepo };
+  const files = new InstallerFiles(paths.home, otherRepo, paths.state, paths.data);
+  assert.throws(() => syncVaultSchedule(files, otherPaths, disabled, "linux", (program, args) => {
+    calls.push([program, ...args]);
+    return "";
+  }), /another Agentkit installation/);
+  assert.deepEqual(calls, []);
+  assert.ok(existsSync(join(paths.state, "dream-schedule.json")));
 });
 
 test("Task Scheduler rejects launchers that cannot accept a multiline dream prompt", (t) => {
@@ -132,6 +183,14 @@ test("launchd installs an independent daily update job and preserves the vault j
   assert.ok(calls.every((args) => !args.join(" ").includes(label)));
 });
 
+test("systemd update jobs carry their own daily timer description", (t) => {
+  const { paths, files, command } = fixture(t);
+  syncUpdateSchedule(files, paths, true, "linux", command);
+  const timer = readFileSync(join(paths.config, "systemd", "user", "agentkit-update-" +
+    createHash("sha256").update(paths.state).digest("hex").slice(0, 16) + ".timer"), "utf8");
+  assert.match(timer, /Description=Daily Agentkit release update/);
+});
+
 test("archive schedules recover from outside the release directory", (t) => {
   const { paths, files, command } = fixture(t);
   mkdirSync(paths.repo);
@@ -167,6 +226,21 @@ test("archive schedules recover from outside the release directory", (t) => {
   assert.ok(!existsSync(launcher));
 });
 
+test("an unchanged archive schedule repairs its missing or stale recovery launcher", (t) => {
+  const { paths, files, command } = fixture(t);
+  mkdirSync(paths.repo);
+  writeFileSync(join(paths.repo, ".agentkit-package"), "agentkit\n");
+  syncUpdateSchedule(files, paths, true, "darwin", command);
+  const launcher = join(paths.state, "update-launcher.cjs");
+  const expected = readFileSync(launcher, "utf8");
+  rmSync(launcher);
+  syncUpdateSchedule(files, paths, true, "darwin", command);
+  assert.equal(readFileSync(launcher, "utf8"), expected);
+  writeFileSync(launcher, "outdated recovery code\n");
+  syncUpdateSchedule(files, paths, true, "darwin", command);
+  assert.equal(readFileSync(launcher, "utf8"), expected);
+});
+
 test("systemd removes only its failed update registration and allows retry", (t) => {
   const { paths, files, calls, sync, command } = fixture(t);
   sync("linux", dream);
@@ -196,6 +270,26 @@ test("systemd removes only its failed update registration and allows retry", (t)
   assert.ok(existsSync(join(paths.config, "systemd", "user", "agentkit-vault-dream.timer")));
 });
 
+test("scheduler cleanup preserves registration and cleanup failures and continues file cleanup", (t) => {
+  const { paths, files } = fixture(t);
+  const registerFailure = (program: string, args: readonly string[]) => {
+    if (args.includes("enable")) throw new Error("registration denied");
+    if (args.includes("disable")) throw new Error("cleanup denied");
+    if (args.includes("list-units") || args.includes("list-unit-files")) throw new Error("scheduler state unavailable");
+    return "";
+  };
+  assert.throws(() => syncUpdateSchedule(files, paths, true, "linux", registerFailure), (error: unknown) => {
+    assert.ok(error instanceof AggregateError);
+    assert.match(error.message, /registration denied/);
+    assert.match(error.message, /cleanup denied/);
+    assert.equal(error.errors.length, 2);
+    return true;
+  });
+  const units = join(paths.config, "systemd", "user");
+  assert.equal(existsSync(join(units, "agentkit-update-" + createHash("sha256").update(paths.state).digest("hex").slice(0, 16) + ".timer")), false);
+  assert.equal(existsSync(join(paths.state, "update-schedule.json")), false);
+});
+
 test("Task Scheduler preserves Agentkit's host paths and never replaces an existing task", (t) => {
   const { paths, files, calls, command } = fixture(t);
   const fail = (program: string, args: readonly string[]) => {
@@ -214,7 +308,7 @@ test("Task Scheduler preserves Agentkit's host paths and never replaces an exist
   const invocation = create[create.indexOf("/TR") + 1];
   assert.match(invocation ?? "", /--run-auto-update/);
   assert.ok(invocation?.includes(`"${join(paths.repo, "hooks", "runtime", "install.mjs")}"`));
-  assert.ok(readFileSync(join(paths.state, "update-environment.cjs"), "utf8").includes(JSON.stringify(paths.codex)));
+  assert.ok(readFileSync(join(paths.state, "update-environment.cjs"), "utf8").includes(JSON.stringify(paths.tools.codex)));
   syncUpdateSchedule(files, paths, false, "win32", command);
   assert.ok(!existsSync(join(paths.state, "update-environment.cjs")));
 });
@@ -264,20 +358,50 @@ test("legacy hook cleanup preserves foreign commands, even in the same hook grou
   const before = { command: `py "${join(paths.repo, "features", "obsidian", "scripts", "vault_hook.py")}" start` };
   const older = { command: `py "${join(paths.repo, "plugins", "obsidian", "scripts", "vault_hook.py")}" start` };
   const foreign = { command: `py "${join(paths.home, "bin", "vault_hook.py")}" start` };
-  const claude = join(paths.claude, "settings.json");
-  const codex = join(paths.codex, "hooks.json");
+  const claude = join(paths.tools.claude, "settings.json");
+  const codex = join(paths.tools.codex, "hooks.json");
   const cursor = join(paths.tools.cursor, "hooks.json");
   const shim = join(paths.data, "hooks", "vault-start.sh");
+  const unrelated = join(paths.data, "hooks", "vault-user-script.sh");
   const crew = join(paths.tools.crew, "config.json");
+  const kiroSpec = join(paths.tools["kiro-cli"], "agents", "agentkit.json");
   write(claude, { other: true, hooks: { SessionStart: [{ hooks: [before, foreign] }] } });
   write(codex, { hooks: { SessionStart: [{ hooks: [older] }] } });
   write(cursor, { version: 1, hooks: { sessionStart: [before], stop: [foreign] } });
   write(shim, {});
+  write(unrelated, {});
   write(crew, { agent: { kiro_hooks: { agentSpawn: [{ command: shim }] } } });
+  write(kiroSpec, { name: "agentkit", hooks: {} });
   removeVaultHooks(files, paths);
   assert.deepEqual(readJson(claude), { other: true, hooks: { SessionStart: [{ hooks: [foreign] }] } });
   assert.ok(!existsSync(codex));
   assert.deepEqual(readJson(cursor), { version: 1, hooks: { stop: [foreign] } });
   assert.deepEqual(readJson(crew), { agent: {} });
+  assert.deepEqual(readJson(kiroSpec), { name: "agentkit", hooks: {} });
   assert.ok(!existsSync(shim));
+  assert.ok(existsSync(unrelated));
+});
+
+test("legacy hook cleanup deletes only files owned by removed children", (t) => {
+  const { files, paths, write } = fixture(t);
+  const legacy = join(paths.data, "hooks");
+  const removedFile = join(legacy, "vault-removed.sh");
+  const metadataFile = join(legacy, "vault-metadata.sh");
+  const sharedFile = join(legacy, "vault-shared.sh");
+  const claude = join(paths.tools.claude, "settings.json");
+  const codex = join(paths.tools.codex, "hooks.json");
+  const own = (path: string) => ({ command: `py "${join(paths.repo, "features", "obsidian", "scripts", "vault_hook.py")}" start --shim "${path}"` });
+  const foreign = { command: "echo user hook" };
+  write(claude, { hooks: { SessionStart: [{ name: "preserve group", command: `run "${metadataFile}"`, hooks: [own(removedFile), foreign, own(sharedFile)] }] } });
+  write(codex, { hooks: { SessionStart: [{ command: `run "${sharedFile}"`, hooks: [foreign] }] } });
+  write(removedFile, {});
+  write(metadataFile, {});
+  write(sharedFile, {});
+
+  removeVaultHooks(files, paths);
+
+  assert.deepEqual(readJson(claude).hooks, { SessionStart: [{ name: "preserve group", command: `run "${metadataFile}"`, hooks: [foreign] }] });
+  assert.ok(!existsSync(removedFile));
+  assert.ok(existsSync(metadataFile));
+  assert.ok(existsSync(sharedFile));
 });

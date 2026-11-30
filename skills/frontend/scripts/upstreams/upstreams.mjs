@@ -15,17 +15,16 @@ function isSkill(value) {
         typeof item.commit === "string" && /^[0-9a-f]{40}$/.test(item.commit) &&
         typeof item.source_path === "string" && item.source_path.split("/").every((part) => !!part && part !== "." && part !== ".." && !/[\\:]/.test(part));
 }
-function select(ids) {
+function loadSkills() {
     const lock = JSON.parse(readFileSync(join(routerRoot, "upstream.lock.json"), "utf8"));
     if (!lock || typeof lock !== "object" || !("skills" in lock) || !Array.isArray(lock.skills) || !lock.skills.every(isSkill)) {
         throw new Error("invalid upstream lock");
     }
-    const skills = lock.skills;
+    return lock.skills;
+}
+function select(skills, ids) {
     if (!ids.length)
         return skills;
-    const missing = [...new Set(ids)].filter((id) => !skills.some((item) => item.id === id)).sort();
-    if (missing.length)
-        throw new Error(`unknown specialist skill(s): ${missing.join(", ")}`);
     return skills.filter((item) => ids.includes(item.id));
 }
 function gitPath() {
@@ -95,23 +94,41 @@ function verify(root, item) {
 }
 function main(args) {
     const usage = "usage: upstreams.mjs [--data-dir PATH] {ensure,path,verify,doctor} [SKILL ...]";
+    let positionals;
+    let dataDir;
+    let help = false;
     try {
-        const { positionals: [command, ...ids], values } = parseArgs({ args, allowPositionals: true, options: {
+        const parsed = parseArgs({ args, allowPositionals: true, options: {
                 "data-dir": { type: "string" }, help: { type: "boolean", short: "h" },
             } });
-        if (values.help) {
-            console.log(usage);
-            return 0;
-        }
-        if (command !== "ensure" && command !== "path" && command !== "verify" && command !== "doctor" ||
-            command === "path" && ids.length !== 1 || command === "doctor" && ids.length) {
-            console.error(usage);
-            return 2;
-        }
-        const dataDir = values["data-dir"];
+        positionals = parsed.positionals;
+        dataDir = typeof parsed.values["data-dir"] === "string" ? parsed.values["data-dir"] : undefined;
+        help = parsed.values.help === true;
+    }
+    catch (error) {
+        console.error(`upstreams: ${error instanceof Error ? error.message : String(error)}`);
+        return 2;
+    }
+    const [command, ...ids] = positionals;
+    if (help) {
+        console.log(usage);
+        return 0;
+    }
+    if (command !== "ensure" && command !== "path" && command !== "verify" && command !== "doctor" ||
+        command === "path" && ids.length !== 1 || command === "doctor" && ids.length) {
+        console.error(usage);
+        return 2;
+    }
+    try {
         const root = dataDir ? resolve(dataDir.replace(/^~(?=$|[\\/])/, homedir())) :
             resolve(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "agentkit-frontend");
-        const skills = select(ids);
+        const available = loadSkills();
+        const missing = [...new Set(ids)].filter((id) => !available.some((item) => item.id === id)).sort();
+        if (missing.length) {
+            console.error(`upstreams: unknown specialist skill(s): ${missing.join(", ")}`);
+            return 2;
+        }
+        const skills = select(available, ids);
         if (command === "doctor") {
             console.log(`router_root\t${resolve(routerRoot)}\ndata_root\t${root}\ngit\t${gitPath() ?? "missing"}`);
         }
@@ -134,7 +151,7 @@ function main(args) {
     }
     catch (error) {
         console.error(`upstreams: ${error instanceof Error ? error.message : String(error)}`);
-        return 2;
+        return 1;
     }
 }
 if (import.meta.main)

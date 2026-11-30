@@ -2,6 +2,7 @@
   "$schema": "./manifest.schema.json",
   "desloppify": {
     "repository": "https://github.com/peteromallet/desloppify.git",
+    "ref": "3a7735d531a96b6a226bfbdc9fd662b14195f857",
     "cli": true,
     "description": "codebase health scans and the cleanup queue"
   }

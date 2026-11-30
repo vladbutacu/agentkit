@@ -2,21 +2,20 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isObject } from "./files.mts";
-import { standardCodexEfforts, type CodexModel, type CodexReasoningEffort } from "./subagent-preferences.mts";
+import { isRecord } from "../../hooks/runtime/value.mts";
+import { isCodexReasoningEffort, type CodexModel, type CodexReasoningEffort } from "./subagent-preferences.mts";
 
 const timeoutMs = 3_000;
 const maxOutputChars = 2 * 1024 * 1024;
 
 function readModels(value: unknown): CodexModel[] {
-  if (!isObject(value) || !isObject(value.result) || !Array.isArray(value.result.data)) return [];
+  if (!isRecord(value) || !isRecord(value.result) || !Array.isArray(value.result.data)) return [];
   return value.result.data.slice(0, 100).flatMap((entry): CodexModel[] => {
-    if (!isObject(entry) || typeof entry.id !== "string" || typeof entry.model !== "string" ||
+    if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.model !== "string" ||
         entry.id !== entry.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry.id) || entry.hidden !== false ||
         !Array.isArray(entry.supportedReasoningEfforts)) return [];
-    const efforts = entry.supportedReasoningEfforts.flatMap((effort): string[] => {
-      if (!isObject(effort) || typeof effort.reasoningEffort !== "string" ||
-          !standardCodexEfforts.includes(effort.reasoningEffort as CodexReasoningEffort)) return [];
+    const efforts = entry.supportedReasoningEfforts.flatMap((effort): CodexReasoningEffort[] => {
+      if (!isRecord(effort) || !isCodexReasoningEffort(effort.reasoningEffort)) return [];
       return [effort.reasoningEffort];
     });
     if (!efforts.length) return [];
@@ -26,13 +25,12 @@ function readModels(value: unknown): CodexModel[] {
   });
 }
 
-export function listCodexModels(): Promise<CodexModel[]> {
+export async function listCodexModels(): Promise<CodexModel[]> {
   const isolatedHome = mkdtempSync(join(tmpdir(), "agentkit-codex-models-"));
   return new Promise((resolve) => {
     let output = "";
     let receivedChars = 0;
     let requestedModels = false;
-    let settled = false;
     let result: CodexModel[] | undefined;
     let timer: NodeJS.Timeout;
     let forceTimer: NodeJS.Timeout | undefined;
@@ -50,17 +48,18 @@ export function listCodexModels(): Promise<CodexModel[]> {
     };
     timer = setTimeout(() => finish([]), timeoutMs);
     child.on("error", () => finish([]));
-    child.on("close", () => {
-      if (settled) return;
-      settled = true;
+    child.once("close", () => {
       clearTimeout(timer);
       if (forceTimer) clearTimeout(forceTimer);
-      try { rmSync(isolatedHome, { recursive: true, force: true }); } catch { /* temp cleanup must not fail setup */ }
+      try { rmSync(isolatedHome, { recursive: true, force: true }); } catch {
+        console.error("Agentkit could not remove its temporary Codex model directory.");
+      }
       resolve(result ?? []);
     });
     child.stdin.on("error", () => finish([]));
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
+      if (result !== undefined) return;
       receivedChars += chunk.length;
       if (receivedChars > maxOutputChars) {
         finish([]);
@@ -74,7 +73,7 @@ export function listCodexModels(): Promise<CodexModel[]> {
         output = output.slice(end + 1);
         let message: unknown;
         try { message = JSON.parse(line); } catch { continue; }
-        if (!isObject(message)) continue;
+        if (!isRecord(message)) continue;
         if (message.id === 1 && !requestedModels) {
           requestedModels = true;
           child.stdin.write(`${JSON.stringify({ method: "initialized" })}\n`);

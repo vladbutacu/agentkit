@@ -1,13 +1,16 @@
 import { join } from "node:path";
-import { commandLine } from "./engineering-wiring.mts";
-import { isLink, isObject, present, readJson, type InstallerFiles } from "./files.mts";
-import type { InstallPaths } from "./paths.mts";
+import { commandLine } from "../../installer-commands.mts";
+import { isLink, present, readJson, type InstallerFiles } from "../../files.mts";
+import { isRecord } from "../../../../hooks/runtime/value.mts";
+import type { InstallPaths } from "../../paths.mts";
 
 const events = { startup: "SessionStart", prompt: "UserPromptSubmit", compact: "PostCompact" };
 const description = "Agentkit engineering mode (managed by Agentkit)";
 
 export function syncKiroHooks(writer: InstallerFiles, paths: InstallPaths, enabled: boolean): void {
-  const file = join(paths.home, ".kiro", "hooks", "agentkit-engineering-mode.json");
+  const hostRoot = paths.tools["kiro-cli"];
+  const file = join(hostRoot, "hooks", "agentkit-engineering-mode.json");
+  writer.validateNativePath(file, hostRoot);
   if (present(file)) {
     let saved;
     try {
@@ -17,12 +20,12 @@ export function syncKiroHooks(writer: InstallerFiles, paths: InstallPaths, enabl
       return;
     }
     const owned = saved?.version === "v1" && Array.isArray(saved.hooks) && saved.hooks.length > 0 &&
-      saved.hooks.every((hook: unknown) => isObject(hook) && hook.description === description);
+      saved.hooks.every((hook: unknown) => isRecord(hook) && hook.description === description);
     if (!owned) {
       if (enabled) throw new Error(`Refusing to replace an unmanaged Kiro hook file: ${file}`);
       return;
     }
-    if (!enabled) writer.removeFile(file);
+    if (!enabled) writer.removeFile(file, hostRoot);
   }
   if (!enabled) return;
 
@@ -36,5 +39,5 @@ export function syncKiroHooks(writer: InstallerFiles, paths: InstallPaths, enabl
       action: { type: "command", command },
       timeout: 5,
     })),
-  });
+  }, hostRoot);
 }

@@ -102,14 +102,23 @@ export function applyApproved(root, protectedPaths = new Set()) {
 }
 function main() {
     const usage = "usage: vault-prune.mjs candidates [--days N]";
-    const { positionals, values } = parseArgs({ allowPositionals: true,
-        options: { days: { type: "string", default: String(STALE_DAYS) }, help: { type: "boolean", short: "h" } } });
+    let positionals;
+    let values;
+    try {
+        ({ positionals, values } = parseArgs({ allowPositionals: true,
+            options: { days: { type: "string", default: String(STALE_DAYS) }, help: { type: "boolean", short: "h" } } }));
+    }
+    catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        return 2;
+    }
+    const days = values.days ?? String(STALE_DAYS);
     if (values.help) {
         console.log(usage);
         return 0;
     }
     if (positionals.length !== 1 || positionals[0] !== "candidates" ||
-        !/^[+-]?\d+$/.test(values.days) || !Number.isSafeInteger(Number(values.days))) {
+        !/^[+-]?\d+$/.test(days) || !Number.isSafeInteger(Number(days))) {
         console.error(usage);
         return 2;
     }
@@ -118,7 +127,7 @@ function main() {
         console.error("No knowledge vault found.");
         return 1;
     }
-    console.log(JSON.stringify(candidates(root, new Date(), Number(values.days)), null, 2));
+    console.log(JSON.stringify(candidates(root, new Date(), Number(days)), null, 2));
     return 0;
 }
 if (import.meta.main) {
@@ -127,6 +136,6 @@ if (import.meta.main) {
     }
     catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
-        process.exitCode = 2;
+        process.exitCode = 1;
     }
 }

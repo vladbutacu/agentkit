@@ -584,12 +584,6 @@ function splitCommand(command, windows = process.platform === "win32") {
     } else if (quote) {
       if (character === quote) {
         quote = "";
-        if (windows) {
-          words.push(word);
-          word = "";
-          started = false;
-          continue;
-        }
       } else
         word += character;
     } else if (/^[ \t\r\n]$/.test(character)) {
@@ -598,7 +592,7 @@ function splitCommand(command, windows = process.platform === "win32") {
       word = "";
       started = false;
       continue;
-    } else if ((character === '"' || character === "'") && (!windows || !started)) {
+    } else if (character === '"' || character === "'") {
       quote = character;
     } else
       word += character;

@@ -28,6 +28,12 @@ jobs:
       - if: runner.os == 'Windows'
         run: choco install make --no-progress -y
       - run: make test
+      - name: Test Claude Code UI harness
+        if: runner.os == 'Linux'
+        run: npm exec --yes --package=@anthropic-ai/claude-code@2.1.332 -- claude plugin test .
+      - name: Test OpenCode TUI contract
+        if: runner.os == 'Linux'
+        run: node --test tests/engineering/open-code-tui.test.mts
       - name: Test offline evals and dashboard
         if: runner.os == 'Linux'
         run: make test-evals

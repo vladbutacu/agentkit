@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "smol-toml";
-import { isObject, readJson } from "../../src/installer/files.mts";
+import { readJson } from "../../src/installer/files.mts";
+import { isRecord } from "../../hooks/runtime/value.mts";
 import { assertSuccess, installerFixture, put, putJson, skill, snapshot } from "./installer-fixture.mts";
 
 const allTools = "claude,codex,crew,cursor,kilo,kiro-cli,kiro-ide,opencode";
@@ -155,7 +156,8 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   for (const skillFile of hostSkills) assert.equal(existsSync(skillFile), true, skillFile);
   assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), true);
   assert.equal(existsSync(retiredNotes), false);
-  assert.equal(existsSync(updateMarker), false);
+  assert.equal(existsSync(updateMarker), true);
+  assert.deepEqual(readJson(updateMarker), { offered: "v0" });
   assert.equal(readFileSync(localNotes, "utf8"), "Local notes\n");
   assert.equal(readFileSync(codexConfig, "utf8"), 'approval_policy = "on-request"\n');
   assert.deepEqual(readJson(claudeSettings).permissions, { deny: ["Bash(git push *)"] });
@@ -163,7 +165,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   assert.deepEqual(readJson(crewConfig).skills, { extra_paths: ["/outside/skills", join(kit.repo, "skills"), vault] });
   assert.deepEqual(readJson(opencodeConfig).plugins, ["package-for-me", join(kit.repo, "hooks", "opencode")]);
   const codex = readJson(codexHooks);
-  assert.ok(isObject(codex.hooks) && Array.isArray(codex.hooks.SessionStart));
+  assert.ok(isRecord(codex.hooks) && Array.isArray(codex.hooks.SessionStart));
   assert.deepEqual(codex.hooks.SessionStart[0], foreignHook);
   const installed = snapshot(kit.home);
   assertSuccess(kit.invoke(...flags));
@@ -171,7 +173,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   assertSuccess(kit.invoke("--uninstall", "--dry-run"));
   assert.deepEqual(snapshot(kit.home), installed);
 
-  const grouped = codex.hooks.SessionStart.flatMap((group: unknown) => isObject(group) && Array.isArray(group.hooks) ? group.hooks : []);
+  const grouped = codex.hooks.SessionStart.flatMap((group: unknown) => isRecord(group) && Array.isArray(group.hooks) ? group.hooks : []);
   assert.ok(grouped.length > foreignHook.hooks.length);
   putJson(codexHooks, { hooks: { SessionStart: [{ hooks: grouped }] } });
   assertSuccess(kit.invoke("--uninstall"));
@@ -196,6 +198,34 @@ test("OpenCode configuration with a competing companion requires an explicit edi
   assert.match(result.stderr, /OpenCode JSONC needs a reviewed structural edit/);
   assert.equal(readFileSync(config, "utf8"), '{"plugin":["one"]}\n');
   assert.equal(readFileSync(companion, "utf8"), '{"plugin":["two"]}\n');
+});
+
+test("OpenCode updates external XDG configuration and backs up changed bytes", (t) => {
+  const kit = installerFixture(t);
+  const external = join(kit.root, "external config");
+  kit.env.XDG_CONFIG_HOME = external;
+  const root = join(external, "opencode");
+  const config = join(root, "opencode.json");
+  const prose = join(root, "agentkit-prose.md");
+  const source = join(kit.repo, "instructions", "global.md");
+  put(source, "## Prose\n\nUse the first rule.\n");
+  const flags = ["--tools", "opencode", "--plugins", "none", "--delivery", "links"];
+
+  assertSuccess(kit.invoke(...flags));
+  const originalProse = readFileSync(prose, "utf8");
+  putJson(config, { plugin: [join(kit.data, "plugins", "stale")], instructions: [prose] });
+  const originalConfig = readFileSync(config, "utf8");
+  put(source, "## Prose\n\nUse the updated rule.\n");
+  assertSuccess(kit.invoke(...flags));
+
+  assert.deepEqual(readJson(config), { plugin: [], instructions: [prose] });
+  assert.match(readFileSync(prose, "utf8"), /Use the updated rule/);
+  const backups = join(kit.state, "backups");
+  const contents = readdirSync(backups, { recursive: true, encoding: "utf8" })
+    .filter((path) => lstatSync(join(backups, path)).isFile())
+    .map((path) => readFileSync(join(backups, path), "utf8"));
+  assert.ok(contents.includes(originalConfig));
+  assert.ok(contents.includes(originalProse));
 });
 
 test("the installer renders read-only reviewers for each host and retracts only its own agents", (t) => {
@@ -226,7 +256,7 @@ test("the installer renders read-only reviewers for each host and retracts only 
   const codex = parse(readFileSync(hostPaths.codex, "utf8"));
   assert.equal(codex.name, "blind-reviewer");
   assert.equal(codex.description, 'Reviews artifacts "blind"');
-  assert.ok(isObject(codex.features));
+  assert.ok(isRecord(codex.features));
   assert.equal(codex.features.shell_tool, false);
   assert.match(readFileSync(hostPaths.claude, "utf8"), /tools: Read, Glob, Grep/);
   assert.match(readFileSync(hostPaths.cursor, "utf8"), /readonly: true/);

@@ -16,7 +16,7 @@ export function executable(command: string): string | undefined {
           return candidate;
         }
       } catch {
-        // Continue searching executable directories.
+        // A missing or inaccessible PATH candidate must not block later candidates.
       }
     }
   }
@@ -51,14 +51,13 @@ export function splitCommand(command: string, windows = process.platform === "wi
     } else if (quote) {
       if (character === quote) {
         quote = "";
-        if (windows) { words.push(word); word = ""; started = false; continue; }
       } else word += character;
     } else if (/^[ \t\r\n]$/.test(character)) {
       if (started) words.push(word);
       word = "";
       started = false;
       continue;
-    } else if ((character === '"' || character === "'") && (!windows || !started)) {
+    } else if (character === '"' || character === "'") {
       quote = character;
     } else word += character;
     started = true;

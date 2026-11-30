@@ -4,8 +4,10 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
-import { isRecord } from "../engineering/session-stats.mjs";
-import { writeEvents, type Host, type TelemetryEvent } from "./store.mts";
+import { isRecord } from "../runtime/value.mjs";
+import { isDashboardCommand } from "./commands.mjs";
+import { writeEvents } from "./store.mts";
+import type { Host, TelemetryEvent } from "./contracts.mts";
 
 type Input = Record<string, unknown>;
 type Activity = Omit<TelemetryEvent, "at" | "host" | "session">;
@@ -50,6 +52,7 @@ function ownSkillFile(path: unknown): string | undefined {
     if (parts.join("/") === "features/obsidian/vault/SKILL.md") return "vault";
   } catch {
     // A host can report a path from a sandbox that has already closed.
+    return;
   }
 }
 
@@ -148,8 +151,7 @@ function activities(host: Host, kind: string, event: Input, session: string): Ac
       return [{ kind: "session", phase: kind === "SessionStart" ? "start" : "end" }];
     case "UserPromptSubmit": {
       const key = turn();
-      if (host === "codex" && typeof event.prompt === "string" &&
-          ["/agentkit-dashboard", "open agentkit dashboard"].includes(event.prompt.trim().toLowerCase())) {
+      if (host === "codex" && typeof event.prompt === "string" && isDashboardCommand(event.prompt)) {
         return [{ kind: "command", name: "dashboard", key }];
       }
       const result: Activity[] = [{ kind: "turn", phase: "start", key }];
@@ -215,6 +217,7 @@ async function main(): Promise<void> {
     if (!oversized) recordHook(host, JSON.parse(input), { at });
   } catch {
     // Telemetry is observational. Input and storage failures must leave the host in control.
+    return;
   }
 }
 

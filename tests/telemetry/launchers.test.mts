@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,21 +21,19 @@ function dashboardFixture(directory: string) {
   return join(directory, "hooks", "telemetry", "opens.jsonl");
 }
 
-test("Codex opens the dashboard for exact user commands without a model request", (t) => {
+test("the staged Codex launcher opens the dashboard for exact user commands", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "agentkit launch "));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const engineering = join(directory, "hooks", "engineering");
-  mkdirSync(engineering, { recursive: true });
-  for (const name of ["engineering-mode.mts", "session-stats.mjs"]) {
-    copyFileSync(join(repository, "hooks", "engineering", name), join(engineering, name));
-  }
-  mkdirSync(join(directory, "hooks", "runtime"));
-  copyFileSync(join(repository, "hooks", "runtime", "prose-instruction.mjs"), join(directory, "hooks", "runtime", "prose-instruction.mjs"));
-  const opens = dashboardFixture(directory);
+  const destination = join(directory, "staged package");
+  const staged = spawnSync(process.execPath, [join(repository, ".typescript-build/src/distribution/stage-plugin.mjs"), destination], {
+    cwd: repository, encoding: "utf8",
+  });
+  assert.equal(staged.status, 0, staged.stderr);
+  const opens = dashboardFixture(destination);
 
   function run(prompt: string, fail = false) {
-    const result = spawnSync(process.execPath, [join(engineering, "engineering-mode.mts"), "codex"], {
-      encoding: "utf8",
+    const result = spawnSync(process.execPath, [join(destination, "hooks", "engineering", "engineering-mode.mjs"), "codex"], {
+      cwd: destination, encoding: "utf8",
       env: { ...process.env, XDG_STATE_HOME: directory, ...(fail && { AGENTKIT_TEST_FAIL_LAUNCH: "1" }) },
       input: JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "test-session", prompt }),
     });

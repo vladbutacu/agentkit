@@ -129,12 +129,12 @@ var require_isexe = __commonJS({
         if (typeof Promise !== "function") {
           throw new TypeError("callback not provided");
         }
-        return new Promise(function(resolve7, reject) {
+        return new Promise(function(resolve9, reject) {
           isexe(path, options2 || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
-              resolve7(is);
+              resolve9(is);
             }
           });
         });
@@ -200,27 +200,27 @@ var require_which = __commonJS({
         opt = {};
       const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
       const found = [];
-      const step = (i) => new Promise((resolve7, reject) => {
+      const step = (i) => new Promise((resolve9, reject) => {
         if (i === pathEnv.length)
-          return opt.all && found.length ? resolve7(found) : reject(getNotFoundError(cmd));
+          return opt.all && found.length ? resolve9(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
         const pCmd = path.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        resolve7(subStep(p, i, 0));
+        resolve9(subStep(p, i, 0));
       });
-      const subStep = (p, i, ii) => new Promise((resolve7, reject) => {
+      const subStep = (p, i, ii) => new Promise((resolve9, reject) => {
         if (ii === pathExt.length)
-          return resolve7(step(i + 1));
+          return resolve9(step(i + 1));
         const ext = pathExt[ii];
         isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
           if (!er && is) {
             if (opt.all)
               found.push(p + ext);
             else
-              return resolve7(p + ext);
+              return resolve9(p + ext);
           }
-          return resolve7(subStep(p, i, ii + 1));
+          return resolve9(subStep(p, i, ii + 1));
         });
       });
       return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
@@ -533,21 +533,21 @@ var require_cross_spawn = __commonJS({
 });
 
 // .typescript-build/src/installer/install.mjs
-import { existsSync as existsSync14, readdirSync as readdirSync9, statSync as statSync9 } from "node:fs";
-import { join as join21 } from "node:path";
+import { existsSync as existsSync14, readdirSync as readdirSync9, statSync as statSync10 } from "node:fs";
+import { join as join27 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// .typescript-build/src/installer/archive-update.mjs
-import { createHash as createHash2 } from "node:crypto";
-import { chmodSync as chmodSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync2, mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, readdirSync as readdirSync3, realpathSync as realpathSync2, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { basename as basename2, dirname as dirname2, join as join3 } from "node:path";
+// .typescript-build/src/installer/updates/archive-update.mjs
+import { createHash as createHash3 } from "node:crypto";
+import { chmodSync as chmodSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync2, mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, readdirSync as readdirSync3, realpathSync as realpathSync3, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { basename as basename2, dirname as dirname2, join as join5 } from "node:path";
 
-// .typescript-build/src/installer/archive-assets.mjs
+// .typescript-build/src/installer/updates/archive-assets.mjs
 import { createHash } from "node:crypto";
-import { lstatSync as lstatSync2, readdirSync as readdirSync2, readFileSync as readFileSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join2, resolve as resolve3 } from "node:path";
+import { lstatSync as lstatSync2, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join as join2, resolve as resolve2 } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 // .typescript-build/hooks/runtime/process.mjs
@@ -602,12 +602,6 @@ function splitCommand(command, windows = process.platform === "win32") {
     } else if (quote) {
       if (character === quote) {
         quote = "";
-        if (windows) {
-          words.push(word);
-          word = "";
-          started = false;
-          continue;
-        }
       } else
         word += character;
     } else if (/^[ \t\r\n]$/.test(character)) {
@@ -616,7 +610,7 @@ function splitCommand(command, windows = process.platform === "win32") {
       word = "";
       started = false;
       continue;
-    } else if ((character === '"' || character === "'") && (!windows || !started)) {
+    } else if (character === '"' || character === "'") {
       quote = character;
     } else
       word += character;
@@ -629,213 +623,203 @@ function splitCommand(command, windows = process.platform === "win32") {
   return words;
 }
 
-// .typescript-build/src/installer/files.mjs
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync as statSync2, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve as resolve2, sep } from "node:path";
-import { isDeepStrictEqual } from "node:util";
-var marker = ".agentkit-source";
-function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+// .typescript-build/hooks/runtime/value.mjs
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function readJson(path) {
-  if (!existsSync(path))
-    return {};
-  const value = JSON.parse(readFileSync(path, "utf8"));
-  if (!isObject(value))
-    throw new Error(`Expected a JSON object: ${path}`);
-  return value;
+var maxErrorDepth = 4;
+var maxErrorEntries = 8;
+var maxErrorMessageLength = 500;
+function safeErrorMessage(message) {
+  const redacted = message.replace(/\b(https?:\/\/)[^/\s@]+@/gi, "$1[redacted]@").replace(/([?&](?:access_token|token|password|passwd|secret|key)=)[^&\s]+/gi, "$1[redacted]").replace(/((?:^|\s)(?:access_token|token|password|passwd|secret|authorization)=)[^\s&]+/gi, "$1[redacted]");
+  return redacted.length > maxErrorMessageLength ? `${redacted.slice(0, maxErrorMessageLength)}\u2026` : redacted;
 }
-function readText(path) {
-  return readFileSync(path, "utf8").replace(/\r\n?/g, "\n");
+function errorText(error) {
+  const lines = [];
+  const seen = /* @__PURE__ */ new Set();
+  let entries = 0;
+  let omitted = false;
+  const visit = (value, depth, label) => {
+    if (entries >= maxErrorEntries) {
+      omitted = true;
+      return;
+    }
+    entries++;
+    if (!(value instanceof Error)) {
+      const message = typeof value === "string" ? value : "Unknown error";
+      lines.push(`${"  ".repeat(depth)}${label}${safeErrorMessage(message)}`);
+      return;
+    }
+    if (seen.has(value)) {
+      lines.push(`${"  ".repeat(depth)}${label}Repeated error omitted.`);
+      return;
+    }
+    seen.add(value);
+    lines.push(`${"  ".repeat(depth)}${label}${safeErrorMessage(value.message)}`);
+    if (depth >= maxErrorDepth - 1) {
+      if (value instanceof AggregateError && value.errors.length || value.cause !== void 0)
+        omitted = true;
+      return;
+    }
+    if (value instanceof AggregateError) {
+      for (const nested of value.errors)
+        visit(nested, depth + 1, "Related failure: ");
+    }
+    if (value.cause !== void 0)
+      visit(value.cause, depth + 1, "Caused by: ");
+  };
+  visit(error, 0, "");
+  if (omitted)
+    lines.push("Additional error details omitted.");
+  return lines.join("\n");
 }
-function isLink(path) {
-  return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+function throwCombinedCleanupError(operationError, cleanupError, context) {
+  throw new AggregateError([operationError, cleanupError], `Operation and cleanup failed at ${context}`);
 }
-function present(path) {
-  return lstatSync(path, { throwIfNoEntry: false }) !== void 0;
-}
-function resolved(path) {
+function cleanupAfterFailure(operationError, context, cleanup) {
   try {
-    return realpathSync(path);
-  } catch {
-    return resolve2(path);
+    cleanup();
+  } catch (cleanupError) {
+    throwCombinedCleanupError(operationError, cleanupError, context);
   }
+  throw operationError;
 }
-function within(path, root) {
-  const suffix = relative(root, path);
-  return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
+function withCleanup(context, operation, cleanup) {
+  let result;
+  try {
+    result = operation();
+  } catch (error) {
+    return cleanupAfterFailure(error, context, cleanup);
+  }
+  cleanup();
+  return result;
 }
-function linkOrigin(target) {
-  if (isLink(target))
-    return resolved(resolve2(dirname(target), readlinkSync(target)));
-  const origin2 = join(target, marker);
-  if (statSync2(origin2, { throwIfNoEntry: false })?.isFile())
-    return resolved(readText(origin2).trim());
-  return void 0;
-}
-function removeLink(target) {
-  if (isLink(target))
-    unlinkSync(target);
-  else
-    rmSync(target, { recursive: true });
-}
-function skills(root) {
-  if (!statSync2(root, { throwIfNoEntry: false })?.isDirectory())
-    return {};
-  return Object.fromEntries(readdirSync(root).sort().flatMap((name) => {
-    const directory = join(root, name);
-    return statSync2(join(directory, "SKILL.md"), { throwIfNoEntry: false })?.isFile() ? [[name, directory]] : [];
-  }));
-}
-var InstallerFiles = class {
-  backup;
-  home;
-  repo;
-  state;
-  data;
-  dryRun;
-  constructor(home, repo, state, data, dryRun = false) {
-    this.home = home;
-    this.repo = repo;
-    this.state = state;
-    this.data = data;
-    this.dryRun = dryRun;
-    this.backup = join(state, "backups", `${(/* @__PURE__ */ new Date()).toISOString().replaceAll(/[:.]/g, "-")}-${process.pid}`);
-  }
-  writeJson(path, value) {
-    if (!isLink(path) && existsSync(path) && isDeepStrictEqual(readJson(path), value))
-      return;
-    this.writeText(path, JSON.stringify(value, null, 2) + "\n");
-  }
-  writeStateJson(name, value) {
-    if (this.dryRun)
-      return;
-    if (!/^[a-z][a-z0-9-]*\.json(?![\s\S])/u.test(name))
-      throw new Error(`Invalid installer state file: ${name}`);
-    this.writeFile(join(this.state, name), JSON.stringify(value, null, 2) + "\n", false);
-  }
-  writeText(path, text) {
-    this.writeFile(path, text, true);
-  }
-  writeFile(path, text, backup) {
-    const old = lstatSync(path, { throwIfNoEntry: false });
-    const kind = backup ? "native configuration" : "installer state";
-    if (old?.isSymbolicLink())
-      throw new Error(`Refusing to rewrite symlinked ${kind}: ${path}`);
-    if (old && !old.isFile())
-      throw new Error(`Expected a regular ${kind} file: ${path}`);
-    if (old && readText(path) === text)
-      return;
-    if (backup)
-      console.log(`Update ${path}`);
-    if (this.dryRun)
-      return;
-    if (backup && old) {
-      const suffix = relative(this.home, path);
-      if (!within(path, this.home))
-        throw new Error(`Cannot back up native configuration outside the home: ${path}`);
-      const destination = join(this.backup, suffix);
-      mkdirSync(dirname(destination), { mode: 448, recursive: true });
-      if (!existsSync(destination)) {
-        copyFileSync(path, destination);
-        chmodSync(destination, 384);
-      }
-    }
-    mkdirSync(dirname(path), { recursive: true });
-    const temporary = mkdtempSync(join(dirname(path), ".agentkit-"));
-    try {
-      const pending = join(temporary, basename(path));
-      writeFileSync(pending, text, { encoding: "utf8", mode: old ? old.mode & 511 : 384 });
-      renameSync(pending, path);
-    } finally {
-      rmSync(temporary, { recursive: true, force: true });
-    }
-  }
-  removeFile(path) {
-    console.log(`Remove ${path}`);
-    if (!this.dryRun)
-      unlinkSync(path);
-  }
-  owned(target) {
-    const origin2 = linkOrigin(target);
-    return origin2 !== void 0 && [this.repo, join(this.data, "plugins")].some((root) => within(origin2, resolved(root)));
-  }
-  removeOwned(target) {
-    if (!this.owned(target))
-      return;
-    console.log(`Remove ${target}`);
-    if (!this.dryRun)
-      removeLink(target);
-  }
-  syncLinks(root, sources) {
-    for (const name of Object.keys(sources)) {
-      const target = join(root, name);
-      if (present(target) && !this.owned(target))
-        throw new Error(`Refusing to replace existing content: ${target}`);
-    }
-    const keep = new Set(Object.values(sources).map(resolved));
-    if (existsSync(root)) {
-      for (const name of readdirSync(root).sort()) {
-        const target = join(root, name);
-        if (!keep.has(linkOrigin(target) ?? ""))
-          this.removeOwned(target);
-      }
-    }
-    for (const [name, source] of Object.entries(sources)) {
-      this.syncLink(join(root, name), source);
-    }
-  }
-  syncLink(target, source, delivery = "link") {
-    if (present(target) && !this.owned(target))
-      throw new Error(`Refusing to replace existing content: ${target}`);
-    if (delivery === "link" && isLink(target) && linkOrigin(target) === resolved(source))
-      return;
-    console.log(`${delivery === "link" ? "Link" : "Copy"} ${target}`);
-    if (this.dryRun)
-      return;
-    const root = dirname(target);
-    mkdirSync(root, { recursive: true });
-    const temporary = mkdtempSync(join(root, ".agentkit-"));
-    try {
-      const pending = join(temporary, "link");
-      let copy = delivery === "copy";
-      if (!copy) {
-        try {
-          symlinkSync(resolve2(source), pending, process.platform === "win32" ? "junction" : "dir");
-        } catch {
-          copy = true;
-          console.log(`PENDING: links are unavailable here, so ${target} is a copy; rerun the installer after each update`);
-        }
-      }
-      if (copy) {
-        cpSync(source, pending, { dereference: true, recursive: true, errorOnExist: true });
-        writeFileSync(join(pending, marker), `${resolved(source)}
-`, "utf8");
-      }
-      const previous = join(temporary, "previous");
-      if (present(target)) {
-        if (!this.owned(target))
-          throw new Error(`Refusing to replace existing content: ${target}`);
-        renameSync(target, previous);
-      }
-      try {
-        renameSync(pending, target);
-      } catch (error) {
-        if (present(previous))
-          renameSync(previous, target);
-        throw error;
-      }
-    } finally {
-      rmSync(temporary, { recursive: true, force: true });
-    }
-  }
-};
 
-// .typescript-build/src/installer/archive-assets.mjs
+// .typescript-build/src/installer/installer-commands.mjs
+import { existsSync, lstatSync, realpathSync, statSync as statSync2 } from "node:fs";
+import { join } from "node:path";
+function shellQuote(part) {
+  return /^[a-zA-Z0-9_@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", `'"'"'`)}'`;
+}
+function commandLine(args) {
+  return args.map((part) => process.platform === "win32" ? `"${part}"` : shellQuote(part)).join(" ");
+}
+function run(command, args) {
+  const result = runStatus(command, args);
+  if (result.status !== 0) {
+    throw new Error(`Command failed (${result.status}): ${command}${result.diagnostic ? `: ${result.diagnostic}` : ""}`, {
+      cause: result.error
+    });
+  }
+  return result.stdout.trim();
+}
+function runStatus(command, args) {
+  const result = spawnOnHost(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 6e5,
+    windowsHide: true
+  });
+  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
+}
+function verifiedGitDirectoryArgs(directory) {
+  const root = realpathSync(directory);
+  const metadata = join(root, ".git");
+  if (!existsSync(metadata) || process.env.GIT_COMMON_DIR)
+    throw new Error(`No verified Git checkout at ${root}`);
+  const checkout2 = ["-C", root];
+  const [top, discovered, expected, extra] = run("git", [
+    ...checkout2,
+    "rev-parse",
+    "--show-toplevel",
+    "--absolute-git-dir",
+    "--resolve-git-dir",
+    metadata
+  ]).split(/\r?\n/);
+  const samePath = (left, right) => {
+    const a = statSync2(left, { bigint: true });
+    const b = statSync2(right, { bigint: true });
+    return a.dev === b.dev && a.ino === b.ino;
+  };
+  if (!top || !discovered || !expected || extra !== void 0 || !samePath(top, root) || !samePath(discovered, expected)) {
+    throw new Error(`Git resolved a different checkout for ${root}`);
+  }
+  return checkout2;
+}
+function gitOrigin(directory) {
+  const root = realpathSync(directory);
+  if (!lstatSync(join(root, ".git"), { throwIfNoEntry: false }))
+    return void 0;
+  const result = runStatus("git", [...verifiedGitDirectoryArgs(directory), "config", "--get", "remote.origin.url"]);
+  if (result.status === 0)
+    return result.stdout.trim() || void 0;
+  if (result.status === 1 && !result.diagnostic && !result.error)
+    return void 0;
+  throw new Error(`Could not read Git origin for ${directory} (exit ${result.status})${result.diagnostic ? `: ${result.diagnostic}` : ""}`, {
+    cause: result.error
+  });
+}
+
+// .typescript-build/src/installer/updates/releases.mjs
+function version(value) {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value);
+  if (!match)
+    return void 0;
+  const parsed = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return parsed.every(Number.isSafeInteger) ? parsed : void 0;
+}
+function compareVersions(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+function describe(checkout2, ...args) {
+  const result = runStatus("git", [...checkout2, "describe", "--tags", ...args]);
+  if (result.status === 0)
+    return result.stdout.trim();
+  const diagnostic = result.diagnostic ?? `git exited ${result.status}`;
+  if ((args.includes("--exact-match") || args.includes("--abbrev=0")) && /no tag exactly matches|no names found/i.test(diagnostic))
+    return void 0;
+  throw new Error(`Git describe failed (${result.status}): ${diagnostic}`, { cause: result.error });
+}
+function exactTag(repo) {
+  return describe(verifiedGitDirectoryArgs(repo), "--exact-match", "HEAD");
+}
+function exactCheckoutTag(checkout2) {
+  return describe(checkout2, "--exact-match", "HEAD");
+}
+function shellQuote2(value) {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+function isGitAncestor(git, ancestor, descendant, context) {
+  const result = runStatus("git", [...git, "merge-base", "--is-ancestor", ancestor, descendant]);
+  if (result.status === 0)
+    return true;
+  if (result.status === 1)
+    return false;
+  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+}
+function publishedReleases(git) {
+  const releases2 = /* @__PURE__ */ new Map();
+  for (const line of run("git", [...git, "ls-remote", "--tags", "origin"]).split(/\r?\n/)) {
+    const match = /^([a-f0-9]{40}|[a-f0-9]{64})\s+refs\/tags\/(v\d+\.\d+\.\d+)(\^\{\})?$/.exec(line);
+    const commit = match?.[1];
+    const tag = match?.[2];
+    if (!commit || !tag)
+      continue;
+    const parsed = version(tag.slice(1));
+    if (parsed && (match?.[3] || !releases2.has(tag)))
+      releases2.set(tag, { tag, commit, version: parsed });
+  }
+  return [...releases2.values()].sort((a, b) => compareVersions(b.version, a.version));
+}
+function latestPublishedRelease(git, releases2 = publishedReleases(git)) {
+  return releases2.find(({ commit }) => isGitAncestor(git, commit, "refs/remotes/origin/main", `Could not check whether ${commit} is on origin/main`));
+}
+
+// .typescript-build/src/installer/updates/archive-assets.mjs
 var repository = "VladButacu/agentkit";
 var releases = `https://api.github.com/repos/${repository}/releases`;
 var archive = "agentkit.tar.gz";
-var versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 var digestPattern = /^sha256:[a-f0-9]{64}$/;
 var maxArchiveSize = 32 * 1024 * 1024;
 var maxTarSize = 64 * 1024 * 1024;
@@ -889,13 +873,13 @@ async function bytes(response, limit) {
 }
 async function releaseMetadata(url, fetcher, expected) {
   const release = JSON.parse((await bytes(await fetchReleaseFile(url, fetcher), 2 * 1024 * 1024)).toString());
-  const version2 = isObject(release) && typeof release.tag_name === "string" && release.tag_name.startsWith("v") ? release.tag_name.slice(1) : "";
-  if (!isObject(release) || release.draft !== false || release.prerelease !== false || release.immutable !== true || !versionPattern.test(version2) || expected !== void 0 && version2 !== expected) {
+  const version2 = isRecord(release) && typeof release.tag_name === "string" && release.tag_name.startsWith("v") ? release.tag_name.slice(1) : "";
+  if (!isRecord(release) || release.draft !== false || release.prerelease !== false || release.immutable !== true || !version(version2) || expected !== void 0 && version2 !== expected) {
     throw new Error(`GitHub did not return an immutable stable Agentkit release${expected ? ` for v${expected}` : ""}.`);
   }
-  const assets = Array.isArray(release.assets) ? release.assets.filter((value) => isObject(value) && value.name === archive) : [];
+  const assets = Array.isArray(release.assets) ? release.assets.filter((value) => isRecord(value) && value.name === archive) : [];
   const asset = assets[0];
-  if (assets.length !== 1 || !isObject(asset) || asset.state !== "uploaded" || !validSize(asset.size) || typeof asset.digest !== "string" || !digestPattern.test(asset.digest)) {
+  if (assets.length !== 1 || !isRecord(asset) || asset.state !== "uploaded" || !validSize(asset.size) || typeof asset.digest !== "string" || !digestPattern.test(asset.digest)) {
     throw new Error(`Agentkit v${version2} does not have a verifiable ${archive} asset.`);
   }
   return { version: version2, digest: asset.digest, size: asset.size };
@@ -904,7 +888,7 @@ function latestArchive(fetcher = fetch) {
   return releaseMetadata(new URL(`${releases}/latest`), fetcher);
 }
 async function publishedArchive(version2, fetcher = fetch) {
-  if (!versionPattern.test(version2))
+  if (!version(version2))
     throw new Error("Invalid Agentkit release version.");
   return releaseMetadata(new URL(`${releases}/tags/v${version2}`), fetcher, version2);
 }
@@ -921,7 +905,11 @@ function tar(directory, args) {
     throw new Error("Install tar before updating an extracted Agentkit archive.");
   }
   if (result.error || result.status !== 0 || result.stderr.trim()) {
-    throw new Error("Could not read or extract the verified Agentkit archive.");
+    const operation = args.some((argument) => argument.startsWith("-t")) ? "list" : "extract";
+    const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+    throw new Error(`Could not ${operation} the verified Agentkit archive (exit ${result.status ?? -1}): ${diagnostic || "tar reported an error"}.`, {
+      cause: result.error
+    });
   }
   return result.stdout.replace(/\r?\n$/, "");
 }
@@ -932,27 +920,27 @@ function checkTar(directory, file) {
   if (names.length !== entries.length)
     throw new Error("The Agentkit archive directory listing is invalid.");
   for (const [index, name] of names.entries()) {
-    const relative2 = name.replace(/\/$/, "");
-    const parts2 = relative2.split("/");
-    if (parts2[0] !== "agentkit" || parts2.some((part) => !/^[a-zA-Z0-9._-][a-zA-Z0-9._ -]*$/.test(part) || /[. ]$/.test(part) || /^(?:\.git|(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?)$/i.test(part)) || seen.has(relative2.toLowerCase())) {
+    const relative3 = name.replace(/\/$/, "");
+    const parts = relative3.split("/");
+    if (parts[0] !== "agentkit" || parts.some((part) => !/^[a-zA-Z0-9._-][a-zA-Z0-9._ -]*$/.test(part) || /[. ]$/.test(part) || /^(?:\.git|(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?)$/i.test(part)) || seen.has(relative3.toLowerCase())) {
       throw new Error("The Agentkit archive contains an unsafe or duplicate path.");
     }
     const entry2 = entries[index] ?? "";
     const kind = name.endsWith("/") ? "d" : "-";
-    if (entry2[0] !== kind || !entry2.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry2.slice(0, 10)) || relative2 === "agentkit" && kind !== "d") {
+    if (entry2[0] !== kind || !entry2.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry2.slice(0, 10)) || relative3 === "agentkit" && kind !== "d") {
       throw new Error("The Agentkit archive must contain only regular files and directories.");
     }
-    seen.add(relative2.toLowerCase());
+    seen.add(relative3.toLowerCase());
   }
   if (!seen.has("agentkit"))
     throw new Error("The Agentkit archive package root is missing.");
 }
 async function stageArchive(release, directory, fetcher = fetch) {
-  if (!versionPattern.test(release.version) || !digestPattern.test(release.digest) || !validSize(release.size)) {
+  if (!version(release.version) || !digestPattern.test(release.digest) || !validSize(release.size)) {
     throw new Error("The Agentkit archive metadata is invalid.");
   }
-  const stage = resolve3(directory);
-  if (!lstatSync2(stage, { throwIfNoEntry: false })?.isDirectory() || readdirSync2(stage).length) {
+  const stage = resolve2(directory);
+  if (!lstatSync2(stage, { throwIfNoEntry: false })?.isDirectory() || readdirSync(stage).length) {
     throw new Error("The Agentkit archive needs an empty staging directory.");
   }
   const asset = new URL(`https://github.com/${repository}/releases/download/v${release.version}/${archive}`);
@@ -963,272 +951,353 @@ async function stageArchive(release, directory, fetcher = fetch) {
     throw new Error("The downloaded Agentkit archive did not match its SHA-256 digest.");
   }
   const file = join2(stage, "verified.tar");
-  writeFileSync2(file, gunzipSync(contents, { maxOutputLength: maxTarSize }), { flag: "wx", mode: 384 });
+  writeFileSync(file, gunzipSync(contents, { maxOutputLength: maxTarSize }), { flag: "wx", mode: 384 });
   const root = join2(stage, "agentkit");
+  let stagingError;
   try {
     checkTar(stage, file);
     tar(stage, ["--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "-xkf", file]);
-    const manifest = JSON.parse(readFileSync2(join2(root, ".codex-plugin", "plugin.json"), "utf8"));
-    if (readFileSync2(join2(root, ".agentkit-package"), "utf8").trim() !== "agentkit" || !isObject(manifest) || manifest.name !== "agentkit" || manifest.version !== release.version) {
+    const manifest = JSON.parse(readFileSync(join2(root, ".codex-plugin", "plugin.json"), "utf8"));
+    if (readFileSync(join2(root, ".agentkit-package"), "utf8").trim() !== "agentkit" || !isRecord(manifest) || manifest.name !== "agentkit" || manifest.version !== release.version) {
       throw new Error("The archive package version did not match the Agentkit release.");
     }
     return root;
+  } catch (error) {
+    stagingError = error;
+    throw error;
   } finally {
-    rmSync2(file, { force: true });
-  }
-}
-
-// .typescript-build/src/installer/archive-update.mjs
-var marker2 = ".agentkit-package";
-var archiveEntry = join3("hooks", "runtime", "install.mjs");
-var official = { latest: latestArchive, published: publishedArchive, stage: stageArchive };
-function stat(path) {
-  return lstatSync3(path, { throwIfNoEntry: false });
-}
-function isArchiveInstall(repo) {
-  const file = join3(repo, marker2);
-  return stat(repo)?.isDirectory() === true && !stat(join3(repo, ".git")) && stat(file)?.isFile() === true && readFileSync3(file, "utf8") === "agentkit\n";
-}
-function archiveBackup(repo) {
-  return repo + ".agentkit-previous";
-}
-function parts(version2) {
-  const values = version2.split(".").map(Number);
-  if (!/^\d+\.\d+\.\d+$/.test(version2) || !values.every(Number.isSafeInteger)) {
-    throw new Error("Invalid Agentkit archive version");
-  }
-  return values;
-}
-function newer(candidate, current) {
-  const reference = parts(current);
-  return (parts(candidate).map((value, index) => value - reference[index]).find((difference) => difference !== 0) ?? 0) > 0;
-}
-function installedVersion(root) {
-  if (!isArchiveInstall(root))
-    throw new Error(`Not an Agentkit release archive: ${root}`);
-  const manifest = join3(root, ".codex-plugin", "plugin.json");
-  if (realpathSync2(manifest) !== manifest)
-    throw new Error("Agentkit archive manifest must be a regular file");
-  const { name, version: version2 } = JSON.parse(readFileSync3(manifest, "utf8"));
-  if (name !== "agentkit" || typeof version2 !== "string")
-    throw new Error("Invalid Agentkit archive manifest");
-  parts(version2);
-  return version2;
-}
-function treeHash(root) {
-  const hash = createHash2("sha256");
-  let size = 0;
-  let count = 0;
-  for (const item of readdirSync3(root, { recursive: true, encoding: "utf8" }).sort()) {
-    const path = join3(root, item);
-    const info = lstatSync3(path);
-    if (++count > 1e4 || !info.isDirectory() && !info.isFile())
-      return "";
-    size += info.isFile() ? info.size : 0;
-    if (size > 128 * 1024 * 1024)
-      return "";
-    const ownerMode = process.platform === "win32" ? 0 : info.mode & 448;
-    hash.update(JSON.stringify([item, info.isDirectory() ? "directory" : info.size, ownerMode]));
-    if (info.isFile())
-      hash.update(readFileSync3(path));
-  }
-  return hash.digest("hex");
-}
-function archiveJournal(state, repo) {
-  return join3(state, `archive-update-${createHash2("sha256").update(repo).digest("hex")}.json`);
-}
-function readJournal(path) {
-  const info = stat(path);
-  if (!info)
-    return void 0;
-  if (!info.isFile() || info.size > 1024)
-    throw new Error("Invalid Agentkit archive recovery record");
-  const { version: version2, before, after, installer } = JSON.parse(readFileSync3(path, "utf8"));
-  if (typeof version2 !== "string" || ![before, after, installer].every((value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value))) {
-    throw new Error("Invalid Agentkit archive recovery record");
-  }
-  parts(version2);
-  return { version: version2, before, after, installer };
-}
-function writeJournal(path, record) {
-  const folder = mkdtempSync2(join3(dirname2(path), ".archive-recovery-"));
-  try {
-    const pending = join3(folder, "recovery.json");
-    writeFileSync3(pending, JSON.stringify(record), { flag: "wx", mode: 384 });
-    if (stat(path))
-      throw new Error("An Agentkit archive recovery record already exists");
-    renameSync2(pending, path);
-  } finally {
-    rmSync3(folder, { recursive: true, force: true });
-  }
-}
-function finishArchive(previous, journalFile, before) {
-  if (treeHash(previous) !== before)
-    throw new Error(`Agentkit was updated. A locally modified backup remains at ${previous}`);
-  const cleanup = mkdtempSync2(join3(dirname2(previous), ".agentkit-cleanup-"));
-  try {
-    renameSync2(previous, join3(cleanup, "previous"));
-    rmSync3(journalFile);
-  } finally {
-    rmSync3(cleanup, { recursive: true, force: true });
-  }
-}
-async function updateArchive(repo, state, options2) {
-  repo = join3(realpathSync2(dirname2(repo)), basename2(repo));
-  const previous = archiveBackup(repo);
-  if (within(resolved(process.cwd()), repo) || within(resolved(process.cwd()), previous)) {
-    throw new Error("Run the Agentkit archive updater from outside the installation directory.");
-  }
-  const stateRoot = resolved(state);
-  const overlap = (root) => within(stateRoot, root);
-  if (overlap(repo) || overlap(previous))
-    throw new Error("Agentkit archive update state must be outside the installation");
-  const journalFile = archiveJournal(state, repo);
-  const journal = readJournal(journalFile);
-  if (stat(previous)) {
-    if (!journal || !isArchiveInstall(previous))
-      throw new Error(`Refusing to replace existing archive backup: ${previous}`);
-    if (!stat(repo)) {
-      if (treeHash(previous) !== journal.before)
-        throw new Error("Agentkit archive backup was locally modified");
-      renameSync2(previous, repo);
-    } else {
-      if (installedVersion(repo) !== journal.version || treeHash(repo) !== journal.after) {
-        throw new Error("Pending Agentkit archive update was locally modified");
-      }
-      const status = options2.refresh();
-      if (status === 0)
-        finishArchive(previous, journalFile, journal.before);
-      return status;
-    }
-  }
-  if (journal)
-    rmSync3(journalFile);
-  const current = installedVersion(repo);
-  const source = options2.source ?? official;
-  const latest = await source.latest();
-  if (!newer(latest.version, current))
-    return 0;
-  const scratch = mkdtempSync2(join3(dirname2(repo), ".agentkit-update-"));
-  try {
-    const beforeDir = join3(scratch, "current");
-    const afterDir = join3(scratch, "next");
-    mkdirSync2(beforeDir);
-    mkdirSync2(afterDir);
-    const beforePackage = await source.stage(await source.published(current), beforeDir);
-    const before = treeHash(beforePackage);
-    if (!before || treeHash(repo) !== before)
-      throw new Error("Agentkit archive is locally modified. Move your changes out before updating.");
-    const afterPackage = await source.stage(latest, afterDir);
-    if (installedVersion(afterPackage) !== latest.version)
-      throw new Error("Agentkit archive version does not match the release");
-    const after = treeHash(afterPackage);
-    if (!after)
-      throw new Error("Unexpected files in Agentkit release archive");
-    options2.validate(afterPackage, `v${latest.version}`);
-    const installer = createHash2("sha256").update(readFileSync3(join3(beforePackage, archiveEntry))).digest("hex");
-    writeJournal(journalFile, { version: latest.version, before, after, installer });
-    const installed = stat(repo);
-    if (!installed?.isDirectory() || treeHash(repo) !== before || stat(previous)) {
-      throw new Error("Agentkit archive changed while preparing the update");
-    }
-    if (process.platform !== "win32")
-      chmodSync2(afterPackage, installed.mode & 511);
-    renameSync2(repo, previous);
     try {
-      renameSync2(afterPackage, repo);
-    } catch (error) {
-      renameSync2(previous, repo);
-      rmSync3(journalFile);
-      throw error;
+      rmSync(file, { force: true });
+    } catch (cleanupError) {
+      const path = `Could not remove staged Agentkit archive ${file}`;
+      if (stagingError === void 0)
+        throw new Error(`${path}.`, { cause: cleanupError });
+      const detail = (error) => error instanceof Error ? error.message : String(error);
+      throw new AggregateError([stagingError, cleanupError], `Could not stage the verified Agentkit archive: ${detail(stagingError)}. ${path}: ${detail(cleanupError)}.`);
     }
-    const status = options2.refresh();
-    if (status === 0)
-      finishArchive(previous, journalFile, before);
-    return status;
-  } finally {
-    rmSync3(scratch, { recursive: true, force: true });
   }
 }
 
-// .typescript-build/src/installer/choices.mjs
-import { existsSync as existsSync2, readFileSync as readFileSync4, readdirSync as readdirSync4, statSync as statSync4 } from "node:fs";
-import { join as join5 } from "node:path";
-
-// .typescript-build/src/installer/instructions.mjs
-import { statSync as statSync3 } from "node:fs";
-var begin = "<!-- agentkit:begin";
-var end = "<!-- agentkit:end -->";
-function block(source, body) {
-  const portable2 = source.replaceAll("\\", "/");
-  return `${begin} from ${portable2}. Install replaces everything up to the end marker. -->
-${body.trimEnd()}
-${end}
-`;
+// .typescript-build/src/installer/files.mjs
+import { chmodSync, copyFileSync, cpSync, existsSync as existsSync2, lstatSync as lstatSync3, mkdirSync, mkdtempSync, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync, realpathSync as realpathSync2, renameSync, rmSync as rmSync2, statSync as statSync3, symlinkSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { createHash as createHash2 } from "node:crypto";
+import { basename, dirname, isAbsolute, join as join3, relative, resolve as resolve3, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+var marker = ".agentkit-source";
+var InvalidJsonContentError = class extends Error {
+  constructor(path, cause) {
+    super(`Invalid JSON object: ${path}`, { cause });
+    this.name = "InvalidJsonContentError";
+  }
+};
+function readJson(path) {
+  let text;
+  try {
+    text = readFileSync2(path, "utf8");
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
+      return {};
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new InvalidJsonContentError(path, error);
+  }
+  if (!isRecord(value))
+    throw new InvalidJsonContentError(path, new TypeError("Expected a JSON object"));
+  return value;
 }
-function split(text) {
-  const start = text.indexOf(begin);
-  const finish = start < 0 ? -1 : text.indexOf(end, start);
-  if (finish < 0)
-    return void 0;
-  return [text.slice(0, start), text.slice(finish + end.length).replace(/^\n+/, "")];
+function readText(path) {
+  return readFileSync2(path, "utf8").replace(/\r\n?/g, "\n");
 }
-function renderInstructions(existing, source, body, mode) {
-  const replacement = block(source, body);
-  if (existing === void 0 || mode === "replace" && !split(existing))
-    return replacement;
-  const parts2 = split(existing);
-  if (parts2)
-    return parts2[0] + replacement + (parts2[1] ? `
-${parts2[1]}` : "");
-  if (mode === "append")
-    return existing.trim() ? `${existing.trimEnd()}
-
-${replacement}` : replacement;
+function isLink(path) {
+  return lstatSync3(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+}
+function present(path) {
+  return lstatSync3(path, { throwIfNoEntry: false }) !== void 0;
+}
+function resolved(path) {
+  try {
+    return realpathSync2(path);
+  } catch {
+    return resolve3(path);
+  }
+}
+function resolvedWithMissing(path) {
+  let current = resolve3(path);
+  const missing = [];
+  while (!lstatSync3(current, { throwIfNoEntry: false })) {
+    const parent = dirname(current);
+    if (parent === current)
+      throw new Error(`Cannot resolve path: ${path}`);
+    missing.unshift(basename(current));
+    current = parent;
+  }
+  return resolve3(realpathSync2(current), ...missing);
+}
+function within(path, root) {
+  const suffix = relative(root, path);
+  return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
+}
+function filterHookGroups(groups, remove) {
+  return groups.flatMap((group) => {
+    if (!isRecord(group) || !Array.isArray(group.hooks))
+      return [group];
+    const hooks = group.hooks.filter((hook) => !remove(hook));
+    if (hooks.length === group.hooks.length)
+      return [group];
+    return hooks.length ? [{ ...group, hooks }] : [];
+  });
+}
+function readTargetSource(target) {
+  if (isLink(target))
+    return resolved(resolve3(dirname(target), readlinkSync(target)));
+  const origin = join3(target, marker);
+  if (statSync3(origin, { throwIfNoEntry: false })?.isFile())
+    return resolved(readText(origin).trim());
   return void 0;
 }
-function stripInstructions(existing) {
-  const parts2 = split(existing);
-  if (!parts2)
-    return void 0;
-  const kept = parts2.filter((part) => part.trim()).map((part) => part.replace(/^\n+|\n+$/g, ""));
-  return kept.length ? `${kept.join("\n\n")}
-` : "";
-}
-function isFile(path) {
-  return statSync3(path, { throwIfNoEntry: false })?.isFile() ?? false;
-}
-function foreignInstructions(path) {
-  return !isLink(path) && isFile(path) && !split(readText(path));
-}
-function syncInstructions(writer, path, source, body, mode, former = source) {
-  const legacy = isLink(path) && resolved(path) === resolved(former);
-  if (legacy)
-    writer.removeFile(path);
-  else if (isLink(path)) {
-    console.log(`PENDING: ${path} is a symlink you manage; agentkit leaves it alone`);
-    return;
-  }
-  const text = renderInstructions(!legacy && isFile(path) ? readText(path) : void 0, source, body, mode);
-  if (text === void 0)
-    console.log(`Keep your ${path}; rerun with --instructions append or replace to change it`);
-  else if (legacy && writer.dryRun)
-    console.log(`Update ${path}`);
+function removeManagedTarget(target) {
+  if (isLink(target))
+    unlinkSync(target);
   else
-    writer.writeText(path, text);
+    rmSync2(target, { recursive: true });
 }
-function removeInstructions(writer, path, former) {
-  if (isLink(path)) {
-    if (resolved(path) === resolved(former))
-      writer.removeFile(path);
-  } else if (isFile(path)) {
-    const rest = stripInstructions(readText(path));
-    if (rest === "")
-      writer.removeFile(path);
-    else if (rest !== void 0)
-      writer.writeText(path, rest);
+function skills(root) {
+  if (!statSync3(root, { throwIfNoEntry: false })?.isDirectory())
+    return {};
+  return Object.fromEntries(readdirSync2(root).sort().flatMap((name) => {
+    const directory = join3(root, name);
+    return statSync3(join3(directory, "SKILL.md"), { throwIfNoEntry: false })?.isFile() ? [[name, directory]] : [];
+  }));
+}
+var linkFallbackCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
+function unavailableLink(error) {
+  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && linkFallbackCodes.has(error.code);
+}
+var InstallerFiles = class {
+  backup;
+  home;
+  repo;
+  state;
+  data;
+  dryRun;
+  constructor(home, repo, state, data, dryRun = false) {
+    this.home = home;
+    this.repo = repo;
+    this.state = state;
+    this.data = data;
+    this.dryRun = dryRun;
+    this.backup = join3(state, "backups", `${(/* @__PURE__ */ new Date()).toISOString().replaceAll(/[:.]/g, "-")}-${process.pid}`);
   }
-}
+  writeJson(path, value, hostRoot) {
+    this.validateNativePath(path, hostRoot);
+    if (!isLink(path) && existsSync2(path) && isDeepStrictEqual(readJson(path), value))
+      return;
+    this.writeText(path, JSON.stringify(value, null, 2) + "\n", hostRoot);
+  }
+  writeStateJson(name, value) {
+    if (this.dryRun)
+      return;
+    if (!/^[a-z][a-z0-9-]*\.json(?![\s\S])/u.test(name))
+      throw new Error(`Invalid installer state file: ${name}`);
+    this.writeFile(join3(this.state, name), JSON.stringify(value, null, 2) + "\n", false);
+  }
+  writeText(path, text, hostRoot) {
+    this.writeFile(path, text, true, hostRoot);
+  }
+  validateNativePath(path, hostRoot) {
+    this.validateNativeParent(path, hostRoot);
+    if (hostRoot && isLink(path))
+      throw new Error(`Refusing to rewrite symlinked native configuration: ${path}`);
+  }
+  validateNativeParent(path, hostRoot) {
+    if (!hostRoot)
+      return;
+    const target = resolve3(path);
+    const lexicalRoot = resolve3(hostRoot);
+    if (!within(target, lexicalRoot))
+      throw new Error(`Native configuration is outside its configured root: ${path}`);
+    const canonicalRoot = resolvedWithMissing(lexicalRoot);
+    const canonicalParent = resolvedWithMissing(dirname(target));
+    if (!within(canonicalParent, canonicalRoot)) {
+      throw new Error(`Native configuration parent escapes its configured root: ${path}`);
+    }
+  }
+  writeFile(path, text, backup, hostRoot) {
+    if (backup)
+      this.validateNativePath(path, hostRoot);
+    const old = lstatSync3(path, { throwIfNoEntry: false });
+    const kind = backup ? "native configuration" : "installer state";
+    if (old?.isSymbolicLink())
+      throw new Error(`Refusing to rewrite symlinked ${kind}: ${path}`);
+    if (old && !old.isFile())
+      throw new Error(`Expected a regular ${kind} file: ${path}`);
+    if (old && readText(path) === text)
+      return;
+    if (backup)
+      console.log(`Update ${path}`);
+    if (this.dryRun)
+      return;
+    if (backup && old) {
+      const suffix = within(resolve3(path), resolve3(this.home)) ? relative(resolve3(this.home), resolve3(path)) : this.externalBackupSuffix(path, hostRoot);
+      const destination = join3(this.backup, suffix);
+      mkdirSync(dirname(destination), { mode: 448, recursive: true });
+      if (!existsSync2(destination)) {
+        copyFileSync(path, destination);
+        chmodSync(destination, 384);
+      }
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    const temporary = mkdtempSync(join3(dirname(path), ".agentkit-"));
+    let operationFailure;
+    let operationFailed = false;
+    try {
+      const pending = join3(temporary, basename(path));
+      writeFileSync2(pending, text, { encoding: "utf8", mode: old ? old.mode & 511 : 384 });
+      renameSync(pending, path);
+    } catch (error) {
+      operationFailed = true;
+      operationFailure = error;
+    }
+    try {
+      rmSync2(temporary, { recursive: true, force: true });
+    } catch (cleanupError) {
+      if (operationFailed) {
+        throw new AggregateError([operationFailure, cleanupError], `Could not publish ${path} or clean its staging directory ${temporary}`);
+      }
+      throw new Error(`Could not clean staging directory ${temporary} after publishing ${path}`, { cause: cleanupError });
+    }
+    if (operationFailed)
+      throw operationFailure;
+  }
+  externalBackupSuffix(path, hostRoot) {
+    if (!hostRoot)
+      throw new Error(`Cannot back up native configuration outside the home: ${path}`);
+    const root = resolve3(hostRoot);
+    const target = resolve3(path);
+    const suffix = relative(root, target);
+    if (!within(target, root) || !suffix || isAbsolute(suffix)) {
+      throw new Error(`Native configuration is outside its configured root: ${path}`);
+    }
+    const canonicalRoot = resolvedWithMissing(root);
+    const key = createHash2("sha256").update(canonicalRoot).digest("hex");
+    return join3("external", key, suffix);
+  }
+  removeFile(path, hostRoot) {
+    this.validateNativeParent(path, hostRoot);
+    console.log(`Remove ${path}`);
+    if (!this.dryRun)
+      unlinkSync(path);
+  }
+  owned(target) {
+    const origin = readTargetSource(target);
+    return origin !== void 0 && [this.repo, join3(this.data, "plugins")].some((root) => within(origin, resolved(root)));
+  }
+  removeOwned(target) {
+    if (!this.owned(target))
+      return;
+    console.log(`Remove ${target}`);
+    if (!this.dryRun)
+      removeManagedTarget(target);
+  }
+  syncManagedTargets(root, sources) {
+    for (const name of Object.keys(sources)) {
+      const target = join3(root, name);
+      if (present(target) && !this.owned(target))
+        throw new Error(`Refusing to replace existing content: ${target}`);
+    }
+    const keep = new Set(Object.keys(sources));
+    if (existsSync2(root)) {
+      for (const name of readdirSync2(root).sort()) {
+        const target = join3(root, name);
+        if (!keep.has(name))
+          this.removeOwned(target);
+      }
+    }
+    for (const [name, source] of Object.entries(sources)) {
+      this.syncManagedTarget(join3(root, name), source);
+    }
+  }
+  syncManagedTarget(target, source, delivery = "link") {
+    if (present(target) && !this.owned(target))
+      throw new Error(`Refusing to replace existing content: ${target}`);
+    if (delivery === "link" && isLink(target) && readTargetSource(target) === resolved(source))
+      return;
+    console.log(`${delivery === "link" ? "Link" : "Copy"} ${target}`);
+    if (this.dryRun)
+      return;
+    const root = dirname(target);
+    mkdirSync(root, { recursive: true });
+    const temporary = mkdtempSync(join3(root, ".agentkit-"));
+    let removeTemporary = true;
+    let operationFailure;
+    let operationFailed = false;
+    try {
+      const pending = join3(temporary, "link");
+      let copy = delivery === "copy";
+      if (!copy) {
+        try {
+          symlinkSync(resolve3(source), pending, process.platform === "win32" ? "junction" : "dir");
+        } catch (linkError) {
+          if (!unavailableLink(linkError))
+            throw linkError;
+          copy = true;
+          console.log(`PENDING: links are unavailable here, so ${target} is a copy; rerun the installer after each update`);
+          try {
+            cpSync(source, pending, { dereference: true, recursive: true, errorOnExist: true });
+            writeFileSync2(join3(pending, marker), `${resolved(source)}
+`, "utf8");
+          } catch (copyError) {
+            throw new AggregateError([linkError, copyError], `Could not link or copy managed content at ${target}`);
+          }
+        }
+      }
+      if (copy) {
+        if (delivery === "copy") {
+          cpSync(source, pending, { dereference: true, recursive: true, errorOnExist: true });
+          writeFileSync2(join3(pending, marker), `${resolved(source)}
+`, "utf8");
+        }
+      }
+      const previous = join3(temporary, "previous");
+      if (present(target)) {
+        if (!this.owned(target))
+          throw new Error(`Refusing to replace existing content: ${target}`);
+        renameSync(target, previous);
+      }
+      try {
+        renameSync(pending, target);
+      } catch (publishError) {
+        try {
+          if (present(previous))
+            renameSync(previous, target);
+        } catch (restoreError) {
+          removeTemporary = false;
+          throw new AggregateError([publishError, restoreError], `Could not publish ${target} or restore its previous content. The backup remains at ${previous}`);
+        }
+        throw publishError;
+      }
+    } catch (error) {
+      operationFailed = true;
+      operationFailure = error;
+    }
+    if (removeTemporary) {
+      try {
+        rmSync2(temporary, { recursive: true, force: true });
+      } catch (cleanupError) {
+        if (operationFailed) {
+          throw new AggregateError([operationFailure, cleanupError], `Could not publish ${target} or clean staging directory ${temporary}`);
+        }
+        throw new Error(`Could not clean staging directory ${temporary} after publishing ${target}`, { cause: cleanupError });
+      }
+    }
+    if (operationFailed)
+      throw operationFailure;
+  }
+};
 
 // .typescript-build/src/installer/paths.mjs
 import { homedir, tmpdir } from "node:os";
@@ -1250,7 +1319,7 @@ function installPaths(repo) {
   const data = join4(resolve4(env.XDG_DATA_HOME ?? join4(home, ".local", "share")), "agentkit");
   const codex = resolve4(env.CODEX_HOME ?? join4(home, ".codex"));
   const claude = resolve4(env.CLAUDE_CONFIG_DIR ?? join4(home, ".claude"));
-  const tools = {
+  const tools2 = {
     codex,
     claude,
     "kiro-ide": join4(home, ".kiro"),
@@ -1261,7 +1330,14 @@ function installPaths(repo) {
     opencode: join4(config, "opencode")
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
-  return { repo, home, config, state, data, codex, claude, tools, ...kiroCliProfile ? { kiroCliProfile } : {} };
+  return { repo, home, config, state, data, tools: tools2, ...kiroCliProfile ? { kiroCliProfile } : {} };
+}
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode"];
+function isTool(value) {
+  return typeof value === "string" && tools.includes(value);
+}
+function validToolSelection(value) {
+  return Array.isArray(value) && value.length > 0 && value.every(isTool) && new Set(value).size === value.length;
 }
 function requirePermanentSource({ repo, home }) {
   const source = resolved(repo);
@@ -1276,32 +1352,364 @@ function requirePermanentSource({ repo, home }) {
 }
 var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode"]);
 
+// .typescript-build/src/installer/diagnostics.mjs
+function recoveryDiagnostic(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+}
+
+// .typescript-build/src/installer/updates/archive-update.mjs
+var marker2 = ".agentkit-package";
+var archiveEntry = join5("hooks", "runtime", "install.mjs");
+var official = { latest: latestArchive, published: publishedArchive, stage: stageArchive };
+function stat(path) {
+  return lstatSync4(path, { throwIfNoEntry: false });
+}
+function isArchiveInstall(repo) {
+  const file = join5(repo, marker2);
+  return stat(repo)?.isDirectory() === true && !stat(join5(repo, ".git")) && stat(file)?.isFile() === true && readFileSync3(file, "utf8") === "agentkit\n";
+}
+function archiveBackup(repo) {
+  return repo + ".agentkit-previous";
+}
+function newer(candidate, current) {
+  const candidateVersion = version(candidate);
+  const currentVersion = version(current);
+  if (!candidateVersion || !currentVersion)
+    throw new Error("Invalid Agentkit archive version");
+  return compareVersions(candidateVersion, currentVersion) > 0;
+}
+function installedVersion(root) {
+  if (!isArchiveInstall(root))
+    throw new Error(`Not an Agentkit release archive: ${root}`);
+  const manifest = join5(root, ".codex-plugin", "plugin.json");
+  if (realpathSync3(manifest) !== manifest)
+    throw new Error("Agentkit archive manifest must be a regular file");
+  const value = JSON.parse(readFileSync3(manifest, "utf8"));
+  if (!isRecord(value))
+    throw new Error("Invalid Agentkit archive manifest");
+  const { name, version: version2 } = value;
+  if (name !== "agentkit" || typeof version2 !== "string")
+    throw new Error("Invalid Agentkit archive manifest");
+  if (!version(version2))
+    throw new Error("Invalid Agentkit archive manifest");
+  return version2;
+}
+async function checkArchiveForUpdate(repo, source = official) {
+  const current = installedVersion(repo);
+  const latest = await source.latest();
+  return newer(latest.version, current) ? `agentkit v${latest.version} available (running v${current}). Run: node ${shellQuote2(join5(repo, archiveEntry))} --update` : "";
+}
+function treeHash(root) {
+  const hash = createHash3("sha256");
+  let size = 0;
+  let count = 0;
+  for (const item of readdirSync3(root, { recursive: true, encoding: "utf8" }).sort()) {
+    const path = join5(root, item);
+    const info = lstatSync4(path);
+    if (++count > 1e4 || !info.isDirectory() && !info.isFile())
+      return "";
+    size += info.isFile() ? info.size : 0;
+    if (size > 128 * 1024 * 1024)
+      return "";
+    const ownerMode = process.platform === "win32" ? 0 : info.mode & 448;
+    hash.update(JSON.stringify([item, info.isDirectory() ? "directory" : info.size, ownerMode]));
+    if (info.isFile())
+      hash.update(readFileSync3(path));
+  }
+  return hash.digest("hex");
+}
+function archiveJournal(state, repo) {
+  return join5(state, `archive-update-${createHash3("sha256").update(repo).digest("hex")}.json`);
+}
+function readJournal(path) {
+  const info = stat(path);
+  if (!info)
+    return void 0;
+  if (!info.isFile() || info.size > 1024)
+    throw new Error(`Invalid Agentkit archive recovery record: ${path}`);
+  const text = readFileSync3(path, "utf8");
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (cause) {
+    throw new Error(`Invalid Agentkit archive recovery record: ${path}`, { cause });
+  }
+  if (!isRecord(value))
+    throw new Error(`Invalid Agentkit archive recovery record: ${path}`);
+  const { version: version2, before, after, installer } = value;
+  const tools2 = value.tools;
+  if (typeof version2 !== "string" || typeof before !== "string" || typeof after !== "string" || typeof installer !== "string" || ![before, after, installer].every((entry2) => /^[a-f0-9]{64}$/.test(entry2)) || tools2 !== void 0 && !validToolSelection(tools2)) {
+    throw new Error(`Invalid Agentkit archive recovery record: ${path}`);
+  }
+  try {
+    if (!version(version2))
+      throw new Error("Invalid Agentkit archive version");
+  } catch (cause) {
+    throw new Error(`Invalid Agentkit archive recovery record version: ${path}`, { cause });
+  }
+  return { version: version2, before, after, installer, ...tools2 ? { tools: tools2 } : {} };
+}
+function rollbackPublication(previous, repo, journalFile, publication) {
+  const failures = [];
+  try {
+    renameSync2(previous, repo);
+  } catch (error) {
+    failures.push(error);
+  }
+  if (!failures.length) {
+    try {
+      rmSync3(journalFile);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  const cause = publication instanceof Error ? publication : new Error(recoveryDiagnostic(publication));
+  return failures.length ? new AggregateError([cause, ...failures], "Archive publication failed and rollback was incomplete. Recovery artifacts remain for inspection.") : new Error(`Archive publication failed and the previous release was restored: ${recoveryDiagnostic(cause)}`, { cause });
+}
+function writeJournal(path, record) {
+  const folder = mkdtempSync2(join5(dirname2(path), ".archive-recovery-"));
+  withCleanup(`archive recovery journal at ${path}`, () => {
+    const pending = join5(folder, "recovery.json");
+    writeFileSync3(pending, JSON.stringify(record), { flag: "wx", mode: 384 });
+    if (stat(path))
+      throw new Error("An Agentkit archive recovery record already exists");
+    renameSync2(pending, path);
+  }, () => rmSync3(folder, { recursive: true, force: true }));
+}
+function finishArchive(previous, journalFile, before) {
+  if (treeHash(previous) !== before)
+    throw new Error(`Agentkit was updated. A locally modified backup remains at ${previous}`);
+  const cleanup = mkdtempSync2(join5(dirname2(previous), ".agentkit-cleanup-"));
+  const staged = join5(cleanup, "previous");
+  renameSync2(previous, staged);
+  try {
+    rmSync3(journalFile);
+  } catch (error) {
+    try {
+      renameSync2(staged, previous);
+    } catch (restoreError) {
+      throw new AggregateError([error, restoreError], `Could not remove the archive recovery journal or restore its backup at ${previous}`);
+    }
+    throw error;
+  }
+  rmSync3(cleanup, { recursive: true, force: true });
+}
+function refreshAndFinalize(previous, journalFile, before, refresh) {
+  const status = refresh();
+  if (status === 0)
+    finishArchive(previous, journalFile, before);
+  return status;
+}
+async function updateArchive(repo, state, options2) {
+  repo = join5(realpathSync3(dirname2(repo)), basename2(repo));
+  const previous = archiveBackup(repo);
+  if (within(resolved(process.cwd()), repo) || within(resolved(process.cwd()), previous)) {
+    throw new Error("Run the Agentkit archive updater from outside the installation directory.");
+  }
+  const stateRoot = resolved(state);
+  const overlap = (root) => within(stateRoot, root);
+  if (overlap(repo) || overlap(previous))
+    throw new Error("Agentkit archive update state must be outside the installation");
+  const journalFile = archiveJournal(state, repo);
+  const journal = readJournal(journalFile);
+  const effectiveTools = journal?.tools ?? (options2.tools?.length ? options2.tools : void 0);
+  if (effectiveTools?.length && !validToolSelection([...effectiveTools])) {
+    throw new Error("Invalid Agentkit archive host selection");
+  }
+  let publicationFailure;
+  if (options2.requireTools && !effectiveTools?.length) {
+    throw new Error("Automatic update requires valid saved Agentkit host selections");
+  }
+  if (stat(previous)) {
+    if (!journal || !isArchiveInstall(previous))
+      throw new Error(`Refusing to replace existing archive backup: ${previous}`);
+    if (!stat(repo)) {
+      if (treeHash(previous) !== journal.before)
+        throw new Error("Agentkit archive backup was locally modified");
+      renameSync2(previous, repo);
+    } else {
+      if (installedVersion(repo) !== journal.version || treeHash(repo) !== journal.after) {
+        throw new Error("Pending Agentkit archive update was locally modified");
+      }
+      const status = refreshAndFinalize(previous, journalFile, journal.before, () => options2.refresh(effectiveTools));
+      return status;
+    }
+  }
+  if (journal)
+    rmSync3(journalFile);
+  const current = installedVersion(repo);
+  const source = options2.source ?? official;
+  const latest = await source.latest();
+  if (!newer(latest.version, current))
+    return 0;
+  const scratch = mkdtempSync2(join5(dirname2(repo), ".agentkit-update-"));
+  try {
+    const beforeDir = join5(scratch, "current");
+    const afterDir = join5(scratch, "next");
+    mkdirSync2(beforeDir);
+    mkdirSync2(afterDir);
+    const beforePackage = await source.stage(await source.published(current), beforeDir);
+    const before = treeHash(beforePackage);
+    if (!before || treeHash(repo) !== before)
+      throw new Error("Agentkit archive is locally modified. Move your changes out before updating.");
+    const afterPackage = await source.stage(latest, afterDir);
+    if (installedVersion(afterPackage) !== latest.version)
+      throw new Error("Agentkit archive version does not match the release");
+    const after = treeHash(afterPackage);
+    if (!after)
+      throw new Error("Unexpected files in Agentkit release archive");
+    await options2.validate(afterPackage, `v${latest.version}`);
+    const installer = createHash3("sha256").update(readFileSync3(join5(beforePackage, archiveEntry))).digest("hex");
+    writeJournal(journalFile, {
+      version: latest.version,
+      before,
+      after,
+      installer,
+      ...effectiveTools?.length ? { tools: [...effectiveTools] } : {}
+    });
+    const installed = stat(repo);
+    if (!installed?.isDirectory() || treeHash(repo) !== before || stat(previous)) {
+      throw new Error("Agentkit archive changed while preparing the update");
+    }
+    if (process.platform !== "win32")
+      chmodSync2(afterPackage, installed.mode & 511);
+    renameSync2(repo, previous);
+    try {
+      renameSync2(afterPackage, repo);
+    } catch (error) {
+      throw rollbackPublication(previous, repo, journalFile, error);
+    }
+    const status = refreshAndFinalize(previous, journalFile, before, () => options2.refresh(effectiveTools));
+    if (status !== 0)
+      publicationFailure = new Error(`Agentkit archive host refresh failed with exit status ${status}`);
+    return status;
+  } catch (error) {
+    publicationFailure = error;
+    throw error;
+  } finally {
+    try {
+      rmSync3(scratch, { recursive: true, force: true });
+    } catch (cleanupError) {
+      const message = `Could not remove Agentkit archive update scratch directory ${scratch}`;
+      if (publicationFailure !== void 0)
+        throw new AggregateError([publicationFailure, cleanupError], message);
+      throw new Error(message, { cause: cleanupError });
+    }
+  }
+}
+
+// .typescript-build/src/installer/choices.mjs
+import { existsSync as existsSync3, readFileSync as readFileSync4, readdirSync as readdirSync4, statSync as statSync5 } from "node:fs";
+import { join as join6 } from "node:path";
+
+// .typescript-build/src/installer/instructions.mjs
+import { statSync as statSync4 } from "node:fs";
+var begin = "<!-- agentkit:begin";
+var end = "<!-- agentkit:end -->";
+function block(source, body) {
+  const portable3 = source.replaceAll("\\", "/");
+  return `${begin} from ${portable3}. Install replaces everything up to the end marker. -->
+${body.trimEnd()}
+${end}
+`;
+}
+function split(text) {
+  const start = text.indexOf(begin);
+  const finish = start < 0 ? -1 : text.indexOf(end, start);
+  if (finish < 0)
+    return void 0;
+  return [text.slice(0, start), text.slice(finish + end.length).replace(/^\n+/, "")];
+}
+function renderInstructions(existing, source, body, mode) {
+  const replacement = block(source, body);
+  const parts = existing === void 0 ? void 0 : split(existing);
+  if (existing === void 0 || mode === "replace" && !parts)
+    return replacement;
+  if (parts)
+    return parts[0] + replacement + (parts[1] ? `
+${parts[1]}` : "");
+  if (mode === "append")
+    return existing.trim() ? `${existing.trimEnd()}
+
+${replacement}` : replacement;
+  return void 0;
+}
+function stripInstructions(existing) {
+  const parts = split(existing);
+  if (!parts)
+    return void 0;
+  const kept = parts.filter((part) => part.trim()).map((part) => part.replace(/^\n+|\n+$/g, ""));
+  return kept.length ? `${kept.join("\n\n")}
+` : "";
+}
+function isFile(path) {
+  return statSync4(path, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+function foreignInstructions(path, writer, hostRoot) {
+  writer?.validateNativeParent(path, hostRoot);
+  return !isLink(path) && isFile(path) && !split(readText(path));
+}
+function syncInstructions(writer, path, source, body, mode, former = source, hostRoot) {
+  writer.validateNativeParent(path, hostRoot);
+  const legacy = isLink(path) && resolved(path) === resolved(former);
+  if (legacy)
+    writer.removeFile(path, hostRoot);
+  else if (isLink(path)) {
+    console.log(`PENDING: ${path} is a symlink you manage; agentkit leaves it alone`);
+    return;
+  }
+  const text = renderInstructions(!legacy && isFile(path) ? readText(path) : void 0, source, body, mode);
+  if (text === void 0)
+    console.log(`Keep your ${path}; rerun with --instructions append or replace to change it`);
+  else if (legacy && writer.dryRun)
+    console.log(`Update ${path}`);
+  else
+    writer.writeText(path, text, hostRoot);
+}
+function removeInstructions(writer, path, former, hostRoot) {
+  writer.validateNativeParent(path, hostRoot);
+  if (isLink(path)) {
+    if (resolved(path) === resolved(former))
+      writer.removeFile(path, hostRoot);
+  } else if (isFile(path)) {
+    const rest = stripInstructions(readText(path));
+    if (rest === "")
+      writer.removeFile(path, hostRoot);
+    else if (rest !== void 0)
+      writer.writeText(path, rest, hostRoot);
+  }
+}
+
 // .typescript-build/src/installer/choices.mjs
 var manifestFields = /* @__PURE__ */ new Set(["repository", "marketplace", "skills", "opencode", "cli", "description", "ref"]);
 var instructionModes = ["keep", "append", "replace"];
 var DREAM_TIME = "03:00";
 function validateManifest(value) {
-  if (!isObject(value))
+  if (!isRecord(value))
     throw new Error("Plugin manifest must be a JSON object");
   const entries = [];
   for (const [name, entry2] of Object.entries(value)) {
-    if (name === "$schema")
+    if (name === "$schema") {
+      if (typeof entry2 !== "string")
+        throw new Error("Manifest $schema must be a string");
       continue;
+    }
     if (!/^[a-z][a-z0-9-]*$(?![\s\S])/.test(name))
       throw new Error(`Invalid plugin name in manifest: ${name}`);
-    if (!isObject(entry2))
+    if (!isRecord(entry2))
       throw new Error(`Manifest entry must be an object: ${name}`);
     const unknown = Object.keys(entry2).filter((field) => !manifestFields.has(field)).sort();
     if (unknown.length)
       throw new Error(`Unknown manifest fields for ${name}: ${unknown.join(", ")}`);
-    const { repository: repository2, ref, marketplace: marketplace2, skills: skills2, opencode, cli, description: description2 } = entry2;
+    const { repository: repository2, ref, marketplace: marketplace3, skills: skills2, opencode, cli, description: description2 } = entry2;
     if (typeof repository2 !== "string" || !/^https:\/\/[^/\s]+\/[^\s]+\.git$(?![\s\S])/.test(repository2)) {
       throw new Error(`Invalid repository URL for ${name}: ${String(repository2)}`);
     }
     if (ref !== void 0 && ref !== null && (typeof ref !== "string" || !/^[^\s-][^\s]*$(?![\s\S])/.test(ref))) {
       throw new Error(`Invalid ref for ${name}: ${JSON.stringify(ref)}`);
     }
-    if (marketplace2 !== void 0 && (typeof marketplace2 !== "string" || !/^[a-z0-9][a-z0-9-]*$(?![\s\S])/.test(marketplace2))) {
+    if (marketplace3 !== void 0 && (typeof marketplace3 !== "string" || !/^[a-z0-9][a-z0-9-]*$(?![\s\S])/.test(marketplace3))) {
       throw new Error(`Invalid marketplace for ${name}`);
     }
     for (const [key, path] of [["skills", skills2], ["opencode", opencode]]) {
@@ -1316,7 +1724,7 @@ function validateManifest(value) {
     entries.push([name, {
       repository: repository2,
       ...typeof ref === "string" ? { ref } : {},
-      ...typeof marketplace2 === "string" ? { marketplace: marketplace2 } : {},
+      ...typeof marketplace3 === "string" ? { marketplace: marketplace3 } : {},
       ...typeof skills2 === "string" ? { skills: skills2 } : {},
       ...typeof opencode === "string" ? { opencode } : {},
       ...typeof cli === "boolean" ? { cli } : {},
@@ -1327,7 +1735,7 @@ function validateManifest(value) {
 }
 function loadManifest(paths) {
   return {
-    ...validateManifest(JSON.parse(readFileSync4(join5(paths.repo, "hooks", "runtime", "plugins", "manifest.json"), "utf8"))),
+    ...validateManifest(JSON.parse(readFileSync4(join6(paths.repo, "hooks", "runtime", "plugins", "manifest.json"), "utf8"))),
     obsidian: {
       feature: "features/obsidian",
       description: "an Obsidian knowledge vault agents share with you: agentkit's vault skill, with setup, capture, recall, lint, prune and a nightly dream"
@@ -1338,14 +1746,14 @@ function strings(value) {
   return Array.isArray(value) && value.every((entry2) => typeof entry2 === "string") ? value : void 0;
 }
 function storedSelection(state) {
-  const path = join5(state, "plugins.json");
-  if (!existsSync2(path))
+  const path = join6(state, "plugins.json");
+  if (!existsSync3(path))
     return void 0;
   let saved;
   try {
     saved = readJson(path);
   } catch (error) {
-    if (error instanceof Error && (error instanceof SyntaxError || error.message.startsWith("Expected a JSON object:")))
+    if (error instanceof InvalidJsonContentError)
       return void 0;
     throw error;
   }
@@ -1368,20 +1776,22 @@ function requestedPlugins(manifest, requested) {
     throw new Error(`Unknown plugins: ${unknown.join(", ")}. Available: ${catalog(manifest, names)}`);
   return wanted;
 }
-async function selectPlugins(manifest, requested, files, prompt, useSaved = false) {
+async function selectPlugins(manifest, requested, files, prompt, useSaved = false, validate) {
   const names = new Set(Object.keys(manifest));
-  const save = (plugins, offered2) => {
-    files.writeStateJson("plugins.json", { selected: [...plugins].sort(), offered: [...offered2].sort() });
-    return plugins;
+  const decided = (plugins, offered2) => {
+    validate?.(plugins);
+    return { selected: plugins, preference: { selected: [...plugins].sort(), offered: [...offered2].sort() } };
   };
   if (requested)
-    return save(requestedPlugins(manifest, requested), names);
+    return decided(requestedPlugins(manifest, requested), names);
   const saved = storedSelection(files.state);
   const selected = new Set([...saved?.selected ?? []].filter((name) => names.has(name)));
   const offered = saved?.offered ?? /* @__PURE__ */ new Set();
   const unasked = [...names].filter((name) => !offered.has(name)).sort();
-  if (!unasked.length || useSaved && saved)
-    return selected;
+  if (!unasked.length || useSaved && saved) {
+    validate?.(selected);
+    return { selected };
+  }
   if (prompt) {
     console.log("Select the plugins and features to install:");
     for (const name of unasked) {
@@ -1389,7 +1799,7 @@ async function selectPlugins(manifest, requested, files, prompt, useSaved = fals
       if (!["n", "no"].includes(answer.trim().toLowerCase()))
         selected.add(name);
     }
-    return save(selected, /* @__PURE__ */ new Set([...offered, ...names]));
+    return decided(selected, /* @__PURE__ */ new Set([...offered, ...names]));
   }
   if (!saved) {
     throw new Error(`Choose the plugins and features to install. Available: ${catalog(manifest, names)}. Ask the user, then rerun with --plugins <comma-separated-names>, --plugins all or --plugins none.`);
@@ -1398,36 +1808,44 @@ async function selectPlugins(manifest, requested, files, prompt, useSaved = fals
   const keep = [...selected].sort().join(",") || "none";
   throw new Error(`New plugins to choose: ${catalog(manifest, unasked)}. Ask the user, then rerun with --plugins ${add} to add them, or --plugins ${keep} to skip them.`);
 }
-function detectTools(paths, kiroApps = ["/Applications/Kiro.app", join5(paths.home, "Applications", "Kiro.app")]) {
+function persistPluginSelection(files, manifest, selected) {
+  const names = new Set(Object.keys(manifest));
+  const previous = storedSelection(files.state);
+  files.writeStateJson("plugins.json", {
+    selected: [...selected].sort(),
+    offered: [.../* @__PURE__ */ new Set([...previous?.offered ?? [], ...names])].sort()
+  });
+}
+function detectTools(paths, kiroApps = ["/Applications/Kiro.app", join6(paths.home, "Applications", "Kiro.app")]) {
   const selected = /* @__PURE__ */ new Set();
   for (const tool of Object.keys(paths.tools)) {
     if (tool === "kilo") {
       const editors = [".vscode", ".vscode-insiders", ".cursor", ".windsurf"];
       const extensions = editors.some((editor) => {
-        const folder = join5(paths.home, editor, "extensions");
-        return statSync4(folder, { throwIfNoEntry: false })?.isDirectory() && readdirSync4(folder).some((name) => name.startsWith("kilocode.kilo-code-"));
+        const folder = join6(paths.home, editor, "extensions");
+        return statSync5(folder, { throwIfNoEntry: false })?.isDirectory() && readdirSync4(folder).some((name) => name.startsWith("kilocode.kilo-code-"));
       });
-      if (executable("kilo") || existsSync2(join5(paths.home, ".kilo")) || existsSync2(join5(paths.config, "kilo")) || extensions)
+      if (executable("kilo") || existsSync3(join6(paths.home, ".kilo")) || existsSync3(join6(paths.config, "kilo")) || extensions)
         selected.add(tool);
     } else if (tool === "kiro-ide") {
-      if (executable("kiro") || kiroApps.some(existsSync2))
+      if (executable("kiro") || kiroApps.some(existsSync3))
         selected.add(tool);
     } else if (tool === "kiro-cli") {
       if (executable(tool))
         selected.add(tool);
-    } else if (executable(tool === "crew" ? "kirocrew" : tool) || existsSync2(paths.tools[tool])) {
+    } else if (executable(tool === "crew" ? "kirocrew" : tool) || existsSync3(paths.tools[tool])) {
       selected.add(tool);
     }
   }
   return selected;
 }
 function keptInstructionFiles(state) {
-  return new Set(strings(readJson(join5(state, "instructions.json")).keep) ?? []);
+  return new Set(strings(readJson(join6(state, "instructions.json")).keep) ?? []);
 }
-async function chooseInstructionModes(paths, requested, files, prompt) {
+async function chooseInstructionModes(paths, requested, files, prompt, hostRootFor) {
   const modes = /* @__PURE__ */ new Map();
   const kept = keptInstructionFiles(files.state);
-  for (const path of paths.filter(foreignInstructions)) {
+  for (const path of paths.filter((path2) => foreignInstructions(path2, files, hostRootFor?.(path2)))) {
     if (requested)
       modes.set(path, requested);
     else if (kept.has(path))
@@ -1446,16 +1864,19 @@ async function chooseInstructionModes(paths, requested, files, prompt) {
       throw new Error(`${path} already holds your own instructions. Ask the user, then rerun with --instructions keep (leave it), --instructions append (add agentkit's below yours) or --instructions replace (yours are backed up first).`);
     }
   }
-  if (!files.dryRun && modes.size) {
-    for (const [path, mode] of modes) {
-      if (mode === "keep")
-        kept.add(path);
-      else
-        kept.delete(path);
-    }
-    files.writeStateJson("instructions.json", { keep: [...kept].sort() });
-  }
   return modes;
+}
+function persistInstructionModes(files, modes) {
+  if (files.dryRun || !modes.size)
+    return;
+  const kept = keptInstructionFiles(files.state);
+  for (const [path, mode] of modes) {
+    if (mode === "keep")
+      kept.add(path);
+    else
+      kept.delete(path);
+  }
+  files.writeStateJson("instructions.json", { keep: [...kept].sort() });
 }
 function dreamQuestion(available) {
   const names = Object.keys(available).sort();
@@ -1465,35 +1886,50 @@ function dreamQuestion(available) {
 }
 function validateDream(requested, available) {
   const { runner, model, command } = requested;
-  if (runner === "none")
+  if (runner === "none") {
+    if (model != null || requested.time != null || command != null) {
+      throw new Error("--dream none cannot be combined with dream model, time or command options");
+    }
     return { runner };
+  }
   const time = requested.time || DREAM_TIME;
   if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$(?![\s\S])/.test(time))
     throw new Error(`Dream time must be HH:MM in 24-hour time: ${time}`);
   if (runner === "command") {
+    if (model != null)
+      throw new Error("--dream command cannot be combined with --dream-model");
     if (!command)
       throw new Error("--dream command needs the command itself: pass --dream-command '<command>'");
     return { runner, command, time };
   }
+  if (command != null)
+    throw new Error("--dream-command requires --dream command");
   if (!runner || !Object.hasOwn(available, runner)) {
     throw new Error(`No ${runner ?? "None"} agent CLI found on this machine. ${dreamQuestion(available)}`);
   }
   return { runner, model: !model || model === "default" ? null : model, time };
 }
+function savedDream(state, available) {
+  const store = join6(state, "dream.json");
+  if (!existsSync3(store))
+    return void 0;
+  const saved = readJson(store);
+  const runner = typeof saved.runner === "string" ? saved.runner : void 0;
+  if (!runner || ["model", "time", "command"].some((key) => saved[key] != null && typeof saved[key] !== "string")) {
+    throw new Error(`Invalid saved dream selection: ${store}`);
+  }
+  return validateDream({
+    runner,
+    model: typeof saved.model === "string" ? saved.model : null,
+    time: typeof saved.time === "string" ? saved.time : void 0,
+    command: typeof saved.command === "string" ? saved.command : void 0
+  }, available);
+}
 async function chooseDream(requested, available, files, prompt) {
-  const store = join5(files.state, "dream.json");
-  if (!requested && existsSync2(store)) {
-    const saved = readJson(store);
-    const runner = typeof saved.runner === "string" ? saved.runner : void 0;
-    if (!runner || ["model", "time", "command"].some((key) => saved[key] != null && typeof saved[key] !== "string")) {
-      throw new Error(`Invalid saved dream selection: ${store}`);
-    }
-    return validateDream({
-      runner,
-      model: typeof saved.model === "string" ? saved.model : null,
-      time: typeof saved.time === "string" ? saved.time : void 0,
-      command: typeof saved.command === "string" ? saved.command : void 0
-    }, { [runner]: "" });
+  if (!requested) {
+    const saved = savedDream(files.state, available);
+    if (saved)
+      return saved;
   }
   if (!requested) {
     if (!prompt)
@@ -1510,186 +1946,202 @@ async function chooseDream(requested, available, files, prompt) {
     }
   }
   const dream = validateDream(requested, available);
-  files.writeStateJson("dream.json", dream);
   return dream;
 }
+function persistDream(files, dream) {
+  files.writeStateJson("dream.json", dream);
+}
 
-// .typescript-build/src/installer/cursor-hooks.mjs
-import { join as join7, sep as sep2 } from "node:path";
+// .typescript-build/src/installer/codex-models.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync as mkdtempSync3, rmSync as rmSync4 } from "node:fs";
+import { tmpdir as tmpdir2 } from "node:os";
+import { join as join8 } from "node:path";
 
-// .typescript-build/src/installer/engineering-wiring.mjs
-import { existsSync as existsSync3 } from "node:fs";
-import { join as join6 } from "node:path";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-var codexStatus = {
-  SessionStart: "Agentkit \xB7 Load engineering mode",
-  UserPromptSubmit: "Agentkit \xB7 Handle mode and stats commands",
-  SubagentStart: "Agentkit \xB7 Load engineering mode for subagent"
-};
-var engineeringEvents = Object.keys(codexStatus);
-var telemetryEvents = {
-  claude: [
-    "SessionStart",
-    "SessionEnd",
-    "UserPromptSubmit",
-    "UserPromptExpansion",
-    "Stop",
-    "StopFailure",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "SubagentStart",
-    "SubagentStop"
-  ],
-  codex: [
-    "SessionStart",
-    "SessionEnd",
-    "UserPromptSubmit",
-    "Stop",
-    "Interrupt",
-    "PreToolUse",
-    "PostToolUse",
-    "SubagentStart",
-    "SubagentStop"
-  ]
-};
-function shellQuote(part) {
-  return /^[a-zA-Z0-9_@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", `'"'"'`)}'`;
+// .typescript-build/src/installer/subagent-preferences.mjs
+import { join as join7 } from "node:path";
+var standardCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+var preferenceFilename = "subagent-preferences.json";
+function resolveCodexSubagentRecord(saved, requested, models, askForMissing) {
+  if (saved === null || typeof saved !== "object" || Array.isArray(saved))
+    throw new Error("Invalid saved Codex preferences");
+  const savedRecord = saved;
+  const savedModel = savedRecord.model;
+  const savedEffort = savedRecord.reasoningEffort;
+  if (savedModel !== void 0 && savedModel !== null && typeof savedModel !== "string") {
+    throw new Error("Invalid saved Codex model id");
+  }
+  if (savedEffort !== void 0 && savedEffort !== null && typeof savedEffort !== "string") {
+    throw new Error("Invalid saved Codex reasoning effort");
+  }
+  const modelAnswer = requested?.model ?? (Object.hasOwn(savedRecord, "model") ? savedModel === null ? "inherit" : savedModel : void 0);
+  const effortAnswer = requested?.reasoningEffort ?? (Object.hasOwn(savedRecord, "reasoningEffort") ? savedEffort === null ? "inherit" : savedEffort : void 0);
+  if (askForMissing && modelAnswer === void 0)
+    return { step: "model" };
+  if (modelAnswer !== void 0 && typeof modelAnswer !== "string")
+    throw new Error("Invalid saved Codex model id");
+  if (effortAnswer !== void 0 && typeof effortAnswer !== "string")
+    throw new Error("Invalid saved Codex reasoning effort");
+  const modelId = modelAnswer === void 0 || modelAnswer === "inherit" ? null : modelAnswer;
+  const model = models.find((entry2) => entry2.id === modelId);
+  validateCodexSubagentPreferences({ model: modelId, reasoningEffort: null }, models);
+  const savedEffortIsUnsupported = requested?.reasoningEffort === void 0 && effortAnswer !== void 0 && effortAnswer !== "inherit" && model !== void 0 && modelAnswer !== (savedModel ?? "inherit") && (!isCodexReasoningEffort(effortAnswer) || !model.efforts.includes(effortAnswer));
+  if (askForMissing && (effortAnswer === void 0 || savedEffortIsUnsupported)) {
+    return { step: "effort", efforts: model?.efforts ?? [...standardCodexEfforts] };
+  }
+  const reasoningEffort = effortAnswer === void 0 || effortAnswer === "inherit" ? null : validateCodexEffort(effortAnswer, model);
+  const preferences = validateCodexSubagentPreferences({ model: modelId, reasoningEffort }, models);
+  return { step: "done", preferences };
 }
-function commandLine(args) {
-  return args.map((part) => process.platform === "win32" ? `"${part}"` : shellQuote(part)).join(" ");
+function resolveCodexSubagentChoice(stateDirectory, requested, models, askForMissing) {
+  return resolveCodexSubagentRecord(readJson(join7(stateDirectory, preferenceFilename)), requested, models, askForMissing);
 }
-function handler(host, executable2, script) {
-  const args = [script, host];
-  return host === "claude" && process.platform !== "win32" ? { type: "command", command: executable2, args } : { type: "command", command: commandLine([executable2, ...args]) };
+function isCodexReasoningEffort(value) {
+  return typeof value === "string" && standardCodexEfforts.includes(value);
 }
-function syncHooks(settings, host, enabled, repo, legacyLauncher) {
-  if (settings.hooks !== void 0 && !isObject(settings.hooks))
-    throw new Error(`Invalid ${host} hooks configuration`);
-  const hooks = { ...settings.hooks };
-  const script = join6(repo, "hooks", "engineering", "engineering-mode.mjs");
-  const recorder = join6(repo, "hooks", "telemetry", "record.mjs");
-  const telemetry = telemetryEvents[host];
-  const events2 = /* @__PURE__ */ new Set([...engineeringEvents, ...telemetry]);
-  const node = enabled && host === "codex" ? executable("node") : void 0;
-  const launcher = node && resolved(node) === resolved(process.execPath) ? node : process.execPath;
-  const command = handler(host, launcher, script);
-  const record = { ...handler(host, launcher, recorder), timeout: 2 };
-  const previous = handler(host, legacyLauncher, join6(repo, "scripts", "engineering_mode.py"));
-  const managedArgs = [script, recorder].map((entry2) => [entry2, host]);
-  const matches = (hook) => {
-    if (isDeepStrictEqual2(hook, previous))
-      return true;
-    if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string")
-      return false;
-    const line = hook.command;
-    return managedArgs.some((args) => isDeepStrictEqual2(hook.args, args) || line.endsWith(` ${commandLine(args)}`));
-  };
-  for (const event of events2) {
-    const value = hooks[event];
-    if (value === void 0 && !enabled)
-      continue;
-    if (value !== void 0 && !Array.isArray(value))
-      throw new Error(`Invalid ${host} ${event} hooks configuration`);
-    const groups = (value ?? []).flatMap((group) => {
-      if (!isObject(group) || !Array.isArray(group.hooks))
-        return [group];
-      const kept = group.hooks.filter((hook) => !matches(hook));
-      if (kept.length === group.hooks.length)
-        return [group];
-      return kept.length ? [{ ...group, hooks: kept }] : [];
+function selectedCodexSubagentPreferences(files, requested, models = []) {
+  const choice = resolveCodexSubagentChoice(files.state, requested, models, false);
+  if (choice.step !== "done")
+    throw new Error("Codex subagent preferences are incomplete");
+  return choice.preferences;
+}
+function validateRequestedCodexSubagentPreferences(requested, models = []) {
+  const model = requested.model === void 0 || requested.model === "inherit" ? null : requested.model;
+  const reasoningEffort = requested.reasoningEffort === void 0 || requested.reasoningEffort === "inherit" ? null : validateCodexEffort(requested.reasoningEffort);
+  validateCodexSubagentPreferences({ model, reasoningEffort }, models);
+}
+function saveCodexSubagentPreferences(files, preferences) {
+  files.writeStateJson(preferenceFilename, {
+    model: preferences.model ?? null,
+    reasoningEffort: preferences.reasoningEffort ?? null
+  });
+}
+function validateCodexModelId(value) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(value))
+    throw new Error("Invalid Codex model id");
+  return value;
+}
+function validateCodexEffort(value, model) {
+  if (!isCodexReasoningEffort(value) || model && !model.efforts.includes(value)) {
+    throw new Error(`Unsupported reasoning effort: ${value}`);
+  }
+  return value;
+}
+function validateCodexSubagentPreferences(preferences, models) {
+  const modelId = preferences.model == null ? null : validateCodexModelId(preferences.model);
+  const model = modelId === null ? void 0 : models.find((entry2) => entry2.id === modelId);
+  if (modelId !== null && models.length > 0 && model === void 0)
+    throw new Error(`Unsupported Codex model: ${modelId}`);
+  const reasoningEffort = preferences.reasoningEffort == null ? null : validateCodexEffort(preferences.reasoningEffort, model);
+  return { model: modelId, reasoningEffort };
+}
+
+// .typescript-build/src/installer/codex-models.mjs
+var timeoutMs = 3e3;
+var maxOutputChars = 2 * 1024 * 1024;
+function readModels(value) {
+  if (!isRecord(value) || !isRecord(value.result) || !Array.isArray(value.result.data))
+    return [];
+  return value.result.data.slice(0, 100).flatMap((entry2) => {
+    if (!isRecord(entry2) || typeof entry2.id !== "string" || typeof entry2.model !== "string" || entry2.id !== entry2.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry2.id) || entry2.hidden !== false || !Array.isArray(entry2.supportedReasoningEfforts))
+      return [];
+    const efforts = entry2.supportedReasoningEfforts.flatMap((effort) => {
+      if (!isRecord(effort) || !isCodexReasoningEffort(effort.reasoningEffort))
+        return [];
+      return [effort.reasoningEffort];
     });
-    if (enabled && Object.hasOwn(codexStatus, event)) {
-      const hook = host === "codex" ? { ...command, statusMessage: codexStatus[event] } : command;
-      groups.push({ hooks: [hook] });
-    }
-    if (enabled && telemetry.includes(event))
-      groups.push({ hooks: [record] });
-    if (groups.length)
-      hooks[event] = groups;
-    else
-      delete hooks[event];
-  }
-  if (Object.keys(hooks).length)
-    settings.hooks = hooks;
-  else
-    delete settings.hooks;
+    if (!efforts.length)
+      return [];
+    const label = typeof entry2.displayName === "string" && entry2.displayName.length > 0 && entry2.displayName.length <= 200 ? entry2.displayName : entry2.id;
+    return [{ id: entry2.id, label, efforts: [...new Set(efforts)] }];
+  });
 }
-function syncCodexHooks(writer, paths, enabled, legacyLauncher) {
-  const path = join6(paths.codex, "hooks.json");
-  const settings = readJson(path);
-  const before = settings.hooks;
-  syncHooks(settings, "codex", enabled, paths.repo, legacyLauncher);
-  if (!enabled && isDeepStrictEqual2(before ?? {}, settings.hooks ?? {}))
-    return;
-  if (Object.keys(settings).length)
-    writer.writeJson(path, settings);
-  else if (existsSync3(path))
-    writer.removeFile(path);
-}
-
-// .typescript-build/src/installer/cursor-hooks.mjs
-var engineeringEvents2 = ["sessionStart", "beforeSubmitPrompt"];
-var telemetryEvents2 = [...engineeringEvents2, "sessionEnd", "stop", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop"];
-function syncCursorHooks(writer, paths, enabled) {
-  const path = join7(paths.tools.cursor, "hooks.json");
-  if (!enabled && !present(path))
-    return;
-  const settings = readJson(path);
-  if (settings.hooks !== void 0 && !isObject(settings.hooks))
-    throw new Error("Invalid Cursor hooks configuration");
-  const hooks = { ...settings.hooks };
-  const entry2 = join7("hooks", "engineering", "engineering-mode.mjs");
-  const recorder = join7("hooks", "telemetry", "record.mjs");
-  const args = ["cursor", "--agentkit-managed"];
-  const command = commandLine([process.execPath, join7(paths.repo, entry2), ...args]);
-  const record = commandLine([process.execPath, join7(paths.repo, recorder), ...args]);
-  const suffix = ` ${commandLine(args)}`;
-  const owns = (hook) => {
-    if (!isObject(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix))
-      return false;
-    const executablePath = hook.command.slice(0, -suffix.length).replace(/["']$/, "");
-    return [entry2, recorder].some((script) => executablePath.endsWith(`${sep2}${script}`));
-  };
-  let changed = false;
-  for (const event of telemetryEvents2) {
-    const entries = hooks[event];
-    if (entries !== void 0 && !Array.isArray(entries))
-      throw new Error(`Invalid Cursor ${event} hooks configuration`);
-    const retained = (entries ?? []).filter((hook) => !owns(hook));
-    if (!enabled && retained.length === (entries?.length ?? 0))
-      continue;
-    changed = true;
-    if (enabled && engineeringEvents2.includes(event))
-      retained.push({ command });
-    if (enabled)
-      retained.push({ command: record, timeout: 2 });
-    if (retained.length)
-      hooks[event] = retained;
-    else
-      delete hooks[event];
-  }
-  if (changed)
-    writer.writeJson(path, { ...settings, version: settings.version ?? 1, hooks });
-}
-function syncCursorDashboard(writer, paths, enabled) {
-  const target = join7(paths.tools.cursor, "extensions", "vladbutacu.agentkit-dashboard-1.0.0");
-  if (!enabled) {
-    writer.removeOwned(target);
-    return;
-  }
-  const source = join7(paths.repo, "hooks", "cursor", "extension");
-  if (!present(join7(source, "package.json")))
-    return;
-  if (present(target) && !writer.owned(target)) {
-    console.log(`PENDING: Keeping the existing Cursor extension at ${target}`);
-    return;
-  }
-  writer.syncLink(target, source);
+async function listCodexModels() {
+  const isolatedHome = mkdtempSync3(join8(tmpdir2(), "agentkit-codex-models-"));
+  return new Promise((resolve9) => {
+    let output = "";
+    let receivedChars = 0;
+    let requestedModels = false;
+    let result;
+    let timer;
+    let forceTimer;
+    const child = spawn("codex", ["app-server"], {
+      env: { ...process.env, CODEX_HOME: isolatedHome },
+      stdio: ["pipe", "pipe", "ignore"]
+    });
+    const finish = (models) => {
+      if (result !== void 0)
+        return;
+      result = models;
+      child.stdin.end();
+      child.kill();
+      forceTimer = setTimeout(() => {
+        if (child.exitCode === null)
+          child.kill("SIGKILL");
+      }, 250);
+    };
+    timer = setTimeout(() => finish([]), timeoutMs);
+    child.on("error", () => finish([]));
+    child.once("close", () => {
+      clearTimeout(timer);
+      if (forceTimer)
+        clearTimeout(forceTimer);
+      try {
+        rmSync4(isolatedHome, { recursive: true, force: true });
+      } catch {
+        console.error("Agentkit could not remove its temporary Codex model directory.");
+      }
+      resolve9(result ?? []);
+    });
+    child.stdin.on("error", () => finish([]));
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      if (result !== void 0)
+        return;
+      receivedChars += chunk.length;
+      if (receivedChars > maxOutputChars) {
+        finish([]);
+        return;
+      }
+      output += chunk;
+      for (; ; ) {
+        const end2 = output.indexOf("\n");
+        if (end2 < 0)
+          break;
+        const line = output.slice(0, end2);
+        output = output.slice(end2 + 1);
+        let message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (!isRecord(message))
+          continue;
+        if (message.id === 1 && !requestedModels) {
+          requestedModels = true;
+          child.stdin.write(`${JSON.stringify({ method: "initialized" })}
+`);
+          child.stdin.write(`${JSON.stringify({ id: 2, method: "model/list", params: {} })}
+`);
+        } else if (message.id === 2) {
+          finish(readModels(message));
+          return;
+        }
+      }
+    });
+    child.stdin.write(`${JSON.stringify({
+      id: 1,
+      method: "initialize",
+      params: { clientInfo: { name: "agentkit", version: "1" } }
+    })}
+`);
+  });
 }
 
 // .typescript-build/src/installer/delivery.mjs
-import { existsSync as existsSync7, mkdirSync as mkdirSync5, readdirSync as readdirSync5, renameSync as renameSync5, statSync as statSync6 } from "node:fs";
-import { join as join10 } from "node:path";
+import { existsSync as existsSync6, lstatSync as lstatSync5, readdirSync as readdirSync5, statSync as statSync6 } from "node:fs";
+import { join as join12 } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -2450,68 +2902,37 @@ function parse2(toml, options2 = {}) {
 var HAS_WELLFORMED = !!"".isWellFormed;
 
 // .typescript-build/src/installer/dependencies.mjs
-import { existsSync as existsSync5, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync3, renameSync as renameSync3, rmSync as rmSync4, symlinkSync as symlinkSync2 } from "node:fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync4, renameSync as renameSync3, rmSync as rmSync5, symlinkSync as symlinkSync2 } from "node:fs";
 import { dirname as dirname3, isAbsolute as isAbsolute3, join as join9, resolve as resolve5 } from "node:path";
-
-// .typescript-build/src/installer/git.mjs
-import { existsSync as existsSync4, realpathSync as realpathSync3, statSync as statSync5 } from "node:fs";
-import { join as join8 } from "node:path";
-function run(command, args) {
-  const result = spawnOnHost(command, args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 6e5,
-    windowsHide: true
-  });
-  if (result.error || result.status !== 0) {
-    throw new Error(`Command failed (${result.status ?? "unavailable"}): ${command}`);
+function compatiblePython() {
+  for (const name of ["python3", "python"]) {
+    const candidate = executable(name);
+    if (!candidate)
+      continue;
+    const result = runStatus(candidate, ["--version"]);
+    const version2 = result.stdout.match(/^Python (\d+)\.(\d+)/m);
+    if (result.status === 0 && version2 && (Number(version2[1]) > 3 || version2[1] === "3" && Number(version2[2]) >= 11)) {
+      return candidate;
+    }
   }
-  return result.stdout.trim();
+  return void 0;
 }
-function gitCheckout(directory) {
-  const root = realpathSync3(directory);
-  const metadata = join8(root, ".git");
-  if (!existsSync4(metadata) || process.env.GIT_COMMON_DIR)
-    throw new Error(`No verified Git checkout at ${root}`);
-  const checkout2 = ["-C", root];
-  const [top, discovered, expected, extra] = run("git", [
-    ...checkout2,
-    "rev-parse",
-    "--show-toplevel",
-    "--absolute-git-dir",
-    "--resolve-git-dir",
-    metadata
-  ]).split(/\r?\n/);
-  const samePath = (left, right) => {
-    const a = statSync5(left, { bigint: true });
-    const b = statSync5(right, { bigint: true });
-    return a.dev === b.dev && a.ino === b.ino;
-  };
-  if (!top || !discovered || !expected || extra !== void 0 || !samePath(top, root) || !samePath(discovered, expected)) {
-    throw new Error(`Git resolved a different checkout for ${root}`);
-  }
-  return checkout2;
-}
-
-// .typescript-build/src/installer/dependencies.mjs
-function checkout(writer, name, spec, location, override) {
-  const repository2 = spec.repository;
-  if (!repository2?.startsWith("https://"))
+function checkout(writer, request) {
+  const { name, repository: repository2, ref, target, replaceStaleCache, receiptKey } = request;
+  if (!repository2.startsWith("https://"))
     throw new Error(`Expected an https repository URL for ${name}`);
-  const ref = override ?? spec.ref ?? "HEAD";
-  const target = location ?? join9(writer.data, "plugins", name);
   if (isLink(target))
     throw new Error(`Refusing a symlinked dependency checkout: ${target}`);
-  if (existsSync5(target) && !existsSync5(join9(target, ".git"))) {
-    if (location)
+  if (existsSync4(target) && !existsSync4(join9(target, ".git"))) {
+    if (!replaceStaleCache)
       throw new Error(`Refusing to replace existing folder without a Git checkout: ${target}`);
     console.log(`Replace stale cache ${target}`);
     if (writer.dryRun)
       return target;
-    rmSync4(target, { recursive: true });
+    rmSync5(target, { recursive: true });
   }
-  if (existsSync5(target)) {
-    const git = gitCheckout(target);
+  if (existsSync4(target)) {
+    const git = verifiedGitDirectoryArgs(target);
     if (run("git", [...git, "config", "--get", "remote.origin.url"]) !== repository2) {
       throw new Error(`Checkout origin differs from manifest: ${target}`);
     }
@@ -2528,37 +2949,36 @@ function checkout(writer, name, spec, location, override) {
     if (writer.dryRun)
       return target;
     mkdirSync3(dirname3(target), { recursive: true });
-    const temp = mkdtempSync3(join9(dirname3(target), ".agentkit-checkout-"));
-    try {
+    const temp = mkdtempSync4(join9(dirname3(target), ".agentkit-checkout-"));
+    withCleanup(`dependency checkout at ${target}`, () => {
       const source = join9(temp, "source");
       run("git", ["init", "-q", source]);
       run("git", ["-C", source, "remote", "add", "origin", repository2]);
       run("git", ["-C", source, "fetch", "--depth", "1", "origin", ref]);
       run("git", ["-C", source, "reset", "-q", "--hard", "FETCH_HEAD"]);
       renameSync3(source, target);
-    } finally {
-      rmSync4(temp, { recursive: true, force: true });
-    }
+    }, () => rmSync5(temp, { recursive: true, force: true }));
   }
-  const sha = run("git", [...gitCheckout(target), "rev-parse", "HEAD"]);
+  const sha = run("git", [...verifiedGitDirectoryArgs(target), "rev-parse", "HEAD"]);
   const marker4 = join9(writer.state, "checkouts.json");
-  writer.writeStateJson("checkouts.json", { ...readJson(marker4), [name]: { ref, sha } });
+  writer.writeStateJson("checkouts.json", { ...readJson(marker4), [receiptKey]: { ref, sha } });
   return target;
 }
-function nativeSettings(paths, tool) {
-  const config = tool === "codex" ? join9(paths.codex, "config.toml") : join9(paths.claude, "settings.json");
-  if (!existsSync5(config))
+function nativeSettings(writer, paths, tool) {
+  const config = tool === "codex" ? join9(paths.tools.codex, "config.toml") : join9(paths.tools.claude, "settings.json");
+  writer.validateNativePath(config, paths.tools[tool]);
+  if (!existsSync4(config))
     return void 0;
   return tool === "codex" ? parse2(readText(config)) : readJson(config);
 }
 function nativePluginStates(settings, tool) {
   const entries = tool === "codex" ? settings.plugins : settings.enabledPlugins;
-  if (!isObject(entries))
+  if (!isRecord(entries))
     return {};
-  return tool === "claude" ? entries : Object.fromEntries(Object.entries(entries).map(([id, state]) => [id, isObject(state) ? state.enabled : void 0]));
+  return tool === "claude" ? entries : Object.fromEntries(Object.entries(entries).map(([id, state]) => [id, isRecord(state) ? state.enabled : void 0]));
 }
-function enabledNativePlugins(paths, tool, name) {
-  const settings = nativeSettings(paths, tool);
+function enabledNativePlugins(writer, paths, tool, name) {
+  const settings = nativeSettings(writer, paths, tool);
   if (!settings)
     return void 0;
   return Object.entries(nativePluginStates(settings, tool)).filter(([id, enabled]) => id.split("@")[0] === name && enabled === true).map(([id]) => id);
@@ -2568,92 +2988,93 @@ var agentkitOrigin = /^https:\/\/github\.com\/VladButacu\/agentkit(?:\.git)?\/?$
 function ownedGitSource(paths, source) {
   if (agentkitOrigin.test(source))
     return true;
-  try {
-    return run("git", [...gitCheckout(paths.repo), "config", "--get", "remote.origin.url"]) === source;
-  } catch {
-    return false;
-  }
+  return gitOrigin(paths.repo) === source;
 }
-function marketplaceSettings(settings, tool, marketplace2) {
+function marketplaceSettings(settings, tool, marketplace3) {
   const entries = tool === "codex" ? settings.marketplaces : settings.extraKnownMarketplaces;
-  const entry2 = isObject(entries) ? entries[marketplace2] : void 0;
-  return isObject(entry2) ? entry2 : void 0;
+  const entry2 = isRecord(entries) ? entries[marketplace3] : void 0;
+  return isRecord(entry2) ? entry2 : void 0;
 }
-function pinnedMarketplace(paths, settings, tool) {
+function pinnedMarketplace(writer, paths, settings, tool) {
   const entry2 = marketplaceSettings(settings, tool, "agentkit");
   if (!entry2) {
     if (tool === "claude") {
-      const cached = readJson(join9(paths.claude, "plugins", "known_marketplaces.json"));
-      return Object.hasOwn(cached, "agentkit") ? { unrelated: true } : {};
+      const cache = join9(paths.tools.claude, "plugins", "known_marketplaces.json");
+      writer.validateNativePath(cache, paths.tools.claude);
+      const cached = readJson(cache);
+      return Object.hasOwn(cached, "agentkit") ? { kind: "foreign" } : { kind: "unconfigured" };
     }
     const pending = readJson(join9(paths.state, codexMigration));
     if (pending.repo === resolved(paths.repo) && typeof pending.remote === "string" && ownedGitSource(paths, pending.remote)) {
-      return { legacy: pending.remote };
+      return { kind: "owned-legacy", remote: pending.remote };
     }
-    return {};
+    return { kind: "unconfigured" };
   }
   const source = tool === "codex" ? entry2 : entry2.source;
-  if (isObject(source)) {
+  if (isRecord(source)) {
     const location = tool === "codex" && source.source_type === "local" ? source.source : source.source === "directory" ? source.path : void 0;
     if (typeof location === "string" && isAbsolute3(location) && resolved(location) === resolved(paths.repo)) {
-      return { local: true };
+      return { kind: "owned-local" };
     }
     const remote = tool === "codex" && source.source_type === "git" ? source.source : source.source === "git" ? source.url : void 0;
     if (typeof remote === "string" && !source.ref && !source.sparse_paths && !source.sparsePaths && ownedGitSource(paths, remote)) {
-      return { legacy: remote };
+      return { kind: "owned-legacy", remote };
     }
   }
-  return { unrelated: true };
+  return { kind: "foreign" };
 }
-function agentkitMarketplaceOwnership(paths, tool) {
-  const source = pinnedMarketplace(paths, nativeSettings(paths, tool) ?? {}, tool);
-  if (source.legacy || source.local)
+function agentkitMarketplaceOwnership(writer, paths, tool) {
+  const source = pinnedMarketplace(writer, paths, nativeSettings(writer, paths, tool) ?? {}, tool);
+  if (source.kind === "owned-legacy" || source.kind === "owned-local")
     return "owned";
-  return source.unrelated ? "foreign" : "unconfigured";
+  return source.kind === "foreign" ? "foreign" : "unconfigured";
 }
 function repointMarketplace(writer, paths, tool, repository2, legacy) {
   if (tool === "claude") {
-    const before = marketplaceSettings(nativeSettings(paths, tool) ?? {}, tool, "agentkit");
+    const before = marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit");
     run(tool, ["plugin", "marketplace", "add", repository2, "--scope", "user"]);
-    const settings = nativeSettings(paths, tool) ?? {};
+    const settings = nativeSettings(writer, paths, tool) ?? {};
     const current = marketplaceSettings(settings, tool, "agentkit");
-    if (before && current && isObject(settings.extraKnownMarketplaces)) {
-      writer.writeJson(join9(paths.claude, "settings.json"), {
+    if (before && current && isRecord(settings.extraKnownMarketplaces)) {
+      writer.writeJson(join9(paths.tools.claude, "settings.json"), {
         ...settings,
         extraKnownMarketplaces: {
           ...settings.extraKnownMarketplaces,
           agentkit: { ...current, ...before, source: current.source }
         }
-      });
+      }, paths.tools.claude);
     }
     return;
   }
   const marker4 = join9(paths.state, codexMigration);
   writer.writeStateJson(codexMigration, { repo: resolved(paths.repo), remote: legacy });
-  if (marketplaceSettings(nativeSettings(paths, tool) ?? {}, tool, "agentkit")) {
+  if (marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit")) {
     run(tool, ["plugin", "marketplace", "remove", "agentkit"]);
   }
   try {
     run(tool, ["plugin", "marketplace", "add", repository2]);
   } catch (error) {
-    if (!marketplaceSettings(nativeSettings(paths, tool) ?? {}, tool, "agentkit")) {
-      try {
+    try {
+      if (!marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit")) {
         run(tool, ["plugin", "marketplace", "add", legacy]);
-      } catch (restoreError) {
-        throw new Error("Could not register the pinned Codex marketplace or restore its previous source. Retry the install.", { cause: restoreError });
       }
+      if (existsSync4(marker4))
+        writer.removeFile(marker4);
+    } catch (recoveryError) {
+      throw new Error(`Could not register the pinned Codex marketplace (${recoveryDiagnostic(error)}); recovery failed while trying to restore its previous source or clear migration state (${recoveryDiagnostic(recoveryError)}). Retry the install.`, { cause: new AggregateError([error, recoveryError]) });
     }
-    if (existsSync5(marker4))
-      writer.removeFile(marker4);
-    throw new Error("Could not register the pinned Codex marketplace. Retry the install.", { cause: error });
+    throw new Error(`Could not register the pinned Codex marketplace (${recoveryDiagnostic(error)}); the previous marketplace state was restored. Retry the install.`, { cause: error });
   }
-  if (existsSync5(marker4))
+  if (existsSync4(marker4))
     writer.removeFile(marker4);
 }
-function nativePlugin(writer, paths, tool, name, repository2, marketplace2 = name, refresh = false, preserveDisabled = refresh) {
-  const settings = nativeSettings(paths, tool) ?? {};
+function reconcileNativePlugin(writer, paths, tool, install2) {
+  const { name, repository: repository2, marketplace: marketplace3 = name, policy } = install2;
+  const refresh = policy === "managed-refresh";
+  const preserveDisabled = policy !== "install";
+  const settings = nativeSettings(writer, paths, tool) ?? {};
   const states = nativePluginStates(settings, tool);
-  const id = `${name}@${marketplace2}`;
+  const id = `${name}@${marketplace3}`;
   const existing = Object.keys(states).filter((key) => key.split("@")[0] === name && states[key] === true);
   if (preserveDisabled && states[id] === false && !existing.length) {
     console.log(`Keep native ${tool} plugin ${id} disabled`);
@@ -2662,18 +3083,19 @@ function nativePlugin(writer, paths, tool, name, repository2, marketplace2 = nam
   if (existing.length > 1)
     throw new Error(`Multiple enabled ${name} plugins in ${tool}; choose one native installation`);
   const active = existing[0];
-  const pinned = name === "agentkit" && marketplace2 === name && repository2 === paths.repo;
-  const source = pinned ? pinnedMarketplace(paths, settings, tool) : {};
-  if (source.unrelated) {
-    console.log(`Keep the existing ${tool} marketplace named ${marketplace2}`);
+  const pinned = name === "agentkit" && marketplace3 === name && repository2 === paths.repo;
+  const source = pinned ? pinnedMarketplace(writer, paths, settings, tool) : { kind: "unconfigured" };
+  if (source.kind === "foreign") {
+    console.log(`Keep the existing ${tool} marketplace named ${marketplace3}`);
     return !!active;
   }
-  if (active && (active !== id || !source.legacy && !source.local && (pinned || !refresh))) {
+  const owned2 = source.kind === "owned-legacy" || source.kind === "owned-local";
+  if (active && (active !== id || !owned2 && (pinned || !refresh))) {
     console.log(`Keep native ${tool} plugin ${active}; its marketplace owns updates`);
     return true;
   }
   if (!executable(tool)) {
-    if (active && source.legacy)
+    if (active && source.kind === "owned-legacy")
       throw new Error("Restore the host CLI to finish moving the Agentkit marketplace.");
     if (active)
       return !refresh;
@@ -2681,23 +3103,25 @@ function nativePlugin(writer, paths, tool, name, repository2, marketplace2 = nam
     return false;
   }
   const location = pinned ? resolve5(repository2) : repository2;
-  const install2 = ["plugin", tool === "codex" ? "add" : "install", id];
-  if (source.legacy || source.local || active) {
+  const installArgs = ["plugin", tool === "codex" ? "add" : "install", id];
+  if (owned2 || active) {
     console.log(`Refresh native ${tool} plugin ${id}`);
     if (!writer.dryRun) {
-      if (source.legacy)
-        repointMarketplace(writer, paths, tool, location, source.legacy);
-      if (active && tool === "claude") {
-        if (!source.local && !source.legacy)
-          run(tool, ["plugin", "marketplace", "update", marketplace2]);
-        run(tool, ["plugin", "update", id, "--scope", "user"]);
-      } else {
-        const entry2 = marketplaceSettings(settings, tool, marketplace2);
-        if (active && !source.legacy && isObject(entry2) && entry2.source_type === "git") {
-          run(tool, ["plugin", "marketplace", "upgrade", marketplace2]);
+      if (source.kind === "owned-legacy") {
+        repointMarketplace(writer, paths, tool, location, source.remote);
+      } else if (active && tool === "claude" && source.kind === "unconfigured") {
+        run(tool, ["plugin", "marketplace", "update", marketplace3]);
+      } else if (active && tool === "codex") {
+        const entry2 = marketplaceSettings(settings, tool, marketplace3);
+        const marketplaceSource = isRecord(entry2?.source) ? entry2.source : entry2;
+        if (source.kind !== "owned-local" && marketplaceSource?.source_type === "git") {
+          run(tool, ["plugin", "marketplace", "upgrade", marketplace3]);
         }
-        run(tool, install2);
       }
+      if (active && tool === "claude")
+        run(tool, ["plugin", "update", id, "--scope", "user"]);
+      else
+        run(tool, installArgs);
     }
     return true;
   }
@@ -2705,9 +3129,9 @@ function nativePlugin(writer, paths, tool, name, repository2, marketplace2 = nam
   if (!writer.dryRun) {
     try {
       if (tool === "codex")
-        mkdirSync3(paths.codex, { recursive: true });
+        mkdirSync3(paths.tools.codex, { recursive: true });
       run(tool, ["plugin", "marketplace", "add", location]);
-      run(tool, install2);
+      run(tool, installArgs);
     } catch (error) {
       console.log(`PENDING: native ${tool} install failed (${error instanceof Error ? error.message : error}); using skills fallback`);
       return false;
@@ -2716,33 +3140,47 @@ function nativePlugin(writer, paths, tool, name, repository2, marketplace2 = nam
   console.log(`PENDING: review native hook trust if prompted, then start a new ${tool} session`);
   return true;
 }
-function installDesloppify(writer, source) {
-  if (executable("desloppify")) {
-    console.log("Keep installed Desloppify CLI; upstream owns its version");
-    return;
-  }
+function installDesloppify(writer, source, ref = "HEAD") {
   const windows = process.platform === "win32";
   const environment = join9(writer.data, "desloppify");
   const scripts = join9(environment, windows ? "Scripts" : "bin");
   const command = join9(scripts, windows ? "desloppify.exe" : "desloppify");
   const link = join9(writer.home, ".local", "bin", "desloppify");
-  if (!windows && present(link) && (!isLink(link) || linkOrigin(link) !== resolve5(command))) {
+  const installed = executable("desloppify");
+  if (installed && resolved(installed) !== resolved(command)) {
+    console.log("Keep installed Desloppify CLI; upstream owns its version");
+    return;
+  }
+  const checkout2 = readJson(join9(writer.state, "checkouts.json")).desloppify;
+  const sha = isRecord(checkout2) && typeof checkout2.sha === "string" ? checkout2.sha : void 0;
+  const installedPin = readJson(join9(writer.state, "desloppify-install.json"));
+  if (!windows && present(link) && (!isLink(link) || readTargetSource(link) !== resolve5(command))) {
     throw new Error(`Refusing to replace existing executable: ${link}`);
   }
-  console.log("Install isolated Desloppify CLI from upstream HEAD; no upstream setup or hooks");
+  if (sha && installedPin.ref === ref && installedPin.sha === sha && existsSync4(command)) {
+    if (!windows && !isLink(link)) {
+      mkdirSync3(dirname3(link), { recursive: true });
+      symlinkSync2(command, link);
+    }
+    console.log(`Keep managed Desloppify CLI at ${ref}`);
+    return;
+  }
+  console.log(`Install isolated Desloppify CLI from ${ref} at ${source}; no upstream setup or hooks`);
   if (writer.dryRun)
     return;
-  if (existsSync5(environment) && !existsSync5(join9(environment, "pyvenv.cfg"))) {
-    rmSync4(environment, { recursive: true });
+  if (existsSync4(environment) && !existsSync4(join9(environment, "pyvenv.cfg"))) {
+    rmSync5(environment, { recursive: true });
   }
-  if (!existsSync5(command)) {
-    const python = executable("python3") ?? executable("python");
+  if (!existsSync4(command)) {
+    const python = compatiblePython();
     if (!python)
-      throw new Error("Desloppify requires Python to create its isolated environment");
+      throw new Error("Managed Desloppify requires Python 3.11 or newer to create its isolated environment");
     run(python, ["-m", "venv", environment]);
   }
   run(join9(scripts, windows ? "python.exe" : "python"), ["-m", "pip", "install", "--upgrade", `${source}[full]`]);
   run(command, ["--version"]);
+  if (sha)
+    writer.writeStateJson("desloppify-install.json", { ref, sha });
   if (windows)
     console.log(`PENDING: add ${scripts} to PATH to run desloppify`);
   else if (!isLink(link)) {
@@ -2751,193 +3189,211 @@ function installDesloppify(writer, source) {
   }
 }
 
-// .typescript-build/src/installer/release.mjs
-import { existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync4, rmSync as rmSync5, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname4 } from "node:path";
-var checkPeriod = 24 * 3600;
-function describe(checkout2, ...args) {
-  try {
-    return run("git", [...checkout2, "describe", "--tags", ...args]);
-  } catch {
-    return void 0;
+// .typescript-build/src/installer/hosts/cursor/installation.mjs
+import { existsSync as existsSync5, mkdirSync as mkdirSync4, renameSync as renameSync4 } from "node:fs";
+import { join as join11 } from "node:path";
+
+// .typescript-build/src/installer/hosts/cursor/hooks.mjs
+import { join as join10, sep as sep2 } from "node:path";
+var engineeringEvents = ["sessionStart", "beforeSubmitPrompt"];
+var telemetryEvents = [...engineeringEvents, "sessionEnd", "stop", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop"];
+function syncCursorHooks(writer, paths, enabled) {
+  const path = join10(paths.tools.cursor, "hooks.json");
+  writer.validateNativePath(path, paths.tools.cursor);
+  if (!enabled && !present(path))
+    return;
+  const settings = readJson(path);
+  if (settings.hooks !== void 0 && !isRecord(settings.hooks))
+    throw new Error("Invalid Cursor hooks configuration");
+  const hooks = { ...settings.hooks };
+  const entry2 = join10("hooks", "engineering", "engineering-mode.mjs");
+  const recorder = join10("hooks", "telemetry", "record.mjs");
+  const args = ["cursor", "--agentkit-managed"];
+  const command = commandLine([process.execPath, join10(paths.repo, entry2), ...args]);
+  const record = commandLine([process.execPath, join10(paths.repo, recorder), ...args]);
+  const suffix = ` ${commandLine(args)}`;
+  const owns = (hook) => {
+    if (!isRecord(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix))
+      return false;
+    const executablePath = hook.command.slice(0, -suffix.length).replace(/["']$/, "");
+    return [entry2, recorder].some((script) => executablePath.endsWith(`${sep2}${script}`));
+  };
+  let changed = false;
+  for (const event of telemetryEvents) {
+    const entries = hooks[event];
+    if (entries !== void 0 && !Array.isArray(entries))
+      throw new Error(`Invalid Cursor ${event} hooks configuration`);
+    const retained = (entries ?? []).filter((hook) => !owns(hook));
+    if (!enabled && retained.length === (entries?.length ?? 0))
+      continue;
+    changed = true;
+    if (enabled && engineeringEvents.includes(event))
+      retained.push({ command });
+    if (enabled)
+      retained.push({ command: record, timeout: 2 });
+    if (retained.length)
+      hooks[event] = retained;
+    else
+      delete hooks[event];
   }
+  if (changed)
+    writer.writeJson(path, { ...settings, version: settings.version ?? 1, hooks }, paths.tools.cursor);
 }
-function exactTag(repo) {
-  try {
-    return describe(gitCheckout(repo), "--exact-match", "HEAD");
-  } catch {
-    return void 0;
+function syncCursorDashboard(writer, paths, enabled) {
+  const target = join10(paths.tools.cursor, "extensions", "vladbutacu.agentkit-dashboard-1.0.0");
+  if (!enabled) {
+    writer.removeOwned(target);
+    return;
   }
+  const source = join10(paths.repo, "hooks", "cursor", "extension");
+  if (!present(join10(source, "package.json")))
+    return;
+  if (present(target) && !writer.owned(target)) {
+    console.log(`PENDING: Keeping the existing Cursor extension at ${target}`);
+    return;
+  }
+  writer.syncManagedTarget(target, source);
 }
-function contains(checkout2, tag) {
+
+// .typescript-build/src/installer/hosts/cursor/installation.mjs
+var marketplace = "agentkit";
+function pluginPath(paths) {
+  return join11(paths.tools.cursor, "plugins", "local", marketplace);
+}
+function cursorPluginPresent(paths) {
+  return existsSync5(join11(pluginPath(paths), ".cursor-plugin", "plugin.json"));
+}
+function ownsCursorPlugin(paths, repository2) {
+  const target = pluginPath(paths);
+  return repository2 !== void 0 && (repository2 === paths.repo && readTargetSource(target) === resolved(paths.repo) || !isLink(target) && existsSync5(join11(target, ".git")) && run("git", [
+    ...verifiedGitDirectoryArgs(target),
+    "config",
+    "--get",
+    "remote.origin.url"
+  ]) === repository2);
+}
+function cursorReleaseTag(paths, writer) {
+  const pinned = exactTag(paths.repo);
+  if (pinned)
+    return pinned;
+  const git = verifiedGitDirectoryArgs(paths.repo);
+  if (!writer.dryRun)
+    run("git", [...git, "fetch", "-q", "--tags", "origin"]);
+  run("git", [...git, "rev-parse", "--verify", "refs/remotes/origin/main"]);
+  const recent = latestPublishedRelease(git)?.tag;
+  if (recent)
+    console.log(`PENDING: this tree is unreleased, so the Cursor clone pins the newest tag ${recent}`);
+  return recent || void 0;
+}
+function reconcileCursorPlugin(writer, paths, repository2, existing, refreshNative) {
+  if (!repository2)
+    return false;
   try {
-    run("git", [...checkout2, "merge-base", "--is-ancestor", tag, "HEAD"]);
+    if (repository2 === paths.repo) {
+      writer.syncManagedTarget(pluginPath(paths), paths.repo, "copy");
+    } else {
+      const tag = cursorReleaseTag(paths, writer);
+      if (!tag)
+        throw new Error("No release tag is available for the Cursor plugin");
+      checkout(writer, {
+        name: marketplace,
+        repository: repository2,
+        ref: tag,
+        target: pluginPath(paths),
+        replaceStaleCache: false,
+        receiptKey: "$cursor:agentkit"
+      });
+    }
+    console.log("Cursor: reload Cursor to load the agentkit plugin");
     return true;
-  } catch {
+  } catch (error) {
+    if (existing || refreshNative && readTargetSource(pluginPath(paths)) !== void 0)
+      throw error;
+    console.log(`PENDING: Cursor plugin could not be installed (${error instanceof Error ? error.message : error}); using skills fallback`);
     return false;
   }
 }
-function notify(message) {
-  const title = "agentkit update available";
-  if (process.platform === "darwin") {
-    run("osascript", ["-e", `display notification ${JSON.stringify(message)} with title ${JSON.stringify(title)}`]);
+function removeCursorPlugin(writer, paths, repository2) {
+  const target = pluginPath(paths);
+  if (!existsSync5(target))
     return true;
+  if (!ownsCursorPlugin(paths, repository2)) {
+    console.log(`PENDING: ${target} is not this repository's clone; move it yourself`);
+    return false;
   }
-  if (process.platform === "linux") {
-    run("notify-send", [title, message]);
-    return true;
+  const backup = join11(writer.backup, "cursor-plugin");
+  console.log(`Move ${target} to ${backup}`);
+  if (!writer.dryRun) {
+    mkdirSync4(writer.backup, { mode: 448, recursive: true });
+    renameSync4(target, backup);
   }
-  return false;
+  return true;
 }
-function readMarker(path) {
-  if (!existsSync6(path))
-    return {};
-  const data = JSON.parse(readFileSync5(path, "utf8"));
-  if (!data || typeof data !== "object")
-    return {};
-  const record = data;
-  return {
-    checked: typeof record.checked === "number" ? record.checked : 0,
-    message: typeof record.message === "string" ? record.message : "",
-    notified: typeof record.notified === "number" ? record.notified : 0
-  };
+function installCursor(writer, paths, options2) {
+  writer.syncManagedTargets(join11(paths.tools.cursor, "skills"), {
+    ...options2.pluginSkills,
+    ...options2.delivery === "plugin" ? options2.featureSkills : options2.ownSkills
+  });
+  syncCursorHooks(writer, paths, options2.delivery === "links");
+  syncCursorDashboard(writer, paths, true);
 }
-function checkUpdate(repo, marker4, now = Date.now() / 1e3) {
-  try {
-    const checkout2 = gitCheckout(repo);
-    const cached = readMarker(marker4);
-    if (now - (cached.checked ?? 0) < checkPeriod)
-      return cached.message ?? "";
-    run("git", [...checkout2, "fetch", "-q", "--tags", "origin"]);
-    const current = describe(checkout2, "--exact-match", "HEAD");
-    const latest = describe(checkout2, "--abbrev=0", "origin/main");
-    const message = latest && current !== latest && !contains(checkout2, latest) ? `agentkit ${latest} available (running ${current ?? "an unreleased tree"}). Run: make -C ${JSON.stringify(repo)} update` : "";
-    let notified = cached.notified ?? 0;
-    if (message && now - notified > checkPeriod) {
-      try {
-        if (notify(message))
-          notified = now;
-      } catch {
-      }
-    }
-    mkdirSync4(dirname4(marker4), { recursive: true });
-    const temporary = `${marker4}.${process.pid}.tmp`;
-    try {
-      writeFileSync4(temporary, JSON.stringify({ checked: now, current: current ?? null, latest: latest ?? null, message, notified }));
-      renameSync4(temporary, marker4);
-    } finally {
-      rmSync5(temporary, { force: true });
-    }
-    return message;
-  } catch {
-    return "";
-  }
-}
-if (import.meta.main) {
-  const [repo, marker4] = process.argv.slice(2);
-  if (repo && marker4) {
-    const message = checkUpdate(repo, marker4);
-    if (message)
-      console.log(message);
-  }
+function uninstallCursor(writer, paths) {
+  syncCursorHooks(writer, paths, false);
+  syncCursorDashboard(writer, paths, false);
 }
 
 // .typescript-build/src/installer/delivery.mjs
 var nativeChannels = /* @__PURE__ */ new Set(["claude", "codex", "cursor"]);
-var marketplace = "agentkit";
+var marketplace2 = "agentkit";
 var corePlugin = "agentkit@agentkit";
 function deliveryState(paths) {
-  return join10(paths.state, "delivery.json");
+  return join12(paths.state, "delivery.json");
 }
 function persisted(paths) {
   const saved = readJson(deliveryState(paths));
   const resolved2 = {};
   const preferences = {};
   const preference = saved.preference === "links" ? "links" : "native";
-  if (isObject(saved.resolved)) {
+  if (isRecord(saved.resolved)) {
     for (const tool of Object.keys(paths.tools)) {
       const mode = saved.resolved[tool];
       if (mode !== "plugin" && mode !== "links")
         continue;
       resolved2[tool] = mode;
-      const setting = isObject(saved.preferences) ? saved.preferences[tool] : void 0;
+      const setting = isRecord(saved.preferences) ? saved.preferences[tool] : void 0;
       preferences[tool] = setting === "native" || setting === "links" ? setting : preference;
     }
   }
-  return { preference, preferences, resolved: resolved2 };
+  return { complete: saved.complete !== false, preference, preferences, resolved: resolved2 };
 }
 function installedDeliveryTools(paths) {
-  return Object.keys(persisted(paths).resolved);
+  const saved = persisted(paths);
+  return saved.complete ? Object.keys(saved.resolved) : [];
+}
+function hasCompletedDelivery(paths) {
+  return existsSync6(deliveryState(paths)) && persisted(paths).complete;
 }
 function legacySharedSkills(paths) {
-  return join10(paths.home, ".agents", "skills");
-}
-function origin(path) {
-  try {
-    return run("git", [...gitCheckout(path), "config", "--get", "remote.origin.url"]) || void 0;
-  } catch {
-    return void 0;
-  }
+  return join12(paths.home, ".agents", "skills");
 }
 function packageSource(path) {
-  return origin(path) ?? (existsSync7(join10(path, ".agentkit-package")) ? path : void 0);
-}
-function cursorPath(paths) {
-  return join10(paths.tools.cursor, "plugins", "local", marketplace);
-}
-function cursorPluginPresent(paths) {
-  return existsSync7(join10(cursorPath(paths), ".cursor-plugin", "plugin.json"));
-}
-function ownsCursorPlugin(paths, repository2) {
-  const target = cursorPath(paths);
-  if (!repository2)
-    return false;
-  return repository2 === paths.repo && linkOrigin(target) === resolved(paths.repo) || !isLink(target) && origin(target) === repository2;
-}
-function cursorTag(writer, paths) {
-  const pinned = exactTag(paths.repo);
-  if (pinned)
-    return pinned;
-  try {
-    const git = gitCheckout(paths.repo);
-    if (!writer.dryRun)
-      run("git", [...git, "fetch", "-q", "--tags", "origin"]);
-    const recent = run("git", [...git, "describe", "--tags", "--abbrev=0", "origin/main"]);
-    if (recent)
-      console.log(`PENDING: this tree is unreleased, so the Cursor clone pins the newest tag ${recent}`);
-    return recent;
-  } catch {
-    return void 0;
-  }
+  const origin = lstatSync5(join12(path, ".git"), { throwIfNoEntry: false }) ? gitOrigin(path) : void 0;
+  return origin ?? (existsSync6(join12(path, ".agentkit-package")) ? path : void 0);
 }
 function removeNative(writer, paths, tool, repository2) {
-  if (tool === "cursor") {
-    const target = cursorPath(paths);
-    if (!existsSync7(target))
-      return true;
-    if (!ownsCursorPlugin(paths, repository2)) {
-      console.log(`PENDING: ${target} is not this repository's clone; move it yourself`);
-      return false;
-    }
-    const backup = join10(writer.backup, "cursor-plugin");
-    console.log(`Move ${target} to ${backup}`);
-    if (!writer.dryRun) {
-      mkdirSync5(writer.backup, { mode: 448, recursive: true });
-      renameSync5(target, backup);
-    }
-    return true;
-  }
+  if (tool === "cursor")
+    return removeCursorPlugin(writer, paths, repository2);
   if (tool !== "claude" && tool !== "codex")
     return false;
-  const installed = enabledNativePlugins(paths, tool, marketplace);
-  const ownership = agentkitMarketplaceOwnership(paths, tool);
+  const installed = enabledNativePlugins(writer, paths, tool, marketplace2);
+  const ownership = agentkitMarketplaceOwnership(writer, paths, tool);
   if (ownership === "foreign" || installed?.length && (ownership !== "owned" || !installed.includes(corePlugin)))
     return true;
   const verb = tool === "claude" ? "uninstall" : "remove";
   if (!executable(tool)) {
     if (installed?.length === 0)
       return true;
-    const config = tool === "codex" ? join10(paths.codex, "config.toml") : join10(paths.claude, "settings.json");
+    const config = tool === "codex" ? join12(paths.tools.codex, "config.toml") : join12(paths.tools.claude, "settings.json");
     console.log(`PENDING: restore the ${tool} CLI to PATH or disable the native agentkit plugin in ${config}`);
     return false;
   }
@@ -2952,12 +3408,45 @@ function removeNative(writer, paths, tool, repository2) {
     return false;
   }
 }
-function resolveDelivery(writer, paths, selected, override, refreshNative = false) {
+function reconcileTool(writer, paths, tool, wanted, savedMode, repository2, refreshNative) {
+  const existingCursor = tool === "cursor" && cursorPluginPresent(paths);
+  if (wanted === "links" || !nativeChannels.has(tool)) {
+    const external = tool === "codex" || tool === "claude" ? enabledNativePlugins(writer, paths, tool, marketplace2)?.some((id) => savedMode !== "plugin" || id !== corePlugin || agentkitMarketplaceOwnership(writer, paths, tool) !== "owned") : existingCursor && savedMode !== "plugin";
+    if (external)
+      throw new Error(`Disable the existing Agentkit plugin in ${tool} before installing linked skills.`);
+    if (savedMode === "plugin" && !removeNative(writer, paths, tool, repository2)) {
+      throw new Error(`Retry the install after removing the native Agentkit plugin from ${tool}.`);
+    }
+    return "links";
+  }
+  if (tool === "cursor" && existingCursor && !ownsCursorPlugin(paths, repository2)) {
+    throw new Error("The existing Cursor Agentkit plugin is managed outside this installer.");
+  }
+  if (tool === "claude" || tool === "codex") {
+    const manifest = tool === "codex" ? ".agents/plugins/marketplace.json" : ".claude-plugin/marketplace.json";
+    const source = existsSync6(join12(paths.repo, manifest)) ? paths.repo : repository2;
+    const nativeDeliveryHandled = source && reconcileNativePlugin(writer, paths, tool, {
+      name: marketplace2,
+      repository: source,
+      marketplace: marketplace2,
+      policy: refreshNative && savedMode === "plugin" ? "managed-refresh" : "install"
+    });
+    if (refreshNative && savedMode === "plugin" && !nativeDeliveryHandled) {
+      throw new Error(`Could not refresh the Agentkit plugin for ${tool}.`);
+    }
+    return nativeDeliveryHandled ? "plugin" : "links";
+  }
+  if (tool === "cursor") {
+    return reconcileCursorPlugin(writer, paths, repository2, existingCursor, refreshNative) ? "plugin" : savedMode ?? "links";
+  }
+  return savedMode ?? "links";
+}
+function applyDeliveryPreferences(writer, paths, selected, override, refreshNative = false) {
   const saved = persisted(paths);
   const preference = override ?? saved.preference;
   const deliveryTools = new Set(selected);
   const shared = legacySharedSkills(paths);
-  if (statSync6(shared, { throwIfNoEntry: false })?.isDirectory() && readdirSync5(shared).some((name) => writer.owned(join10(shared, name)))) {
+  if (statSync6(shared, { throwIfNoEntry: false })?.isDirectory() && readdirSync5(shared).some((name) => writer.owned(join12(shared, name)))) {
     for (const tool of Object.keys(saved.resolved)) {
       if (sharedReaders.has(tool))
         deliveryTools.add(tool);
@@ -2966,56 +3455,22 @@ function resolveDelivery(writer, paths, selected, override, refreshNative = fals
   const preferences = { ...saved.preferences };
   const resolved2 = { ...saved.resolved };
   const repository2 = packageSource(paths.repo);
-  for (const tool of deliveryTools) {
-    const wanted = selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool] ?? preference;
-    const existingCursor = tool === "cursor" && cursorPluginPresent(paths);
+  const desired = new Map([...deliveryTools].map((tool) => [
+    tool,
+    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool] ?? preference
+  ]));
+  for (const [tool, wanted] of desired)
     preferences[tool] = wanted;
-    if (wanted === "links" || !nativeChannels.has(tool)) {
-      const managed2 = resolved2[tool] === "plugin";
-      const external = tool === "codex" || tool === "claude" ? enabledNativePlugins(paths, tool, marketplace)?.some((id) => !managed2 || id !== corePlugin || agentkitMarketplaceOwnership(paths, tool) !== "owned") : existingCursor && !managed2;
-      if (external)
-        throw new Error(`Disable the existing Agentkit plugin in ${tool} before installing linked skills.`);
-      if (managed2 && !removeNative(writer, paths, tool, repository2)) {
-        throw new Error(`Retry the install after removing the native Agentkit plugin from ${tool}.`);
-      }
-      resolved2[tool] = "links";
-      continue;
-    }
-    if (existingCursor && !ownsCursorPlugin(paths, repository2)) {
-      throw new Error("The existing Cursor Agentkit plugin is managed outside this installer.");
-    }
-    resolved2[tool] ??= "links";
-    if (tool === "claude" || tool === "codex") {
-      const manifest = tool === "codex" ? ".agents/plugins/marketplace.json" : ".claude-plugin/marketplace.json";
-      const source = existsSync7(join10(paths.repo, manifest)) ? paths.repo : repository2;
-      const installed = source && nativePlugin(writer, paths, tool, marketplace, source, marketplace, refreshNative && saved.resolved[tool] === "plugin");
-      if (refreshNative && saved.resolved[tool] === "plugin" && !installed) {
-        throw new Error(`Could not refresh the Agentkit plugin for ${tool}.`);
-      }
-      resolved2[tool] = installed ? "plugin" : "links";
-    } else if (tool === "cursor" && repository2) {
-      try {
-        if (repository2 === paths.repo) {
-          writer.syncLink(cursorPath(paths), paths.repo, "copy");
-        } else {
-          const tag = cursorTag(writer, paths);
-          if (!tag) {
-            throw new Error("No release tag is available for the Cursor plugin");
-          }
-          checkout(writer, marketplace, { repository: repository2 }, cursorPath(paths), tag);
-        }
-        resolved2[tool] = "plugin";
-        console.log("Cursor: reload Cursor to load the agentkit plugin");
-      } catch (error) {
-        if (existingCursor || refreshNative && saved.resolved.cursor === "plugin")
-          throw error;
-        console.log(`PENDING: Cursor plugin could not be installed (${error instanceof Error ? error.message : error}); using skills fallback`);
-      }
-    }
-  }
   const sorted = (entries) => Object.fromEntries(Object.entries(entries).sort());
-  writer.writeStateJson("delivery.json", { preference, preferences: sorted(preferences), resolved: sorted(resolved2) });
-  return { modes: resolved2, deliveryTools };
+  const state = () => ({ preference, preferences: sorted(preferences), resolved: sorted(resolved2) });
+  writer.writeStateJson("delivery.json", { ...state(), complete: false });
+  for (const tool of deliveryTools) {
+    const wanted = desired.get(tool);
+    resolved2[tool] = reconcileTool(writer, paths, tool, wanted, resolved2[tool], repository2, refreshNative);
+    writer.writeStateJson("delivery.json", { ...state(), complete: false });
+  }
+  const completedState = state();
+  return { modes: resolved2, deliveryTools, complete: () => writer.writeStateJson("delivery.json", { ...completedState, complete: true }) };
 }
 function cleanDelivery(writer, paths) {
   const saved = persisted(paths);
@@ -3040,130 +3495,412 @@ function cleanDelivery(writer, paths) {
     throw new Error(`Could not remove the native Agentkit plugin from ${failed.join(", ")}. Retry uninstall after restoring the host CLI.`);
   }
   const state = deliveryState(paths);
-  if (existsSync7(state))
+  if (existsSync6(state))
     writer.removeFile(state);
 }
 
+// .typescript-build/src/installer/engineering-wiring.mjs
+import { existsSync as existsSync7 } from "node:fs";
+import { join as join13 } from "node:path";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+
+// .typescript-build/hooks/claude-mode.json
+var claude_mode_default = {
+  hooks: {
+    SessionStart: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs" claude'
+          }
+        ]
+      },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    UserPromptSubmit: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs" claude'
+          }
+        ]
+      },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    SubagentStart: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs" claude'
+          }
+        ]
+      },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    SessionEnd: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    UserPromptExpansion: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    Stop: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    StopFailure: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    PostToolUse: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    PostToolUseFailure: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    SubagentStop: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/telemetry/record.mjs" claude',
+            timeout: 2
+          }
+        ]
+      }
+    ]
+  }
+};
+
+// .typescript-build/hooks/codex-mode.json
+var codex_mode_default = {
+  hooks: {
+    SessionStart: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs" codex',
+            statusMessage: "Agentkit \xB7 Load engineering mode"
+          }
+        ]
+      },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    UserPromptSubmit: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs" codex',
+            statusMessage: "Agentkit \xB7 Handle mode and stats commands"
+          }
+        ]
+      },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    SubagentStart: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/engineering/engineering-mode.mjs" codex',
+            statusMessage: "Agentkit \xB7 Load engineering mode for subagent"
+          }
+        ]
+      },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    SessionEnd: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    Stop: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    Interrupt: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    PreToolUse: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    PostToolUse: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ],
+    SubagentStop: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: 'node "${PLUGIN_ROOT}/hooks/telemetry/record.mjs" codex',
+            timeout: 2
+          }
+        ]
+      }
+    ]
+  }
+};
+
+// .typescript-build/src/installer/engineering-wiring.mjs
+function hookPolicy(host) {
+  const root = (host === "claude" ? claude_mode_default : codex_mode_default).hooks;
+  if (!isRecord(root))
+    throw new Error(`Invalid ${host} native hook manifest`);
+  const policy = /* @__PURE__ */ new Map();
+  for (const [event, groups] of Object.entries(root)) {
+    if (!Array.isArray(groups))
+      throw new Error(`Invalid ${host} native hook event: ${event}`);
+    for (const group of groups) {
+      if (!isRecord(group) || !Array.isArray(group.hooks))
+        throw new Error(`Invalid ${host} native hook group: ${event}`);
+      for (const hook of group.hooks) {
+        if (!isRecord(hook) || typeof hook.command !== "string")
+          throw new Error(`Invalid ${host} native hook: ${event}`);
+        const current = policy.get(event) ?? { telemetry: false };
+        if (hook.command.includes("/hooks/engineering/engineering-mode.mjs")) {
+          current.engineering = "statusMessage" in hook && typeof hook.statusMessage === "string" ? hook.statusMessage : "";
+        } else if (hook.command.includes("/hooks/telemetry/record.mjs"))
+          current.telemetry = true;
+        policy.set(event, current);
+      }
+    }
+  }
+  return policy;
+}
+function handler(host, executable2, script) {
+  const args = [script, host];
+  return host === "claude" && process.platform !== "win32" ? { type: "command", command: executable2, args } : { type: "command", command: commandLine([executable2, ...args]) };
+}
+function syncHooks(settings, host, enabled, repo, legacyLauncher) {
+  if (settings.hooks !== void 0 && !isRecord(settings.hooks))
+    throw new Error(`Invalid ${host} hooks configuration`);
+  const hooks = { ...settings.hooks };
+  const script = join13(repo, "hooks", "engineering", "engineering-mode.mjs");
+  const recorder = join13(repo, "hooks", "telemetry", "record.mjs");
+  const policy = hookPolicy(host);
+  const events2 = policy.keys();
+  const node = enabled && host === "codex" ? executable("node") : void 0;
+  const launcher = node && resolved(node) === resolved(process.execPath) ? node : process.execPath;
+  const command = handler(host, launcher, script);
+  const record = { ...handler(host, launcher, recorder), timeout: 2 };
+  const legacyScript = join13(repo, "scripts", "engineering_mode.py");
+  const managedArgs = [script, recorder].map((entry2) => [entry2, host]);
+  const matches = (hook) => {
+    if (!isRecord(hook) || hook.type !== "command" || typeof hook.command !== "string")
+      return false;
+    if (hook.command === legacyLauncher && Array.isArray(hook.args) && isDeepStrictEqual2(hook.args, [legacyScript, host]))
+      return true;
+    if (hook.command === commandLine([legacyLauncher, legacyScript, host]))
+      return true;
+    const line = hook.command;
+    return managedArgs.some((args) => isDeepStrictEqual2(hook.args, args) || line.endsWith(` ${commandLine(args)}`));
+  };
+  for (const event of events2) {
+    const value = hooks[event];
+    if (value === void 0 && !enabled)
+      continue;
+    if (value !== void 0 && !Array.isArray(value))
+      throw new Error(`Invalid ${host} ${event} hooks configuration`);
+    const groups = filterHookGroups(value ?? [], matches);
+    const eventPolicy = policy.get(event);
+    if (enabled && eventPolicy.engineering !== void 0) {
+      const hook = host === "codex" && eventPolicy.engineering ? { ...command, statusMessage: eventPolicy.engineering } : command;
+      groups.push({ hooks: [hook] });
+    }
+    if (enabled && eventPolicy.telemetry)
+      groups.push({ hooks: [record] });
+    if (groups.length)
+      hooks[event] = groups;
+    else
+      delete hooks[event];
+  }
+  if (Object.keys(hooks).length)
+    settings.hooks = hooks;
+  else
+    delete settings.hooks;
+}
+function syncCodexHooks(writer, paths, enabled, legacyLauncher) {
+  const path = join13(paths.tools.codex, "hooks.json");
+  writer.validateNativePath(path, paths.tools.codex);
+  const settings = readJson(path);
+  const before = settings.hooks;
+  syncHooks(settings, "codex", enabled, paths.repo, legacyLauncher);
+  if (!enabled && isDeepStrictEqual2(before ?? {}, settings.hooks ?? {}))
+    return;
+  if (Object.keys(settings).length)
+    writer.writeJson(path, settings, paths.tools.codex);
+  else if (existsSync7(path))
+    writer.removeFile(path, paths.tools.codex);
+}
+function legacyLauncherReferenced(writer, paths, launcher) {
+  const configs = [join13(paths.tools.claude, "settings.json"), join13(paths.tools.codex, "hooks.json")];
+  const encoded = JSON.stringify(launcher).slice(1, -1);
+  return configs.some((path, index) => {
+    writer.validateNativePath(path, index === 0 ? paths.tools.claude : paths.tools.codex);
+    return existsSync7(path) && JSON.stringify(readJson(path)).includes(encoded);
+  });
+}
+
 // .typescript-build/src/installer/host-settings.mjs
-import { cpSync as cpSync2, existsSync as existsSync9, mkdirSync as mkdirSync6, readdirSync as readdirSync7, renameSync as renameSync6, statSync as statSync8, unlinkSync as unlinkSync2 } from "node:fs";
-import { dirname as dirname6, join as join12 } from "node:path";
+import { cpSync as cpSync2, mkdirSync as mkdirSync5, renameSync as renameSync5, statSync as statSync7, unlinkSync as unlinkSync2 } from "node:fs";
+import { dirname as dirname4, join as join14 } from "node:path";
 
 // .typescript-build/hooks/runtime/prose-instruction.mjs
 function proseInstruction(rules) {
   return /^## Prose\r?\n\r?\n([^\r\n]+)/m.exec(rules)?.[1]?.trim() ?? "";
 }
 
-// .typescript-build/src/installer/subagents.mjs
-import { existsSync as existsSync8, readdirSync as readdirSync6, statSync as statSync7 } from "node:fs";
-import { dirname as dirname5, join as join11 } from "node:path";
-var marker3 = "agentkit: generated from agents/";
-var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]);
-function parseAgent(path) {
-  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
-  if (!match?.[1] || match[2] === void 0)
-    throw new Error(`Invalid agent frontmatter: ${path}`);
-  const field = (name2) => match[1]?.match(new RegExp(`^${name2}: (.+)$`, "m"))?.[1]?.trim();
-  const name = field("name");
-  const description2 = field("description");
-  if (!name || !/^[a-z][a-z0-9-]*$/.test(name) || !description2)
-    throw new Error(`Invalid agent name or description: ${path}`);
-  const tools = (field("tools") ?? "").split(",").map((tool) => tool.trim()).filter(Boolean);
-  return { name, description: description2, tools, body: `${match[2].trim()}
-` };
-}
-function renderAgent(tool, agent, codexPreferences = {}) {
-  const { name, description: description2, tools, body } = agent;
-  const readOnly = tools.length > 0 && tools.every((name2) => readTools.has(name2));
-  const note = `${marker3}${name}.md; install replaces this file`;
-  const described = [`name: ${name}`, `description: ${JSON.stringify(description2)}`];
-  if (tool === "codex") {
-    return [
-      `# ${note}`,
-      `name = ${JSON.stringify(name)}`,
-      `description = ${JSON.stringify(description2)}`,
-      ...codexPreferences.model ? [`model = ${JSON.stringify(codexPreferences.model)}`] : [],
-      ...codexPreferences.reasoningEffort ? [`model_reasoning_effort = ${JSON.stringify(codexPreferences.reasoningEffort)}`] : [],
-      `developer_instructions = ${JSON.stringify(body)}`,
-      ...readOnly ? ["", "[features]", "shell_tool = false"] : [],
-      ""
-    ].join("\n");
-  }
-  const head = tool === "claude" ? [...described, ...tools.length ? [`tools: ${tools.join(", ")}`] : []] : tool === "cursor" ? [...described, ...readOnly ? ["readonly: true"] : []] : tool === "kiro-cli" || tool === "kiro-ide" ? [...described, ...tools.length ? [`tools: ${JSON.stringify(tools.map((name2) => name2.toLowerCase()))}`] : []] : [`description: ${JSON.stringify(description2)}`, "mode: subagent", ...readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : []];
-  return `---
-${head.join("\n")}
----
-
-<!-- ${note} -->
-
-${body}`;
-}
-function kiroAgentFile(paths) {
-  return join11(process.env.KIRO_AGENT_CONFIG_DIR ?? join11(paths.tools["kiro-cli"], "agents"), "agentkit.json");
-}
-function directories(paths) {
-  return {
-    claude: join11(paths.claude, "agents"),
-    codex: join11(paths.codex, "agents"),
-    cursor: join11(paths.tools.cursor, "agents"),
-    "kiro-cli": dirname5(kiroAgentFile(paths)),
-    "kiro-ide": dirname5(kiroAgentFile(paths)),
-    opencode: join11(paths.config, "opencode", "agents"),
-    kilo: join11(paths.config, "kilo", "agents")
-  };
-}
-function owned(path) {
-  return !isLink(path) && (statSync7(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker3);
-}
-function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPreferences = {}) {
-  const places = directories(paths);
-  const root = join11(paths.repo, "agents");
-  const agents = uninstall2 || !existsSync8(root) ? [] : readdirSync6(root).sort().filter((name) => name.endsWith(".md")).map((name) => parseAgent(join11(root, name)));
-  const wanted = /* @__PURE__ */ new Map();
-  const scans = /* @__PURE__ */ new Map();
-  for (const tool of uninstall2 ? Object.keys(places) : [...selected].sort()) {
-    const folder = places[tool];
-    if (!folder)
-      continue;
-    const suffix = tool === "codex" ? ".toml" : ".md";
-    scans.set(folder, suffix);
-    if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin")
-      continue;
-    for (const agent of agents)
-      wanted.set(join11(folder, agent.name + suffix), renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}));
-  }
-  for (const [folder, suffix] of scans) {
-    if (!existsSync8(folder))
-      continue;
-    for (const file of readdirSync6(folder).filter((name) => name.endsWith(suffix)).sort()) {
-      const path = join11(folder, file);
-      if (!wanted.has(path) && owned(path))
-        writer.removeFile(path);
-    }
-  }
-  for (const [path, text] of wanted) {
-    if ((existsSync8(path) || isLink(path)) && !owned(path)) {
-      console.log(`PENDING: ${path} is an agent you wrote; agentkit leaves it alone`);
-    } else
-      writer.writeText(path, text);
-  }
-}
-
 // .typescript-build/src/installer/host-settings.mjs
-var rulesPath = (paths) => join12(paths.repo, "instructions", "global.md");
-var formerRules = (paths) => join12(paths.repo, "AGENTS.md");
+var rulesPath = (paths) => join14(paths.repo, "instructions", "global.md");
+var formerRules = (paths) => join14(paths.repo, "AGENTS.md");
 var portable = (path) => path.replaceAll("\\", "/");
 function instructionFiles(paths, selected) {
   const found = /* @__PURE__ */ new Map();
   if (selected.has("codex"))
-    found.set(join12(paths.codex, "AGENTS.md"), readText(rulesPath(paths)));
+    found.set(join14(paths.tools.codex, "AGENTS.md"), readText(rulesPath(paths)));
   if (selected.has("claude"))
-    found.set(join12(paths.claude, "CLAUDE.md"), "@" + portable(rulesPath(paths)).replaceAll(" ", "\\ "));
+    found.set(join14(paths.tools.claude, "CLAUDE.md"), "@" + portable(rulesPath(paths)).replaceAll(" ", "\\ "));
   return found;
 }
 function localNotes(writer, paths) {
-  const old = join12(paths.repo, "AGENTS.local.md");
-  const target = join12(paths.config, "agentkit", "AGENTS.local.md");
-  if (!statSync8(old, { throwIfNoEntry: false })?.isFile())
+  const old = join14(paths.repo, "AGENTS.local.md");
+  const target = join14(paths.config, "agentkit", "AGENTS.local.md");
+  if (!statSync7(old, { throwIfNoEntry: false })?.isFile())
     return;
   if (present(target)) {
     console.log(`PENDING: merge ${old} into ${target}, then delete ${old}`);
@@ -3172,9 +3909,9 @@ function localNotes(writer, paths) {
   console.log(`Move ${old} to ${target}`);
   if (writer.dryRun)
     return;
-  mkdirSync6(dirname6(target), { recursive: true });
+  mkdirSync5(dirname4(target), { recursive: true });
   try {
-    renameSync6(old, target);
+    renameSync5(old, target);
   } catch (error) {
     if (error.code !== "EXDEV")
       throw error;
@@ -3182,37 +3919,9 @@ function localNotes(writer, paths) {
     unlinkSync2(old);
   }
 }
-function syncKiroAgent(writer, paths, remove = false) {
-  const path = kiroAgentFile(paths);
-  const current = "file://" + portable(rulesPath(paths));
-  const former = "file://" + portable(formerRules(paths));
-  if (remove) {
-    if (existsSync9(path)) {
-      const existing = readJson(path);
-      if (existing.name === "agentkit" && Array.isArray(existing.resources) && existing.resources.some((resource) => resource === current || resource === former))
-        writer.removeFile(path);
-    }
-    return;
-  }
-  if (!existsSync9(path)) {
-    writer.writeJson(path, {
-      name: "agentkit",
-      description: "Kiro CLI agent for agentkit: shared instructions and skills",
-      resources: [current, "file://.kiro/steering/**/*.md", "skill://~/.kiro/skills/*/SKILL.md"],
-      tools: ["*"],
-      allowedTools: [],
-      includeMcpJson: true
-    });
-    return;
-  }
-  const config = readJson(path);
-  if (Array.isArray(config.resources) && config.resources.includes(former)) {
-    writer.writeJson(path, { ...config, resources: config.resources.map((item) => item === former ? current : item) });
-  }
-}
-function childObject(parent, key) {
+function ensureChildObject(parent, key) {
   const prior = parent[key];
-  if (isObject(prior))
+  if (isRecord(prior))
     return prior;
   if (prior !== void 0)
     throw new Error(`Expected an object for ${key}`);
@@ -3228,32 +3937,25 @@ function childList(value, name) {
   throw new Error(`Expected a list for ${name}`);
 }
 function updateCommand(hook, paths) {
-  if (!isObject(hook) || typeof hook.command !== "string")
+  if (!isRecord(hook) || typeof hook.command !== "string")
     return false;
   const args = Array.isArray(hook.args) ? hook.args : [];
-  if (args[0] === join12(paths.repo, "hooks", "runtime", "release.mjs"))
+  if (args[0] === join14(paths.repo, "hooks", "runtime", "release.mjs"))
     return true;
-  return args[0] === join12(paths.repo, "scripts", "install.py") && args[1] === "--check-update";
+  return args[0] === join14(paths.repo, "scripts", "install.py") && args[1] === "--check-update";
 }
 function syncUpdateHook(settings, paths, enabled) {
   if (settings.hooks === void 0 && !enabled)
     return;
-  const hooks = childObject(settings, "hooks");
-  const groups = childList(hooks.SessionStart, "SessionStart").flatMap((group) => {
-    if (!isObject(group) || !Array.isArray(group.hooks))
-      return [group];
-    const remaining = group.hooks.filter((hook) => !updateCommand(hook, paths));
-    if (remaining.length === group.hooks.length)
-      return [group];
-    return remaining.length ? [{ ...group, hooks: remaining }] : [];
-  });
+  const hooks = ensureChildObject(settings, "hooks");
+  const groups = filterHookGroups(childList(hooks.SessionStart, "SessionStart"), (hook) => updateCommand(hook, paths));
   if (enabled)
     groups.push({
       matcher: "startup",
       hooks: [{
         type: "command",
         command: process.execPath,
-        args: [join12(paths.repo, "hooks", "runtime", "release.mjs"), paths.repo, join12(paths.state, "update-check.json")]
+        args: [join14(paths.repo, "hooks", "runtime", "release.mjs"), paths.repo, join14(paths.state, "update-check.json")]
       }]
     });
   if (groups.length)
@@ -3263,26 +3965,24 @@ function syncUpdateHook(settings, paths, enabled) {
   if (!Object.keys(hooks).length)
     delete settings.hooks;
 }
-function managed(path, paths) {
-  const full = resolved(path.replace(/^~(?=$|[/\\])/, paths.home));
-  return [paths.repo, join12(paths.data, "plugins")].some((root) => within(full, resolved(root)));
-}
-function syncProseFile(writer, paths, file) {
+function syncProseFile(writer, paths, file, hostRoot) {
+  writer.validateNativeParent(file, hostRoot);
   const source = rulesPath(paths);
   const prose = proseInstruction(readText(source));
   if (!prose)
     return false;
-  if (present(file) && (isLink(file) || !statSync8(file).isFile() || foreignInstructions(file))) {
+  if (present(file) && (isLink(file) || !statSync7(file).isFile() || foreignInstructions(file, writer, hostRoot))) {
     console.log(`PENDING: Keeping unmanaged instructions at ${file}`);
     return false;
   }
-  syncInstructions(writer, file, source, prose, "keep");
+  syncInstructions(writer, file, source, prose, "keep", source, hostRoot);
   return true;
 }
-function removeProseFile(writer, file, source) {
+function removeProseFile(writer, file, source, hostRoot) {
+  writer.validateNativePath(file, hostRoot);
   if (!present(file))
     return true;
-  if (isLink(file) || !statSync8(file).isFile())
+  if (isLink(file) || !statSync7(file).isFile())
     return false;
   const current = readText(file);
   if (source && !current.split("\n").includes(block(source, "").split("\n", 1)[0]))
@@ -3291,59 +3991,18 @@ function removeProseFile(writer, file, source) {
   if (remaining === void 0)
     return false;
   if (remaining)
-    writer.writeText(file, remaining);
+    writer.writeText(file, remaining, hostRoot);
   else
-    writer.removeFile(file);
+    writer.removeFile(file, hostRoot);
   return !remaining;
 }
-function syncKiroProse(writer, paths, remove = false) {
-  const file = join12(paths.home, ".kiro", "steering", "agentkit-prose.md");
-  if (remove)
-    removeProseFile(writer, file);
-  else
-    syncProseFile(writer, paths, file);
+function legacyPythonLauncher(paths) {
+  return join14(paths.data, "bin", process.platform === "win32" ? "python.cmd" : "python");
 }
-function syncKiroCliProfileProse(writer, paths, remove = false) {
-  const profile = paths.kiroCliProfile;
-  if (!profile)
-    return;
-  const scoped = new InstallerFiles(profile, paths.repo, paths.state, paths.data, writer.dryRun);
-  const rule = join12(profile, "steering", "agentkit-prose.md");
-  const writing = join12(profile, "skills", "writing");
-  if (remove) {
-    removeProseFile(scoped, rule, rulesPath(paths));
-    scoped.removeOwned(writing);
-    return;
-  }
-  const source = join12(paths.repo, "skills", "writing");
-  if (!existsSync9(join12(source, "SKILL.md")))
-    return;
-  if (present(writing) && !scoped.owned(writing)) {
-    console.log(`PENDING: Keeping unmanaged writing skill at ${writing}`);
-    return;
-  }
-  if (syncProseFile(scoped, paths, rule))
-    scoped.syncLink(writing, source);
-}
-function syncCrew(writer, paths, roots, remove = false) {
-  const config = join12(paths.tools.crew, "config.json");
-  if (remove && !existsSync9(config))
-    return;
-  const settings = readJson(config);
-  if (remove && !isObject(settings.skills))
-    return;
-  const crew = childObject(settings, "skills");
-  const current = new Set(roots.map(resolved));
-  const existing = childList(crew.extra_paths, "skills.extra_paths").filter((path) => typeof path !== "string" || !managed(path, paths) || current.has(resolved(path)));
-  for (const root of roots) {
-    if (!existing.some((path) => typeof path === "string" && resolved(path) === resolved(root)))
-      existing.push(root);
-  }
-  crew.extra_paths = existing;
-  writer.writeJson(config, settings);
-  if (!remove)
-    console.log("Crew: external skill roots configured; native projections and specialist scopes preserved");
-}
+
+// .typescript-build/src/installer/hosts/opencode/settings.mjs
+import { existsSync as existsSync8, readdirSync as readdirSync6, statSync as statSync8 } from "node:fs";
+import { join as join15 } from "node:path";
 function opencodeKey(settings) {
   if ("plugin" in settings)
     return "plugin";
@@ -3363,20 +4022,23 @@ function opencodeKey(settings) {
 }
 function syncOpenCode(writer, paths, upstreams, remove = false) {
   const root = paths.tools.opencode;
-  const path = join12(root, "opencode.json");
-  const proseFile = join12(root, "agentkit-prose.md");
-  if (remove && !existsSync9(path)) {
-    removeProseFile(writer, proseFile);
+  const path = join15(root, "opencode.json");
+  const proseFile = join15(root, "agentkit-prose.md");
+  writer.validateNativePath(path, root);
+  writer.validateNativePath(proseFile, root);
+  const companion = join15(root, "opencode.jsonc");
+  writer.validateNativePath(companion, root);
+  if (remove && !existsSync8(path)) {
+    removeProseFile(writer, proseFile, void 0, root);
     return;
   }
-  const companion = join12(root, "opencode.jsonc");
-  if (!remove && existsSync9(companion) && Object.keys(readJson(companion)).some((key2) => key2 !== "$schema")) {
+  if (!remove && existsSync8(companion) && Object.keys(readJson(companion)).some((key2) => key2 !== "$schema")) {
     throw new Error("OpenCode JSONC needs a reviewed structural edit; refusing to guess precedence");
   }
   const settings = readJson(path);
   const instructions = childList(settings.instructions, "OpenCode instructions");
   if (remove) {
-    if (removeProseFile(writer, proseFile) && instructions.includes(proseFile)) {
+    if (removeProseFile(writer, proseFile, void 0, root) && instructions.includes(proseFile)) {
       const remaining = instructions.filter((entry2) => entry2 !== proseFile);
       if (remaining.length)
         settings.instructions = remaining;
@@ -3384,70 +4046,292 @@ function syncOpenCode(writer, paths, upstreams, remove = false) {
         delete settings.instructions;
     }
     if (!("plugins" in settings) && !("plugin" in settings)) {
-      writer.writeJson(path, settings);
+      writer.writeJson(path, settings, root);
       return;
     }
   }
   const key = opencodeKey(settings);
-  const core = join12(paths.repo, "hooks", "opencode");
-  const pluginRoot = join12(paths.data, "plugins");
+  const core = join15(paths.repo, "hooks", "opencode");
+  const pluginRoot = join15(paths.data, "plugins");
   const entries = childList(settings[key], `OpenCode ${key}`).filter((entry2) => typeof entry2 !== "string" || entry2 !== core && !within(entry2, pluginRoot));
   if (!remove) {
     for (const [name, target] of Object.entries(upstreams)) {
       let source = target;
       if (key === "plugin" && statSync8(source, { throwIfNoEntry: false })?.isDirectory()) {
-        const script = readdirSync7(source).filter((file) => file.endsWith(".mjs")).sort()[0];
+        const script = readdirSync6(source).filter((file) => file.endsWith(".mjs")).sort()[0];
         if (script)
-          source = join12(source, script);
+          source = join15(source, script);
       }
       if (!entries.some((entry2) => {
-        const reference = typeof entry2 === "string" ? entry2 : isObject(entry2) ? entry2.package : void 0;
+        const reference = typeof entry2 === "string" ? entry2 : isRecord(entry2) ? entry2.package : void 0;
         return typeof reference === "string" && reference.includes(name);
       }))
         entries.push(source);
     }
     if (key === "plugins")
       entries.push(core);
-    if (syncProseFile(writer, paths, proseFile) && !instructions.includes(proseFile)) {
+    if (syncProseFile(writer, paths, proseFile, root) && !instructions.includes(proseFile)) {
       settings.instructions = [...instructions, proseFile];
     }
   }
   settings[key] = entries;
-  writer.writeJson(path, settings);
-}
-function legacyPythonLauncher(paths) {
-  return join12(paths.data, "bin", process.platform === "win32" ? "python.cmd" : "python");
+  writer.writeJson(path, settings, root);
 }
 
-// .typescript-build/src/installer/kilo-hooks.mjs
-import { lstatSync as lstatSync4 } from "node:fs";
-import { join as join13 } from "node:path";
+// .typescript-build/src/installer/hosts/claude/settings.mjs
+import { existsSync as existsSync9 } from "node:fs";
+import { join as join16 } from "node:path";
+function syncClaudeSettings(files, paths, skills2, enabled, linked, refreshNative) {
+  const config = join16(paths.tools.claude, "settings.json");
+  files.validateNativePath(config, paths.tools.claude);
+  const settings = readJson(config);
+  const overrides = settings.skillOverrides;
+  if (enabled && !refreshNative && isRecord(overrides)) {
+    for (const skill of Object.keys(skills2))
+      delete overrides[skill];
+  }
+  syncUpdateHook(settings, paths, enabled && existsSync9(join16(paths.repo, ".git")));
+  syncHooks(settings, "claude", enabled && linked, paths.repo, legacyPythonLauncher(paths));
+  files.writeJson(config, settings, paths.tools.claude);
+}
+
+// .typescript-build/src/installer/hosts/kilo/hooks.mjs
+import { lstatSync as lstatSync6 } from "node:fs";
+import { join as join17 } from "node:path";
 import { pathToFileURL } from "node:url";
 var managedEntry = /^\/\/ Generated by the Agentkit installer\.\nexport \{ default \} from "file:[^"\n]*\/hooks\/kilo\/server\.mjs";\n$/;
 function syncKiloEngineeringHooks(writer, paths, enabled) {
-  const entry2 = join13(paths.config, "kilo", "plugin", "agentkit-engineering-mode.ts");
-  const server = pathToFileURL(join13(paths.repo, "hooks", "kilo", "server.mjs")).href;
+  const entry2 = join17(paths.config, "kilo", "plugin", "agentkit-engineering-mode.ts");
+  writer.validateNativePath(entry2, paths.config);
+  const server = pathToFileURL(join17(paths.repo, "hooks", "kilo", "server.mjs")).href;
   const content = `// Generated by the Agentkit installer.
 export { default } from ${JSON.stringify(server)};
 `;
-  const existing = lstatSync4(entry2, { throwIfNoEntry: false });
+  const existing = lstatSync6(entry2, { throwIfNoEntry: false });
   if (existing && (!existing.isFile() || !managedEntry.test(readText(entry2)))) {
     if (enabled)
       console.log(`PENDING: Kilo engineering mode could not register because ${entry2} already exists`);
     return;
   }
   if (enabled)
-    writer.writeText(entry2, content);
+    writer.writeText(entry2, content, paths.config);
   else if (existing)
-    writer.removeFile(entry2);
+    writer.removeFile(entry2, paths.config);
 }
 
-// .typescript-build/src/installer/kiro-hooks.mjs
-import { join as join14 } from "node:path";
+// .typescript-build/src/installer/hosts/kiro/installation.mjs
+import { join as join21 } from "node:path";
+
+// .typescript-build/src/installer/hosts/kiro/settings.mjs
+import { existsSync as existsSync11 } from "node:fs";
+import { join as join19 } from "node:path";
+
+// .typescript-build/src/installer/subagents.mjs
+import { existsSync as existsSync10, readdirSync as readdirSync7, statSync as statSync9 } from "node:fs";
+import { dirname as dirname5, join as join18 } from "node:path";
+var marker3 = "agentkit: generated from agents/";
+var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]);
+function parseAgent(path) {
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
+  if (!match?.[1] || match[2] === void 0)
+    throw new Error(`Invalid agent frontmatter: ${path}`);
+  const field = (name2) => match[1]?.match(new RegExp(`^${name2}: (.+)$`, "m"))?.[1]?.trim();
+  const name = field("name");
+  const description2 = field("description");
+  if (!name || !/^[a-z][a-z0-9-]*$/.test(name) || !description2)
+    throw new Error(`Invalid agent name or description: ${path}`);
+  const tools2 = (field("tools") ?? "").split(",").map((tool) => tool.trim()).filter(Boolean);
+  return { name, description: description2, tools: tools2, body: `${match[2].trim()}
+` };
+}
+function renderAgent(tool, agent, codexPreferences = {}) {
+  const { name, description: description2, tools: tools2, body } = agent;
+  const readOnly = tools2.length > 0 && tools2.every((name2) => readTools.has(name2));
+  const note = `${marker3}${name}.md; install replaces this file`;
+  const described = [`name: ${name}`, `description: ${JSON.stringify(description2)}`];
+  if (tool === "codex") {
+    return [
+      `# ${note}`,
+      `name = ${JSON.stringify(name)}`,
+      `description = ${JSON.stringify(description2)}`,
+      ...codexPreferences.model ? [`model = ${JSON.stringify(codexPreferences.model)}`] : [],
+      ...codexPreferences.reasoningEffort ? [`model_reasoning_effort = ${JSON.stringify(codexPreferences.reasoningEffort)}`] : [],
+      `developer_instructions = ${JSON.stringify(body)}`,
+      ...readOnly ? ["", "[features]", "shell_tool = false"] : [],
+      ""
+    ].join("\n");
+  }
+  const head = tool === "claude" ? [...described, ...tools2.length ? [`tools: ${tools2.join(", ")}`] : []] : tool === "cursor" ? [...described, ...readOnly ? ["readonly: true"] : []] : tool === "kiro-cli" || tool === "kiro-ide" ? [...described, ...tools2.length ? [`tools: ${JSON.stringify(tools2.map((name2) => name2.toLowerCase()))}`] : []] : [`description: ${JSON.stringify(description2)}`, "mode: subagent", ...readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : []];
+  return `---
+${head.join("\n")}
+---
+
+<!-- ${note} -->
+
+${body}`;
+}
+function kiroAgentRoot(paths) {
+  return process.env.KIRO_AGENT_CONFIG_DIR ?? paths.tools["kiro-cli"];
+}
+function kiroAgentFile(paths) {
+  const folder = process.env.KIRO_AGENT_CONFIG_DIR ?? join18(paths.tools["kiro-cli"], "agents");
+  return join18(folder, "agentkit.json");
+}
+function directories(paths) {
+  const kiro = dirname5(kiroAgentFile(paths));
+  const opencode = join18(paths.config, "opencode");
+  const kilo = join18(paths.config, "kilo");
+  return {
+    claude: { path: join18(paths.tools.claude, "agents"), root: paths.tools.claude },
+    codex: { path: join18(paths.tools.codex, "agents"), root: paths.tools.codex },
+    cursor: { path: join18(paths.tools.cursor, "agents"), root: paths.tools.cursor },
+    "kiro-cli": { path: kiro, root: kiroAgentRoot(paths) },
+    "kiro-ide": { path: kiro, root: kiroAgentRoot(paths) },
+    opencode: { path: join18(opencode, "agents"), root: opencode },
+    kilo: { path: join18(kilo, "agents"), root: kilo }
+  };
+}
+function owned(path) {
+  return !isLink(path) && (statSync9(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker3);
+}
+function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPreferences = {}) {
+  const places = directories(paths);
+  const root = join18(paths.repo, "agents");
+  const agents = uninstall2 || !existsSync10(root) ? [] : readdirSync7(root).sort().filter((name) => name.endsWith(".md")).map((name) => parseAgent(join18(root, name)));
+  const wanted = /* @__PURE__ */ new Map();
+  const scans = /* @__PURE__ */ new Map();
+  for (const tool of uninstall2 ? Object.keys(places) : [...selected].sort()) {
+    const destination = places[tool];
+    if (!destination)
+      continue;
+    const { path: folder } = destination;
+    const suffix = tool === "codex" ? ".toml" : ".md";
+    scans.set(folder, { suffix, root: destination.root });
+    if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin")
+      continue;
+    for (const agent of agents)
+      wanted.set(join18(folder, agent.name + suffix), {
+        text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}),
+        root: destination.root
+      });
+  }
+  for (const [folder, { suffix, root: root2 }] of scans) {
+    if (folder === root2)
+      writer.validateNativeParent(join18(folder, ".agentkit-root-boundary"), root2);
+    else
+      writer.validateNativePath(folder, root2);
+    if (!existsSync10(folder))
+      continue;
+    for (const file of readdirSync7(folder).filter((name) => name.endsWith(suffix)).sort()) {
+      const path = join18(folder, file);
+      writer.validateNativeParent(path, root2);
+      if (!wanted.has(path) && owned(path))
+        writer.removeFile(path, root2);
+    }
+  }
+  for (const [path, { text, root: root2 }] of wanted) {
+    writer.validateNativeParent(path, root2);
+    if ((existsSync10(path) || isLink(path)) && !owned(path)) {
+      console.log(`PENDING: ${path} is an agent you wrote; agentkit leaves it alone`);
+    } else {
+      writer.writeText(path, text, root2);
+    }
+  }
+}
+
+// .typescript-build/src/installer/hosts/kiro/settings.mjs
+var portable2 = (path) => path.replaceAll("\\", "/");
+function managed(path, paths) {
+  const full = resolved(path.replace(/^~(?=$|[/\\])/, paths.home));
+  return [paths.repo, join19(paths.data, "plugins")].some((root) => within(full, resolved(root)));
+}
+function syncKiroAgent(writer, paths, remove = false) {
+  const path = kiroAgentFile(paths);
+  const hostRoot = kiroAgentRoot(paths);
+  writer.validateNativePath(path, hostRoot);
+  const current = "file://" + portable2(rulesPath(paths));
+  const former = "file://" + portable2(formerRules(paths));
+  if (remove) {
+    if (existsSync11(path)) {
+      const existing = readJson(path);
+      if (existing.name === "agentkit" && Array.isArray(existing.resources) && existing.resources.some((resource) => resource === current || resource === former))
+        writer.removeFile(path, hostRoot);
+    }
+    return;
+  }
+  if (!existsSync11(path)) {
+    writer.writeJson(path, {
+      name: "agentkit",
+      description: "Kiro CLI agent for agentkit: shared instructions and skills",
+      resources: [current, "file://.kiro/steering/**/*.md", "skill://~/.kiro/skills/*/SKILL.md"],
+      tools: ["*"],
+      allowedTools: [],
+      includeMcpJson: true
+    }, hostRoot);
+    return;
+  }
+  const config = readJson(path);
+  if (Array.isArray(config.resources) && config.resources.includes(former)) {
+    writer.writeJson(path, { ...config, resources: config.resources.map((item) => item === former ? current : item) }, hostRoot);
+  }
+}
+function syncKiroProse(writer, paths, remove = false) {
+  const file = join19(paths.home, ".kiro", "steering", "agentkit-prose.md");
+  if (remove)
+    removeProseFile(writer, file);
+  else
+    syncProseFile(writer, paths, file);
+}
+function syncKiroCliProfileProse(writer, paths, remove = false) {
+  const profile = paths.kiroCliProfile;
+  if (!profile)
+    return;
+  const scoped = new InstallerFiles(profile, paths.repo, paths.state, paths.data, writer.dryRun);
+  const rule = join19(profile, "steering", "agentkit-prose.md");
+  const writing = join19(profile, "skills", "writing");
+  if (remove) {
+    removeProseFile(scoped, rule, rulesPath(paths));
+    scoped.removeOwned(writing);
+    return;
+  }
+  const source = join19(paths.repo, "skills", "writing");
+  if (!existsSync11(join19(source, "SKILL.md")))
+    return;
+  if (present(writing) && !scoped.owned(writing)) {
+    console.log(`PENDING: Keeping unmanaged writing skill at ${writing}`);
+    return;
+  }
+  if (syncProseFile(scoped, paths, rule))
+    scoped.syncManagedTarget(writing, source);
+}
+function syncCrew(writer, paths, roots, remove = false) {
+  const config = join19(paths.tools.crew, "config.json");
+  if (remove && !existsSync11(config))
+    return;
+  const settings = readJson(config);
+  if (remove && !isRecord(settings.skills))
+    return;
+  const crew = ensureChildObject(settings, "skills");
+  const current = new Set(roots.map(resolved));
+  const existing = childList(crew.extra_paths, "skills.extra_paths").filter((path) => typeof path !== "string" || !managed(path, paths) || current.has(resolved(path)));
+  for (const root of roots) {
+    if (!existing.some((path) => typeof path === "string" && resolved(path) === resolved(root)))
+      existing.push(root);
+  }
+  crew.extra_paths = existing;
+  writer.writeJson(config, settings);
+  if (!remove)
+    console.log("Crew: external skill roots configured; native projections and specialist scopes preserved");
+}
+
+// .typescript-build/src/installer/hosts/kiro/hooks.mjs
+import { join as join20 } from "node:path";
 var events = { startup: "SessionStart", prompt: "UserPromptSubmit", compact: "PostCompact" };
 var description = "Agentkit engineering mode (managed by Agentkit)";
 function syncKiroHooks(writer, paths, enabled) {
-  const file = join14(paths.home, ".kiro", "hooks", "agentkit-engineering-mode.json");
+  const hostRoot = paths.tools["kiro-cli"];
+  const file = join20(hostRoot, "hooks", "agentkit-engineering-mode.json");
+  writer.validateNativePath(file, hostRoot);
   if (present(file)) {
     let saved;
     try {
@@ -3457,18 +4341,18 @@ function syncKiroHooks(writer, paths, enabled) {
         throw error;
       return;
     }
-    const owned2 = saved?.version === "v1" && Array.isArray(saved.hooks) && saved.hooks.length > 0 && saved.hooks.every((hook) => isObject(hook) && hook.description === description);
+    const owned2 = saved?.version === "v1" && Array.isArray(saved.hooks) && saved.hooks.length > 0 && saved.hooks.every((hook) => isRecord(hook) && hook.description === description);
     if (!owned2) {
       if (enabled)
         throw new Error(`Refusing to replace an unmanaged Kiro hook file: ${file}`);
       return;
     }
     if (!enabled)
-      writer.removeFile(file);
+      writer.removeFile(file, hostRoot);
   }
   if (!enabled)
     return;
-  const command = commandLine([process.execPath, join14(paths.repo, "hooks", "engineering", "kiro-mode.mjs")]);
+  const command = commandLine([process.execPath, join20(paths.repo, "hooks", "engineering", "kiro-mode.mjs")]);
   writer.writeJson(file, {
     version: "v1",
     hooks: Object.entries(events).map(([name, trigger]) => ({
@@ -3478,29 +4362,91 @@ function syncKiroHooks(writer, paths, enabled) {
       action: { type: "command", command },
       timeout: 5
     }))
-  });
+  }, hostRoot);
+}
+
+// .typescript-build/src/installer/hosts/kiro/installation.mjs
+function installKiro(writer, paths, selected, own, allPluginSkills, crewRoots) {
+  if (selected.has("kiro-ide") || selected.has("kiro-cli")) {
+    writer.syncManagedTargets(join21(paths.tools["kiro-cli"], "skills"), { ...own, ...allPluginSkills });
+    syncKiroHooks(writer, paths, true);
+  }
+  if (selected.has("kiro-ide") || selected.has("crew") || selected.has("kiro-cli") && !paths.kiroCliProfile) {
+    syncKiroProse(writer, paths);
+  }
+  if (selected.has("kiro-cli")) {
+    syncKiroCliProfileProse(writer, paths);
+    syncKiroAgent(writer, paths);
+    console.log("Kiro CLI: select `kiro-cli --agent agentkit`; existing agents preserved");
+  }
+  if (selected.has("crew")) {
+    syncCrew(writer, paths, [...crewRoots]);
+  }
+}
+function uninstallKiro(writer, paths) {
+  syncKiroProse(writer, paths, true);
+  syncKiroCliProfileProse(writer, paths, true);
+  syncKiroHooks(writer, paths, false);
+  syncCrew(writer, paths, [], true);
+  syncKiroAgent(writer, paths, true);
+}
+
+// .typescript-build/src/installer/updates/notice.mjs
+import { join as join22 } from "node:path";
+var checkPeriod = 24 * 3600;
+function checkForUpdate(repo) {
+  return fetchReleaseRefsAndCheckForUpdate(repo).message;
+}
+function fetchReleaseRefsAndCheckForUpdate(repo) {
+  const checkout2 = verifiedGitDirectoryArgs(repo);
+  run("git", [...checkout2, "fetch", "-q", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
+  const current = exactCheckoutTag(checkout2);
+  const latest = latestPublishedRelease(checkout2)?.tag;
+  const message = latest && current !== latest && !isGitAncestor(checkout2, latest, "HEAD", "Git ancestry check failed") ? `agentkit ${latest} available (running ${current ?? "an unreleased tree"}). Run: node ${shellQuote2(join22(repo, "hooks", "runtime", "install.mjs"))} --update` : "";
+  return { current, latest, message };
 }
 
 // .typescript-build/src/installer/schedule.mjs
-import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync10 } from "node:fs";
-import { delimiter as delimiter2, dirname as dirname7, join as join15, resolve as resolve6 } from "node:path";
+import { existsSync as existsSync12 } from "node:fs";
+import { delimiter as delimiter2, dirname as dirname6, join as join23, resolve as resolve6 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 var vaultJob = {
   label: "io.github.vladbutacu.agentkit.vault-dream",
   unit: "agentkit-vault-dream",
   task: "agentkit vault dream",
   description: "agentkit vault dream",
+  timerDescription: "Nightly agentkit vault dream",
   log: "dream-scheduler.log",
   replaceWindowsTask: true
 };
-var featureScripts = (paths) => join15(paths.repo, "features", "obsidian", "scripts");
+var featureScripts = (paths) => join23(paths.repo, "features", "obsidian", "scripts");
+function throwRegistrationFailure(error, subject, cleanup) {
+  const failures = [];
+  for (const action of cleanup) {
+    try {
+      action();
+    } catch (cleanupError) {
+      failures.push(cleanupError);
+    }
+  }
+  if (failures.length) {
+    throw new AggregateError([error, ...failures], `${subject} registration failed: ${errorText(error)}. Cleanup also failed: ${failures.map(errorText).join("; ")}`);
+  }
+  throw error;
+}
 function availableRunners(paths) {
-  const binaries = readJson(join15(featureScripts(paths), "runner-binaries.json"));
+  const binaries = readJson(join23(featureScripts(paths), "runner-binaries.json"));
   return Object.fromEntries(Object.entries(binaries).flatMap(([name, binary]) => {
     const path = typeof binary === "string" ? executable(binary) : void 0;
     return path ? [[name, path]] : [];
   }));
+}
+function assertVaultScheduleOwnership(paths) {
+  const previous = readJson(join23(paths.state, "dream-schedule.json"));
+  const owner = typeof previous.repo === "string" ? previous.repo : Array.isArray(previous.program) && typeof previous.program[1] === "string" ? resolve6(dirname6(previous.program[1]), "../../..") : void 0;
+  if (previous.platform !== void 0 && owner !== resolved(paths.repo)) {
+    throw new Error("The vault dream is scheduled by another Agentkit installation.");
+  }
 }
 function requireWindowsPromptArgument(program) {
   if (!program || !isWindowsExecutable(executable(program) ?? program)) {
@@ -3523,11 +4469,11 @@ function runnerConfig(dream, paths, platform) {
   return { runner: dream.runner, model: dream.model ?? null, executable: program };
 }
 function searchPath(config) {
-  const first = typeof config.executable === "string" ? [dirname7(config.executable)] : [];
+  const first = typeof config.executable === "string" ? [dirname6(config.executable)] : [];
   return [.../* @__PURE__ */ new Set([...first, ...(process.env.PATH ?? "").split(delimiter2)])].join(delimiter2);
 }
 function labelPath(paths, job) {
-  return join15(paths.home, "Library", "LaunchAgents", `${job.label}.plist`);
+  return join23(paths.home, "Library", "LaunchAgents", `${job.label}.plist`);
 }
 function guiSession() {
   return `gui/${process.getuid?.() ?? 0}`;
@@ -3537,16 +4483,14 @@ function scheduleFiles(paths, platform, job) {
     return [labelPath(paths, job)];
   if (platform === "win32")
     return [];
-  const units = join15(paths.config, "systemd", "user");
-  return ["service", "timer"].map((suffix) => join15(units, `${job.unit}.${suffix}`));
+  const units = join23(paths.config, "systemd", "user");
+  return ["service", "timer"].map((suffix) => join23(units, `${job.unit}.${suffix}`));
 }
-function register(files, paths, schedule, command, job = vaultJob) {
-  const { platform, time, config, program } = schedule;
-  const environment = schedule.environment ?? { PATH: searchPath(config) };
+function register(files, paths, platform, time, program, environment, command, job) {
   if (platform === "darwin") {
     const [hour, minute] = time.split(":").map(Number);
     const path = labelPath(paths, job);
-    const logs = join15(paths.state, job.log);
+    const logs = join23(paths.state, job.log);
     const escape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const string = (value) => `<string>${escape(value)}</string>`;
     const variables = Object.entries(environment).map(([name, value]) => `<key>${name}</key>${string(value)}`);
@@ -3581,21 +4525,20 @@ function register(files, paths, schedule, command, job = vaultJob) {
       program.map(quote).join(" ")
     ]);
   } else {
-    const units = join15(paths.config, "systemd", "user");
+    const units = join23(paths.config, "systemd", "user");
     const quote = (value) => JSON.stringify(value.replaceAll("%", "%%"));
     const launch = program.map((part) => quote(part.replaceAll("$", () => "$$"))).join(" ");
     const variables = Object.entries(environment).map(([name, value]) => `Environment=${quote(`${name}=${value}`)}
 `).join("");
-    files.writeText(join15(units, `${job.unit}.service`), `[Unit]
+    files.writeText(join23(units, `${job.unit}.service`), `[Unit]
 Description=${job.description}
 
 [Service]
 Type=oneshot
 ` + variables + `ExecStart=${launch}
 `);
-    const frequency = job === vaultJob ? "Nightly" : "Daily";
-    files.writeText(join15(units, `${job.unit}.timer`), `[Unit]
-Description=${frequency} ${job.description}
+    files.writeText(join23(units, `${job.unit}.timer`), `[Unit]
+Description=${job.timerDescription}
 
 [Timer]
 OnCalendar=*-*-* ${time}:00
@@ -3614,85 +4557,7 @@ function removeScheduleFiles(files, paths, platform, job) {
       files.removeFile(path);
   }
 }
-function unregisterCommand(platform, job) {
-  if (platform === "darwin")
-    return ["launchctl", ["bootout", `${guiSession()}/${job.label}`]];
-  if (platform === "win32")
-    return ["schtasks", ["/Delete", "/F", "/TN", job.task]];
-  return ["systemctl", ["--user", "disable", "--now", `${job.unit}.timer`]];
-}
-function unregister(files, paths, platform, command, job = vaultJob) {
-  const ignoreMissing = (program, args) => {
-    try {
-      command(program, args);
-    } catch {
-    }
-  };
-  ignoreMissing(...unregisterCommand(platform, job));
-  removeScheduleFiles(files, paths, platform, job);
-  if (platform !== "darwin" && platform !== "win32")
-    ignoreMissing("systemctl", ["--user", "daemon-reload"]);
-}
-function syncVaultSchedule(files, paths, dream, platform = process.platform, command = run) {
-  const recordPath = join15(paths.state, "dream-schedule.json");
-  const previous = readJson(recordPath);
-  const runner = join15(paths.state, "dream-runner.json");
-  let wanted;
-  if (dream.runner !== "none") {
-    const time = dream.time;
-    if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))
-      throw new Error("Dream time must be HH:MM.");
-    wanted = {
-      platform,
-      time,
-      config: runnerConfig(dream, paths, platform),
-      program: [process.execPath, join15(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner]
-    };
-  }
-  const previousPlatform = previous.platform;
-  if (isDeepStrictEqual3(previous, wanted ?? {}) && (wanted || !existsSync10(runner)))
-    return;
-  if (files.dryRun) {
-    console.log(`Schedule the vault dream: ${wanted ? JSON.stringify(wanted) : "none"}`);
-    return;
-  }
-  if (typeof previousPlatform === "string")
-    unregister(files, paths, previousPlatform, command);
-  if (existsSync10(recordPath))
-    files.removeFile(recordPath);
-  if (!wanted) {
-    if (existsSync10(runner))
-      files.removeFile(runner);
-    return;
-  }
-  files.writeStateJson("dream-runner.json", wanted.config);
-  try {
-    register(files, paths, wanted, command);
-  } catch (error) {
-    unregister(files, paths, wanted.platform, command);
-    files.removeFile(runner);
-    throw error;
-  }
-  files.writeStateJson("dream-schedule.json", wanted);
-  console.log(`Scheduled the vault dream daily at ${wanted.time} with ${dream.runner}`);
-}
-var updateRecord = "update-schedule.json";
-function updateScheduleEnabled(paths) {
-  const current = readJson(join15(paths.state, updateRecord));
-  return current.enabled === true && current.repo === resolved(paths.repo);
-}
-function updateJob(paths) {
-  const id = createHash3("sha256").update(paths.state).digest("hex").slice(0, 16);
-  return {
-    label: `io.github.vladbutacu.agentkit.update.${id}`,
-    unit: `agentkit-update-${id}`,
-    task: `agentkit update ${id}`,
-    description: "Agentkit release update",
-    log: "update-scheduler.log",
-    replaceWindowsTask: false
-  };
-}
-function absentUpdateJob(platform, command, job) {
+function absentScheduledJob(platform, command, job) {
   try {
     if (platform === "darwin") {
       const domain = command("launchctl", ["print", guiSession()]);
@@ -3714,19 +4579,104 @@ function absentUpdateJob(platform, command, job) {
     return false;
   }
 }
-function unregisterUpdate(files, paths, platform, command, job) {
+function unregisterCommand(platform, job) {
+  if (platform === "darwin")
+    return ["launchctl", ["bootout", `${guiSession()}/${job.label}`]];
+  if (platform === "win32")
+    return ["schtasks", ["/Delete", "/F", "/TN", job.task]];
+  return ["systemctl", ["--user", "disable", "--now", `${job.unit}.timer`]];
+}
+function unregister(files, paths, platform, command, job) {
   try {
     command(...unregisterCommand(platform, job));
   } catch (error) {
-    if (!absentUpdateJob(platform, command, job))
+    if (!absentScheduledJob(platform, command, job))
       throw error;
   }
+  ;
   removeScheduleFiles(files, paths, platform, job);
   if (platform !== "darwin" && platform !== "win32")
     command("systemctl", ["--user", "daemon-reload"]);
 }
+function syncVaultSchedule(files, paths, dream, platform = process.platform, command = run) {
+  const recordPath = join23(paths.state, "dream-schedule.json");
+  const previous = readJson(recordPath);
+  assertVaultScheduleOwnership(paths);
+  const runner = join23(paths.state, "dream-runner.json");
+  let wanted;
+  if (dream.runner !== "none") {
+    const time = dream.time;
+    if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))
+      throw new Error("Dream time must be HH:MM.");
+    wanted = {
+      repo: resolved(paths.repo),
+      platform,
+      time,
+      config: runnerConfig(dream, paths, platform),
+      program: [process.execPath, join23(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner]
+    };
+  }
+  const previousPlatform = previous.platform;
+  if (isDeepStrictEqual3(previous, wanted ?? {}) && (wanted || !existsSync12(runner)))
+    return;
+  if (files.dryRun) {
+    console.log(`Schedule the vault dream: ${wanted ? JSON.stringify(wanted) : "none"}`);
+    return;
+  }
+  if (typeof previousPlatform === "string")
+    unregister(files, paths, previousPlatform, command, vaultJob);
+  if (existsSync12(recordPath))
+    files.removeFile(recordPath);
+  if (!wanted) {
+    if (existsSync12(runner))
+      files.removeFile(runner);
+    return;
+  }
+  files.writeStateJson("dream-runner.json", wanted.config);
+  try {
+    register(files, paths, wanted.platform, wanted.time, wanted.program, { PATH: searchPath(wanted.config) }, command, vaultJob);
+    files.writeStateJson("dream-schedule.json", wanted);
+  } catch (error) {
+    throwRegistrationFailure(error, "Vault dream schedule", [
+      () => unregister(files, paths, wanted.platform, command, vaultJob),
+      () => {
+        if (existsSync12(recordPath))
+          files.removeFile(recordPath);
+      },
+      () => files.removeFile(runner)
+    ]);
+  }
+  console.log(`Scheduled the vault dream daily at ${wanted.time} with ${dream.runner}`);
+}
+
+// .typescript-build/src/installer/updates/schedule.mjs
+import { createHash as createHash4 } from "node:crypto";
+import { dirname as dirname7, join as join24, resolve as resolve7 } from "node:path";
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
+var updateRecord = "update-schedule.json";
+function updateScheduleChoice(paths) {
+  const current = readJson(join24(paths.state, updateRecord));
+  if (current.repo !== resolved(paths.repo) || typeof current.enabled !== "boolean")
+    return void 0;
+  return current.enabled;
+}
+function updateScheduleEnabled(paths) {
+  return updateScheduleChoice(paths) === true;
+}
+function updateJob(paths) {
+  const id = createHash4("sha256").update(paths.state).digest("hex").slice(0, 16);
+  return {
+    label: `io.github.vladbutacu.agentkit.update.${id}`,
+    unit: `agentkit-update-${id}`,
+    task: `agentkit update ${id}`,
+    description: "Agentkit release update",
+    timerDescription: "Daily Agentkit release update",
+    log: "update-scheduler.log",
+    replaceWindowsTask: false
+  };
+}
 function archiveLauncher(repo, state) {
-  const entry2 = (root) => join15(root, "hooks", "runtime", "install.mjs");
+  const entry2 = (root) => join24(root, "hooks", "runtime", "install.mjs");
   return [
     'const { existsSync, lstatSync, readFileSync, realpathSync } = require("node:fs");',
     'const { spawnSync } = require("node:child_process");',
@@ -3739,8 +4689,13 @@ function archiveLauncher(repo, state) {
     "  const record = lstatSync(journal, { throwIfNoEntry: false });",
     "  const installer = lstatSync(previous, { throwIfNoEntry: false });",
     "  if (!record?.isFile() || record.size > 1024 || !installer?.isFile() || installer.size > 4 * 1024 * 1024 ||",
-    "      realpathSync(previous) !== previous ||",
-    '      createHash("sha256").update(readFileSync(previous)).digest("hex") !== JSON.parse(readFileSync(journal, "utf8")).installer) {',
+    "      realpathSync(previous) !== previous) {",
+    '    throw new Error("Cannot verify the Agentkit archive recovery installer.");',
+    "  }",
+    '  const recovery = JSON.parse(readFileSync(journal, "utf8"));',
+    '  if (!recovery || typeof recovery !== "object" || typeof recovery.installer !== "string" ||',
+    "      !/^[a-f0-9]{64}$/.test(recovery.installer) ||",
+    '      createHash("sha256").update(readFileSync(previous)).digest("hex") !== recovery.installer) {',
     '    throw new Error("Cannot verify the Agentkit archive recovery installer.");',
     "  }",
     `  args.splice(0, 1, previous);`,
@@ -3753,7 +4708,7 @@ function archiveLauncher(repo, state) {
   ].join("\n");
 }
 function syncUpdateSchedule(files, paths, enabled, platform = process.platform, command = run) {
-  const recordPath = join15(paths.state, updateRecord);
+  const recordPath = join24(paths.state, updateRecord);
   const previous = readJson(recordPath);
   const repo = resolved(paths.repo);
   if (!enabled && previous.repo !== repo)
@@ -3762,9 +4717,9 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
     throw new Error("Automatic updates are already configured for another Agentkit installation.");
   }
   const job = updateJob(paths);
-  const preload = join15(paths.state, "update-environment.cjs");
-  const launcher = join15(paths.state, "update-launcher.cjs");
-  const entry2 = join15(repo, "hooks", "runtime", "install.mjs");
+  const preload = join24(paths.state, "update-environment.cjs");
+  const launcher = join24(paths.state, "update-launcher.cjs");
+  const entry2 = join24(repo, "hooks", "runtime", "install.mjs");
   const archive2 = enabled && isArchiveInstall(repo);
   if (archive2 && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
@@ -3774,19 +4729,28 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
   const kiroAgents = process.env.KIRO_AGENT_CONFIG_DIR;
   const environment = {
     PATH: searchPath({ executable: node }),
-    CODEX_HOME: paths.codex,
-    CLAUDE_CONFIG_DIR: paths.claude,
+    CODEX_HOME: paths.tools.codex,
+    CLAUDE_CONFIG_DIR: paths.tools.claude,
     XDG_CONFIG_HOME: paths.config,
     XDG_STATE_HOME: dirname7(paths.state),
     XDG_DATA_HOME: dirname7(paths.data),
     ...paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {},
-    ...kiroAgents !== void 0 ? { KIRO_AGENT_CONFIG_DIR: resolve6(kiroAgents) } : {}
+    ...kiroAgents !== void 0 ? { KIRO_AGENT_CONFIG_DIR: resolve7(kiroAgents) } : {}
   };
   const target = archive2 ? [launcher] : [entry2, "--run-auto-update"];
   const program = platform === "win32" ? [node, "--require", preload, ...target] : [node, ...target];
   const wanted = { repo, enabled: true, platform, time: "04:00", config: {}, environment, program };
-  if (enabled && isDeepStrictEqual3(previous, wanted))
+  if (enabled && isDeepStrictEqual4(previous, wanted)) {
+    const launcherOwned = Array.isArray(previous.program) && previous.program.includes(launcher);
+    if (archive2 && launcherOwned) {
+      const expected = archiveLauncher(repo, paths.state);
+      if (present(launcher) && isLink(launcher))
+        throw new Error(`Refusing to rewrite symlinked archive recovery launcher: ${launcher}`);
+      if (!present(launcher) || readText(launcher) !== expected)
+        files.writeText(launcher, expected);
+    }
     return;
+  }
   if (files.dryRun) {
     console.log(enabled ? "Schedule daily Agentkit updates at 04:00." : "Disable scheduled Agentkit updates.");
     return;
@@ -3795,7 +4759,7 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
   if (previous.repo === repo && typeof previous.platform === "string") {
     const oldPaths = previousConfig && typeof previousConfig === "object" && "XDG_CONFIG_HOME" in previousConfig && typeof previousConfig.XDG_CONFIG_HOME === "string" ? { ...paths, config: previousConfig.XDG_CONFIG_HOME } : paths;
     files.writeStateJson(updateRecord, { ...previous, enabled: false });
-    unregisterUpdate(files, oldPaths, previous.platform, command, job);
+    unregister(files, oldPaths, previous.platform, command, job);
     if (previous.platform === "win32" && present(preload))
       files.removeFile(preload);
     if (Array.isArray(previous.program) && previous.program.includes(launcher) && present(launcher))
@@ -3813,59 +4777,77 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
 `);
   if (archive2)
     files.writeText(launcher, archiveLauncher(repo, paths.state));
+  let registered = false;
   try {
-    register(files, paths, wanted, command, job);
+    register(files, paths, wanted.platform, wanted.time, wanted.program, environment, command, job);
+    registered = true;
+    files.writeStateJson(updateRecord, wanted);
   } catch (error) {
+    const cleanup = platform === "win32" && !registered ? [] : [() => unregister(files, paths, platform, command, job)];
     if (platform === "win32")
-      files.removeFile(preload);
-    else if (platform === "darwin")
-      removeScheduleFiles(files, paths, platform, job);
+      cleanup.push(() => files.removeFile(preload));
     else
-      unregister(files, paths, platform, command, job);
+      cleanup.push(() => removeScheduleFiles(files, paths, platform, job));
+    if (platform !== "darwin" && platform !== "win32") {
+      cleanup.push(() => command("systemctl", ["--user", "daemon-reload"]));
+    }
     if (archive2)
-      files.removeFile(launcher);
-    throw error;
+      cleanup.push(() => files.removeFile(launcher));
+    throwRegistrationFailure(error, "Update schedule", cleanup);
   }
-  files.writeStateJson(updateRecord, wanted);
   console.log("Scheduled daily Agentkit updates at 04:00.");
 }
 
-// .typescript-build/src/installer/update.mjs
+// .typescript-build/src/installer/updates/update.mjs
 import { spawnSync as spawnSync2 } from "node:child_process";
-import { createHash as createHash4 } from "node:crypto";
-import { existsSync as existsSync11, mkdirSync as mkdirSync7, mkdtempSync as mkdtempSync4, readdirSync as readdirSync8, readFileSync as readFileSync6, realpathSync as realpathSync4, renameSync as renameSync7, rmdirSync, rmSync as rmSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync5 } from "node:fs";
-import { tmpdir as tmpdir2 } from "node:os";
-import { basename as basename3, dirname as dirname8, join as join16 } from "node:path";
+import { createHash as createHash5 } from "node:crypto";
+import { lstatSync as lstatSync7, mkdirSync as mkdirSync6, mkdtempSync as mkdtempSync5, readdirSync as readdirSync8, readFileSync as readFileSync5, realpathSync as realpathSync4, renameSync as renameSync6, rmdirSync, rmSync as rmSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { tmpdir as tmpdir3 } from "node:os";
+import { basename as basename3, dirname as dirname8, join as join25 } from "node:path";
+
+// .typescript-build/src/installer/updates/runtime-manifest.mjs
+var installerDependencyManifest = "hooks/runtime/install-dependencies.json";
+var packageModule = /^(?:[A-Za-z0-9_-]+\.)?[A-Za-z0-9_-]+(?:\/[A-Za-z0-9._-]+)*\.(?:mjs|js|cjs)$/;
+function parseInstallerDependencies(text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (cause) {
+    throw new Error("Invalid installer runtime dependency manifest", { cause });
+  }
+  if (!Array.isArray(value) || !value.every((file) => typeof file === "string" && packageModule.test(file) && !file.split("/").some((part) => part === "." || part === ".."))) {
+    throw new Error("Invalid installer runtime dependency manifest");
+  }
+  if (new Set(value).size !== value.length)
+    throw new Error("Invalid installer runtime dependency manifest");
+  return value;
+}
+
+// .typescript-build/src/installer/updates/update.mjs
 var entry = "hooks/runtime/install.mjs";
-function version(value) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
-  if (!match)
-    return void 0;
-  const parsed = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return parsed.every(Number.isSafeInteger) ? parsed : void 0;
-}
-function compareVersions(a, b) {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-}
 function supportsNode(required) {
   const target = version(required);
   const current = version(process.versions.node);
   return !!target && !!current && current[0] === target[0] && compareVersions(current, target) >= 0;
 }
 function tagFile(checkout2, tag, file) {
-  try {
-    return run("git", [...checkout2, "show", `${tag}:${file}`]);
-  } catch {
+  const paths = run("git", [...checkout2, "--literal-pathspecs", "ls-tree", "-r", "--name-only", tag, "--", file]);
+  if (!paths.split(/\r?\n/).includes(file))
     return void 0;
-  }
+  return run("git", [...checkout2, "show", `${tag}:${file}`]);
 }
-function checkAutomaticInstaller(tag, installer, required) {
-  const stage = mkdtempSync4(join16(realpathSync4(tmpdir2()), "agentkit-upgrade-check-"));
-  try {
-    const stagedEntry = join16(stage, entry);
-    mkdirSync7(dirname8(stagedEntry), { recursive: true });
-    writeFileSync5(stagedEntry, installer);
-    writeFileSync5(join16(stage, ".node-version"), required + "\n");
+function checkAutomaticInstaller(tag, installer, required, dependencies) {
+  const stage = mkdtempSync5(join25(realpathSync4(tmpdir3()), "agentkit-upgrade-check-"));
+  withCleanup(`automatic installer check at ${stage}`, () => {
+    const stagedEntry = join25(stage, entry);
+    mkdirSync6(dirname8(stagedEntry), { recursive: true });
+    writeFileSync4(stagedEntry, installer);
+    for (const { file, contents } of dependencies) {
+      const target = join25(stage, file);
+      mkdirSync6(dirname8(target), { recursive: true });
+      writeFileSync4(target, contents);
+    }
+    writeFileSync4(join25(stage, ".node-version"), required + "\n");
     const env = { ...process.env };
     delete env.NODE_OPTIONS;
     const check = spawnSync2(process.execPath, [
@@ -3882,11 +4864,20 @@ function checkAutomaticInstaller(tag, installer, required) {
       if (!options2.includes(flag))
         throw new Error(`${tag} installer does not support ${flag}`);
     }
-  } finally {
-    rmSync6(stage, { recursive: true, force: true });
-  }
+  }, () => rmSync6(stage, { recursive: true, force: true }));
 }
-function installRelease(repo, git, tag, commit, options2, lock) {
+function releaseInstallerDependencies(git, commit) {
+  const manifest = tagFile(git, commit, installerDependencyManifest);
+  if (!manifest)
+    throw new Error(`Missing installer runtime dependency manifest for ${commit}`);
+  return parseInstallerDependencies(manifest).map((file) => {
+    const contents = tagFile(git, commit, file);
+    if (contents === void 0)
+      throw new Error(`Missing installer runtime dependency ${file} for ${commit}`);
+    return { file, contents };
+  });
+}
+function prepareRelease(git, tag, commit, automatic) {
   const installer = tagFile(git, commit, entry);
   const native = installer !== void 0;
   const canRefresh = /"refresh-native"\s*:/.test(installer ?? "");
@@ -3896,16 +4887,20 @@ function installRelease(repo, git, tag, commit, options2, lock) {
       throw new Error(`Missing or invalid Node.js requirement for ${tag}`);
     if (!supportsNode(required))
       throw new Error(`${tag} requires Node.js ${required} or a newer release in the same major version`);
-    if (options2.automatic)
-      checkAutomaticInstaller(tag, installer, required);
-  } else if (options2.automatic) {
+    if (automatic)
+      checkAutomaticInstaller(tag, installer, required, releaseInstallerDependencies(git, commit));
+  } else if (automatic) {
     throw new Error(`${tag} does not include the Node.js installer`);
   }
-  if (options2.automatic)
+  if (automatic)
     requireCleanCheckout(git);
+  return { native, canRefresh };
+}
+function installRelease(repo, git, tag, commit, options2, lock, plan = prepareRelease(git, tag, commit, options2.automatic)) {
+  const { native, canRefresh } = plan;
   run("git", [...git, "checkout", "--no-overwrite-ignore", "--detach", commit]);
   const args = native && lock ? ["--import", lock.preload] : [];
-  args.push(join16(repo, native ? entry : "install.sh"));
+  args.push(join25(repo, native ? entry : "install.sh"));
   if (native && options2.tools?.length)
     args.push("--tools", options2.tools.join(","));
   if (options2.automatic || canRefresh)
@@ -3928,55 +4923,82 @@ function requireCleanCheckout(git) {
   }
 }
 function requireAutomaticCheckout(repo) {
-  const git = gitCheckout(repo);
+  const git = verifiedGitDirectoryArgs(repo);
   requireCleanCheckout(git);
   const tags = run("git", [...git, "tag", "--points-at", "HEAD"]);
   if (!/^v\d+\.\d+\.\d+$/m.test(tags)) {
     throw new Error("Automatic updates require a checkout pinned to a stable Agentkit release tag");
   }
 }
-function publishedReleases(git) {
-  const releases2 = /* @__PURE__ */ new Map();
-  for (const line of run("git", [...git, "ls-remote", "--tags", "origin"]).split(/\r?\n/)) {
-    const match = /^([a-f0-9]{40}|[a-f0-9]{64})\s+refs\/tags\/(v\d+\.\d+\.\d+)(\^\{\})?$/.exec(line);
-    const commit = match?.[1];
-    const tag = match?.[2];
-    if (!commit || !tag)
-      continue;
-    const parsed = version(tag.slice(1));
-    if (parsed && (match?.[3] || !releases2.has(tag)))
-      releases2.set(tag, { tag, commit, version: parsed });
-  }
-  return [...releases2.values()].sort((a, b) => compareVersions(b.version, a.version));
-}
-function onMain(git, commit) {
+function readPending(path, repo) {
+  const info = lstatSync7(path, { throwIfNoEntry: false });
+  if (!info)
+    return void 0;
+  if (!info.isFile() || info.isSymbolicLink())
+    throw new Error(`Invalid pending Agentkit update record: ${path}`);
+  const text = readFileSync5(path, "utf8");
+  let value;
   try {
-    run("git", [...git, "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"]);
-    return true;
-  } catch {
-    return false;
+    value = JSON.parse(text);
+  } catch (cause) {
+    const commit = text.trim();
+    if (/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(commit))
+      return { version: 0, repo, commit };
+    throw new Error(`Invalid pending Agentkit update record: ${path}`, { cause });
   }
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error(`Invalid pending Agentkit update record: ${path}`);
+  const record = value;
+  if (record.version !== 1 || record.repo !== repo || typeof record.commit !== "string" || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(record.commit) || !validToolSelection(record.tools)) {
+    throw new Error(`Pending Agentkit update record does not match this installation: ${path}`);
+  }
+  return { version: 1, repo, commit: record.commit, tools: record.tools };
 }
-function automaticUpdate(repo, git, state, options2, lock) {
+function writePending(path, record) {
+  const folder = mkdtempSync5(join25(dirname8(path), ".pending-update-"));
+  withCleanup(`pending update publication at ${path}`, () => {
+    const pending = join25(folder, "record.json");
+    writeFileSync4(pending, JSON.stringify(record) + "\n", { flag: "wx", mode: 384 });
+    renameSync6(pending, path);
+  }, () => rmSync6(folder, { recursive: true, force: true }));
+}
+function installWithPendingUpdate(path, record, install2) {
+  if (path && record)
+    writePending(path, record);
+  const status = install2();
+  if (path && record && status === 0)
+    rmSync6(path, { force: true });
+  return status;
+}
+function pendingPath(state, gitDirectory) {
+  return join25(state, `pending-update-${createHash5("sha256").update(gitDirectory).digest("hex")}`);
+}
+function automaticUpdate(repo, git, state, options2, lock, tools2) {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
   const releases2 = publishedReleases(git);
   const current = releases2.find(({ commit }) => commit === head);
   if (!current)
     throw new Error("Automatic updates require a checkout pinned to a published Agentkit release");
-  const latest = releases2.find(({ commit }) => onMain(git, commit));
+  const latest = latestPublishedRelease(git, releases2);
   if (!latest)
     throw new Error("No published Agentkit release found on origin/main");
-  const pending = join16(state, `pending-update-${createHash4("sha256").update(git[1] ?? repo).digest("hex")}`);
-  const failed = existsSync11(pending) && readFileSync6(pending, "utf8") === head;
+  const pending = pendingPath(state, git[1]);
+  const existing = readPending(pending, realpathSync4(repo));
+  const legacyRetry = existing?.version === 0 && existing.commit === head;
+  const pendingRelease = existing?.version === 1 ? releases2.find(({ commit }) => commit === existing.commit) : void 0;
+  if (existing?.version === 1 && !pendingRelease)
+    throw new Error("Pending Agentkit update release is no longer published");
   const newer2 = compareVersions(latest.version, current.version) > 0;
-  if (!newer2 && !failed)
+  if (!newer2 && existing?.version !== 1 && !legacyRetry)
     return 0;
-  const target = newer2 ? latest : current;
-  writeFileSync5(pending, target.commit, { mode: 384 });
-  const status = installRelease(repo, git, target.tag, target.commit, options2, lock);
-  if (status === 0)
-    rmSync6(pending, { force: true });
-  return status;
+  const target = pendingRelease ?? (legacyRetry ? current : latest);
+  const selectedTools = existing?.version === 1 ? existing.tools : [...tools2];
+  if (!validToolSelection(selectedTools)) {
+    throw new Error("Automatic update requires valid saved Agentkit host selections");
+  }
+  const releaseOptions = { automatic: true, tools: selectedTools };
+  const plan = prepareRelease(git, target.tag, target.commit, releaseOptions.automatic);
+  return installWithPendingUpdate(pending, { version: 1, repo: realpathSync4(repo), commit: target.commit, tools: [...selectedTools] }, () => installRelease(repo, git, target.tag, target.commit, releaseOptions, lock, plan));
 }
 function processRunning(pid) {
   try {
@@ -4013,20 +5035,21 @@ function installerLease(lock, nonce, owner) {
     }
   `);
 }
-function updateLock(state) {
-  mkdirSync7(state, { recursive: true });
-  const lock = join16(state, "update.lock");
-  const candidate = mkdtempSync4(join16(state, ".update-lock-"));
+function tryAcquireUpdateLock(state) {
+  mkdirSync6(state, { recursive: true });
+  const lock = join25(state, "update.lock");
+  const candidate = mkdtempSync5(join25(state, ".update-lock-"));
   const nonce = basename3(candidate);
   const owner = `${process.pid}-${nonce}`;
-  try {
-    writeFileSync5(join16(candidate, owner), "");
+  return withCleanup(`update lock candidate at ${candidate}`, () => {
+    writeFileSync4(join25(candidate, owner), "");
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        renameSync7(candidate, lock);
+        renameSync6(candidate, lock);
         return {
+          path: lock,
           release: () => {
-            unlinkSync3(join16(lock, owner));
+            unlinkSync3(join25(lock, owner));
             removeEmptyLock(lock);
           },
           preload: installerLease(lock, nonce, owner)
@@ -4050,38 +5073,56 @@ function updateLock(state) {
       }))
         return void 0;
       for (const marker4 of previous)
-        rmSync6(join16(lock, marker4), { force: true });
+        rmSync6(join25(lock, marker4), { force: true });
       removeEmptyLock(lock);
     }
     return void 0;
-  } finally {
-    rmSync6(candidate, { recursive: true, force: true });
-  }
+  }, () => rmSync6(candidate, { recursive: true, force: true }));
 }
 async function update(repo, options2 = {}) {
-  const { automatic, state, tools } = options2;
-  if (automatic && (!state || !tools?.length))
-    throw new Error("Automatic updates require saved Agentkit host selections");
-  const lock = state ? updateLock(state) : void 0;
+  const { automatic, state, tools: tools2 } = options2;
+  if (automatic && !state)
+    throw new Error("Automatic updates require installer state");
+  const lock = state ? tryAcquireUpdateLock(state) : void 0;
   if (state && !lock) {
     console.log("An Agentkit update is already running");
     return 0;
   }
+  const automaticContext = automatic ? { state, lock } : void 0;
+  let updateFailure;
+  const rememberStatus = (status) => {
+    if (status !== 0)
+      updateFailure = new Error(`Agentkit update command exited with status ${status}`);
+    return status;
+  };
   try {
+    const selectedTools = automaticContext ? options2.loadTools() ?? tools2 ?? [] : tools2 ?? [];
     if (options2.archive || isArchiveInstall(repo)) {
       if (!state || !lock)
         throw new Error("Agentkit archive updates require installer state");
-      return await updateArchive(repo, state, {
-        validate(folder, tag2) {
-          const required = readFileSync6(join16(folder, ".node-version"), "utf8").trim();
+      return rememberStatus(await updateArchive(repo, state, {
+        ...options2.archiveSource ? { source: options2.archiveSource } : {},
+        ...selectedTools.length ? { tools: selectedTools } : {},
+        ...automaticContext ? { requireTools: true } : {},
+        validate(folder, tag) {
+          const required = readFileSync5(join25(folder, ".node-version"), "utf8").trim();
           if (!supportsNode(required))
-            throw new Error(`${tag2} requires Node.js ${required} or a newer release in the same major version`);
-          checkAutomaticInstaller(tag2, readFileSync6(join16(folder, entry), "utf8"), required);
+            throw new Error(`${tag} requires Node.js ${required} or a newer release in the same major version`);
+          const manifest = readFileSync5(join25(folder, installerDependencyManifest), "utf8");
+          const dependencies = parseInstallerDependencies(manifest).map((file) => ({
+            file,
+            contents: readFileSync5(join25(folder, file), "utf8")
+          }));
+          checkAutomaticInstaller(tag, readFileSync5(join25(folder, entry), "utf8"), required, dependencies);
         },
-        refresh() {
-          const args = ["--import", lock.preload, join16(repo, entry), "--refresh-native"];
-          if (tools?.length)
-            args.push("--tools", tools.join(","));
+        refresh(savedTools) {
+          const refreshTools2 = savedTools ?? selectedTools;
+          if (automaticContext && !validToolSelection(refreshTools2)) {
+            throw new Error("Automatic updates require valid saved Agentkit host selections");
+          }
+          const args = ["--import", lock.preload, join25(repo, entry), "--refresh-native"];
+          if (refreshTools2.length)
+            args.push("--tools", refreshTools2.join(","));
           const result = spawnSync2(process.execPath, args, {
             cwd: repo,
             stdio: automatic ? ["ignore", "inherit", "inherit"] : "inherit",
@@ -4091,130 +5132,123 @@ async function update(repo, options2 = {}) {
             throw result.error;
           return result.status ?? 1;
         }
-      });
+      }));
     }
-    const git = gitCheckout(repo);
+    const git = verifiedGitDirectoryArgs(repo);
     if (automatic)
       requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
-    if (automatic && state && lock)
-      return automaticUpdate(repo, git, state, options2, lock);
-    const tag = run("git", [...git, "describe", "--tags", "--abbrev=0", "origin/main"]);
-    return installRelease(repo, git, tag, tag, options2, lock);
+    if (automaticContext)
+      return rememberStatus(automaticUpdate(repo, git, automaticContext.state, options2, automaticContext.lock, selectedTools));
+    const published = publishedReleases(git);
+    const latest = latestPublishedRelease(git, published);
+    const pending = state ? pendingPath(state, realpathSync4(repo)) : void 0;
+    const existing = pending ? readPending(pending, realpathSync4(repo)) : void 0;
+    const target = existing?.version === 1 ? published.find(({ commit }) => commit === existing.commit) : latest;
+    if (!target && !existing)
+      throw new Error("No published stable Agentkit release found on origin/main");
+    if (!target)
+      throw new Error("Pending Agentkit update release is no longer published");
+    const refreshTools = existing?.version === 1 ? existing.tools : tools2 ?? [];
+    const plan = prepareRelease(git, target.tag, target.commit, false);
+    const shouldJournal = Boolean(pending && (existing?.version === 1 || plan.canRefresh && validToolSelection(refreshTools)));
+    const status = installWithPendingUpdate(shouldJournal ? pending : void 0, shouldJournal ? { version: 1, repo: realpathSync4(repo), commit: target.commit, tools: [...refreshTools] } : void 0, () => installRelease(repo, git, target.tag, target.commit, { automatic: false, tools: refreshTools }, lock, plan));
+    return rememberStatus(status);
+  } catch (error) {
+    updateFailure = error;
+    throw error;
   } finally {
-    lock?.release();
+    try {
+      lock?.release();
+    } catch (cleanupError) {
+      const message = `Could not release Agentkit update lock at ${lock?.path ?? "the update lock"}`;
+      if (updateFailure !== void 0)
+        throw new AggregateError([updateFailure, cleanupError], message);
+      throw new Error(message, { cause: cleanupError });
+    }
   }
-}
-
-// .typescript-build/src/installer/subagent-preferences.mjs
-import { join as join17 } from "node:path";
-var standardCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
-function selectedCodexSubagentPreferences(files, requested) {
-  const saved = readJson(join17(files.state, "subagent-preferences.json"));
-  const model = requested?.model === void 0 ? saved.model : requested.model === "inherit" ? null : requested.model;
-  const reasoningEffort = requested?.reasoningEffort === void 0 ? saved.reasoningEffort : requested.reasoningEffort === "inherit" ? null : requested.reasoningEffort;
-  if (model !== void 0 && model !== null && typeof model !== "string")
-    throw new Error("Invalid saved Codex model id");
-  if (reasoningEffort !== void 0 && reasoningEffort !== null && typeof reasoningEffort !== "string") {
-    throw new Error("Invalid saved Codex reasoning effort");
-  }
-  return validateCodexSubagentPreferences({
-    model,
-    reasoningEffort
-  }, []);
-}
-function validateRequestedCodexSubagentPreferences(requested) {
-  const model = requested.model === void 0 || requested.model === "inherit" ? null : requested.model;
-  const reasoningEffort = requested.reasoningEffort === void 0 || requested.reasoningEffort === "inherit" ? null : requested.reasoningEffort;
-  validateCodexSubagentPreferences({ model, reasoningEffort }, []);
-}
-function saveCodexSubagentPreferences(files, preferences) {
-  files.writeStateJson("subagent-preferences.json", {
-    model: preferences.model ?? null,
-    reasoningEffort: preferences.reasoningEffort ?? null
-  });
-}
-function validateCodexModelId(value) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(value))
-    throw new Error("Invalid Codex model id");
-  return value;
-}
-function validateCodexEffort(value, model) {
-  if (!standardCodexEfforts.includes(value) || model && !model.efforts.includes(value)) {
-    throw new Error(`Unsupported reasoning effort: ${value}`);
-  }
-  return value;
-}
-function validateCodexSubagentPreferences(preferences, models) {
-  const modelId = preferences.model == null ? null : validateCodexModelId(preferences.model);
-  const model = modelId === null ? void 0 : models.find((entry2) => entry2.id === modelId);
-  const reasoningEffort = preferences.reasoningEffort == null ? null : validateCodexEffort(preferences.reasoningEffort, model);
-  return { model: modelId, reasoningEffort };
 }
 
 // .typescript-build/src/installer/vault-wiring.mjs
-import { existsSync as existsSync12, globSync } from "node:fs";
-import { join as join18 } from "node:path";
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
+import { existsSync as existsSync13, lstatSync as lstatSync8 } from "node:fs";
+import { basename as basename4, isAbsolute as isAbsolute4, join as join26, relative as relative2, resolve as resolve8, sep as sep3 } from "node:path";
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
 function removeVaultHooks(files, paths) {
-  const legacy = join18(paths.data, "hooks");
-  const scripts = ["features", "plugins"].map((root) => join18(paths.repo, root, "obsidian", "scripts", "vault_hook.py"));
+  const legacy = join26(paths.data, "hooks");
+  const scripts = ["features", "plugins"].map((root) => join26(paths.repo, root, "obsidian", "scripts", "vault_hook.py"));
   const markers = [legacy, ...scripts].map((path) => JSON.stringify(path).slice(1, -1));
   const isOurs = (entry2) => {
     const value = JSON.stringify(entry2);
     return markers.some((marker4) => value.includes(marker4));
   };
+  const legacyFiles = /* @__PURE__ */ new Set();
+  const retainedFiles = /* @__PURE__ */ new Set();
+  const collectLegacyFiles = (value, destination) => {
+    if (typeof value === "string") {
+      const quoted = [...value.matchAll(/["']([^"']+)["']/g)].map((match) => match[1]);
+      const candidates = quoted.length ? quoted : [value, ...value.split(/\s+/)];
+      for (const candidate of candidates) {
+        const path = resolve8(candidate);
+        const offset = relative2(legacy, path);
+        if (isAbsolute4(candidate) && offset && offset !== ".." && !offset.startsWith(`..${sep3}`) && basename4(path).startsWith("vault-")) {
+          files.validateNativePath(path, legacy);
+          destination.add(path);
+        }
+      }
+    } else if (Array.isArray(value)) {
+      value.forEach((child) => collectLegacyFiles(child, destination));
+    } else if (isRecord(value)) {
+      Object.values(value).forEach((child) => collectLegacyFiles(child, destination));
+    }
+  };
   const withoutOurs = (hooks) => {
     if (hooks === void 0)
       return {};
-    if (!isObject(hooks))
+    if (!isRecord(hooks))
       throw new Error("Expected a hook event map.");
-    return Object.fromEntries(Object.entries(hooks).flatMap(([event, entries]) => {
+    const filtered = Object.fromEntries(Object.entries(hooks).flatMap(([event, entries]) => {
       if (!Array.isArray(entries))
         throw new Error(`Expected hook entries for ${event}.`);
-      const kept = [];
-      for (const entry2 of entries) {
-        if (!isOurs(entry2))
-          kept.push(entry2);
-        else if (isObject(entry2) && Array.isArray(entry2.hooks)) {
-          const retained = entry2.hooks.filter((hook) => !isOurs(hook));
-          if (retained.length)
-            kept.push({ ...entry2, hooks: retained });
-        }
-      }
+      const remove = (hook) => {
+        if (!isOurs(hook))
+          return false;
+        collectLegacyFiles(hook, legacyFiles);
+        return true;
+      };
+      const kept = entries.flatMap((entry2) => isRecord(entry2) && Array.isArray(entry2.hooks) ? filterHookGroups([entry2], remove) : remove(entry2) ? [] : [entry2]);
       return kept.length || !entries.length ? [[event, kept]] : [];
     }));
+    collectLegacyFiles(filtered, retainedFiles);
+    return filtered;
   };
-  const claude = join18(paths.claude, "settings.json");
-  if (existsSync12(claude)) {
+  const claude = join26(paths.tools.claude, "settings.json");
+  files.validateNativePath(claude, paths.tools.claude);
+  if (existsSync13(claude)) {
     const settings = readJson(claude);
     const hooks = withoutOurs(settings.hooks);
     delete settings.hooks;
     if (Object.keys(hooks).length)
       settings.hooks = hooks;
-    files.writeJson(claude, settings);
+    files.writeJson(claude, settings, paths.tools.claude);
   }
-  for (const [file, base] of [[join18(paths.codex, "hooks.json"), []], [join18(paths.tools.cursor, "hooks.json"), ["version"]]]) {
-    if (!existsSync12(file))
+  for (const [file, base, hostRoot] of [[join26(paths.tools.codex, "hooks.json"), [], paths.tools.codex], [join26(paths.tools.cursor, "hooks.json"), ["version"], paths.tools.cursor]]) {
+    files.validateNativePath(file, hostRoot);
+    if (!existsSync13(file))
       continue;
     const data = readJson(file);
     const hooks = withoutOurs(data.hooks);
-    if (isDeepStrictEqual4(data.hooks ?? {}, hooks))
+    if (isDeepStrictEqual5(data.hooks ?? {}, hooks))
       continue;
     data.hooks = hooks;
     if (!Object.keys(hooks).length && Object.keys(data).every((key) => key === "hooks" || base.some((allowed) => allowed === key))) {
-      files.removeFile(file);
+      files.removeFile(file, hostRoot);
     } else
-      files.writeJson(file, data);
+      files.writeJson(file, data, hostRoot);
   }
-  if (existsSync12(legacy)) {
-    for (const file of globSync("vault-*.*", { cwd: legacy }))
-      files.removeFile(join18(legacy, file));
-  }
-  const crew = join18(paths.tools.crew, "config.json");
-  if (existsSync12(crew)) {
+  const crew = join26(paths.tools.crew, "config.json");
+  if (existsSync13(crew)) {
     const settings = readJson(crew);
-    if (settings.agent !== void 0 && !isObject(settings.agent))
+    if (settings.agent !== void 0 && !isRecord(settings.agent))
       throw new Error(`Expected an agent object: ${crew}`);
     const agent = settings.agent ?? {};
     const hooks = withoutOurs(agent.kiro_hooks);
@@ -4225,132 +5259,28 @@ function removeVaultHooks(files, paths) {
       settings.agent = agent;
     files.writeJson(crew, settings);
   }
-  const spec = join18(process.env.KIRO_AGENT_CONFIG_DIR ?? join18(paths.tools["kiro-cli"], "agents"), "agentkit.json");
-  if (existsSync12(spec)) {
+  const spec = kiroAgentFile(paths);
+  const kiroRoot = kiroAgentRoot(paths);
+  files.validateNativePath(spec, kiroRoot);
+  if (existsSync13(spec)) {
     const agent = readJson(spec);
-    if (agent.name !== "agentkit" || !isObject(agent.hooks))
-      return;
-    const hooks = withoutOurs(agent.hooks);
-    if (isDeepStrictEqual4(agent.hooks, hooks))
-      return;
-    if (Object.keys(hooks).length)
-      agent.hooks = hooks;
-    else
-      delete agent.hooks;
-    files.writeJson(spec, agent);
+    if (agent.name === "agentkit" && isRecord(agent.hooks)) {
+      const hooks = withoutOurs(agent.hooks);
+      if (!isDeepStrictEqual5(agent.hooks, hooks)) {
+        if (Object.keys(hooks).length)
+          agent.hooks = hooks;
+        else
+          delete agent.hooks;
+        files.writeJson(spec, agent, kiroRoot);
+      }
+    }
   }
-}
-
-// .typescript-build/src/installer/wizard.mjs
-import { existsSync as existsSync13 } from "node:fs";
-import { join as join20 } from "node:path";
-
-// .typescript-build/src/installer/codex-models.mjs
-import { spawn } from "node:child_process";
-import { mkdtempSync as mkdtempSync5, rmSync as rmSync7 } from "node:fs";
-import { tmpdir as tmpdir3 } from "node:os";
-import { join as join19 } from "node:path";
-var timeoutMs = 3e3;
-var maxOutputChars = 2 * 1024 * 1024;
-function readModels(value) {
-  if (!isObject(value) || !isObject(value.result) || !Array.isArray(value.result.data))
-    return [];
-  return value.result.data.slice(0, 100).flatMap((entry2) => {
-    if (!isObject(entry2) || typeof entry2.id !== "string" || typeof entry2.model !== "string" || entry2.id !== entry2.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry2.id) || entry2.hidden !== false || !Array.isArray(entry2.supportedReasoningEfforts))
-      return [];
-    const efforts = entry2.supportedReasoningEfforts.flatMap((effort) => {
-      if (!isObject(effort) || typeof effort.reasoningEffort !== "string" || !standardCodexEfforts.includes(effort.reasoningEffort))
-        return [];
-      return [effort.reasoningEffort];
-    });
-    if (!efforts.length)
-      return [];
-    const label = typeof entry2.displayName === "string" && entry2.displayName.length > 0 && entry2.displayName.length <= 200 ? entry2.displayName : entry2.id;
-    return [{ id: entry2.id, label, efforts: [...new Set(efforts)] }];
-  });
-}
-function listCodexModels() {
-  const isolatedHome = mkdtempSync5(join19(tmpdir3(), "agentkit-codex-models-"));
-  return new Promise((resolve7) => {
-    let output = "";
-    let receivedChars = 0;
-    let requestedModels = false;
-    let settled = false;
-    let result;
-    let timer;
-    let forceTimer;
-    const child = spawn("codex", ["app-server"], {
-      env: { ...process.env, CODEX_HOME: isolatedHome },
-      stdio: ["pipe", "pipe", "ignore"]
-    });
-    const finish = (models) => {
-      if (result !== void 0)
-        return;
-      result = models;
-      child.stdin.end();
-      child.kill();
-      forceTimer = setTimeout(() => {
-        if (child.exitCode === null)
-          child.kill("SIGKILL");
-      }, 250);
-    };
-    timer = setTimeout(() => finish([]), timeoutMs);
-    child.on("error", () => finish([]));
-    child.on("close", () => {
-      if (settled)
-        return;
-      settled = true;
-      clearTimeout(timer);
-      if (forceTimer)
-        clearTimeout(forceTimer);
-      try {
-        rmSync7(isolatedHome, { recursive: true, force: true });
-      } catch {
-      }
-      resolve7(result ?? []);
-    });
-    child.stdin.on("error", () => finish([]));
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      receivedChars += chunk.length;
-      if (receivedChars > maxOutputChars) {
-        finish([]);
-        return;
-      }
-      output += chunk;
-      for (; ; ) {
-        const end2 = output.indexOf("\n");
-        if (end2 < 0)
-          break;
-        const line = output.slice(0, end2);
-        output = output.slice(end2 + 1);
-        let message;
-        try {
-          message = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (!isObject(message))
-          continue;
-        if (message.id === 1 && !requestedModels) {
-          requestedModels = true;
-          child.stdin.write(`${JSON.stringify({ method: "initialized" })}
-`);
-          child.stdin.write(`${JSON.stringify({ id: 2, method: "model/list", params: {} })}
-`);
-        } else if (message.id === 2) {
-          finish(readModels(message));
-          return;
-        }
-      }
-    });
-    child.stdin.write(`${JSON.stringify({
-      id: 1,
-      method: "initialize",
-      params: { clientInfo: { name: "agentkit", version: "1" } }
-    })}
-`);
-  });
+  for (const file of legacyFiles) {
+    if (!retainedFiles.has(file) && lstatSync8(file, { throwIfNoEntry: false })?.isFile()) {
+      files.validateNativePath(file, legacy);
+      files.removeFile(file, legacy);
+    }
+  }
 }
 
 // .typescript-build/src/installer/wizard.mjs
@@ -4387,8 +5317,8 @@ function dreamSteps(dream, available) {
 }
 async function nextStep(paths, manifest, answers, foreign, available, detected = new Set(Object.keys(paths.tools))) {
   if (answers.tools == null) {
-    const tools = Object.keys(paths.tools);
-    return ask("tools", "Which tools should Agentkit set up? Choose the detected tools or enter another supported tool.", tools.map((tool) => option(tool, `${tool}${detected.has(tool) ? " (detected)" : ""}`)), "--tools", true, true);
+    const tools2 = Object.keys(paths.tools);
+    return ask("tools", "Which tools should Agentkit set up? Choose the detected tools or enter another supported tool.", tools2.map((tool) => option(tool, `${tool}${detected.has(tool) ? " (detected)" : ""}`)), "--tools", true, true);
   }
   if (answers.delivery == null) {
     return ask("delivery", "How should Agentkit deliver skills to the selected tools?", [option("links", "link the skills directly"), option("native", "use native plugins where available")], "--delivery");
@@ -4403,26 +5333,38 @@ async function nextStep(paths, manifest, answers, foreign, available, detected =
     const saved = storedSelection(paths.state);
     selected = new Set(names.filter((name) => saved?.selected.has(name)));
     const unasked = names.filter((name) => !saved?.offered.has(name)).sort();
-    if (unasked.length) {
+    if (unasked.length && (!answers.refreshNative || !saved)) {
       return ask("plugins", "Which optional plugins and features should agentkit install?", unasked.map((name) => option(name, manifest[name]?.description ?? "")), "--plugins", false, true);
     }
   }
   flags.push("--tools", answers.tools, "--delivery", answers.delivery);
+  if (answers.refreshNative)
+    flags.push("--refresh-native");
+  if (answers.dream && answers.dream.runner !== "none" && !selected.has("obsidian")) {
+    throw new Error("Dream options require the Obsidian plugin. Include obsidian in --plugins or remove dream options.");
+  }
   if (answers.autoUpdate == null) {
-    const savedUpdate = readJson(join20(paths.state, "update-schedule.json"));
-    if (savedUpdate.repo === resolved(paths.repo) && typeof savedUpdate.enabled === "boolean") {
-      flags.push(savedUpdate.enabled ? "--auto-update" : "--no-auto-update");
-    } else if (existsSync13(join20(paths.state, "delivery.json"))) {
+    const savedUpdate = updateScheduleChoice(paths);
+    if (savedUpdate !== void 0) {
+      flags.push(savedUpdate ? "--auto-update" : "--no-auto-update");
+    } else if (hasCompletedDelivery(paths)) {
       flags.push("--no-auto-update");
     } else
       return ask("auto_update", "Should Agentkit install release updates automatically each day?", [option("automatic", "install daily release updates"), option("manual", "update manually")], "--update-mode");
   } else
     flags.push(answers.autoUpdate ? "--auto-update" : "--no-auto-update");
-  if (selected.has("obsidian") && (answers.dream || !existsSync13(join20(paths.state, "dream.json")))) {
-    const step = dreamSteps(answers.dream ?? {}, available);
-    if (!Array.isArray(step))
-      return step;
-    flags.push(...step);
+  if (selected.has("obsidian")) {
+    if (answers.dream) {
+      const step = dreamSteps(answers.dream, available);
+      if (!Array.isArray(step))
+        return step;
+      flags.push(...step);
+    } else if (!savedDream(paths.state, available)) {
+      const step = dreamSteps({}, available);
+      if (!Array.isArray(step))
+        return step;
+      flags.push(...step);
+    }
   }
   if (answers.instructions)
     flags.push("--instructions", answers.instructions);
@@ -4438,28 +5380,19 @@ async function nextStep(paths, manifest, answers, foreign, available, detected =
   }
   if (answers.tools.split(",").includes("codex")) {
     const models = await listCodexModels();
-    const answer = answers.codexSubagents ?? {};
-    const savedPreferences = readJson(join20(paths.state, "subagent-preferences.json"));
-    const modelAnswer = answer.model ?? (Object.hasOwn(savedPreferences, "model") ? savedPreferences.model === null ? "inherit" : savedPreferences.model : void 0);
-    const effortAnswer = answer.reasoningEffort ?? (Object.hasOwn(savedPreferences, "reasoningEffort") ? savedPreferences.reasoningEffort === null ? "inherit" : savedPreferences.reasoningEffort : void 0);
-    if (modelAnswer === void 0) {
-      return ask("subagent_model", "Which model should Agentkit's Codex subagents use? Choose inherit or a model id.", [option("inherit", "inherit the parent model"), ...models.map((model2) => option(model2.id, model2.label))], "--codex-subagent-model", true);
+    const rawAnswer = answers.codexSubagents;
+    const answer = rawAnswer ? {
+      ...typeof rawAnswer.model === "string" ? { model: rawAnswer.model } : {},
+      ...typeof rawAnswer.reasoningEffort === "string" ? { reasoningEffort: rawAnswer.reasoningEffort } : {}
+    } : void 0;
+    const choice = resolveCodexSubagentChoice(paths.state, answer, models, true);
+    if (choice.step === "model") {
+      return ask("subagent_model", "Which model should Agentkit's Codex subagents use? Choose inherit or a model id.", [option("inherit", "inherit the parent model"), ...models.map((model) => option(model.id, model.label))], "--codex-subagent-model", true);
     }
-    if (typeof modelAnswer !== "string")
-      throw new Error("Invalid saved Codex model id");
-    if (effortAnswer !== void 0 && typeof effortAnswer !== "string")
-      throw new Error("Invalid saved Codex reasoning effort");
-    const modelId = modelAnswer === "inherit" ? null : modelAnswer;
-    const model = models.find((entry2) => entry2.id === modelId);
-    validateCodexSubagentPreferences({ model: modelId, reasoningEffort: null }, models);
-    const savedEffortIsUnsupported = answer.reasoningEffort === void 0 && effortAnswer !== void 0 && effortAnswer !== "inherit" && model !== void 0 && modelAnswer !== (savedPreferences.model ?? "inherit") && !model.efforts.includes(effortAnswer);
-    if (effortAnswer === void 0 || savedEffortIsUnsupported) {
-      const efforts = model?.efforts ?? [...standardCodexEfforts];
-      return ask("subagent_effort", "Which reasoning effort should Agentkit's Codex subagents use?", [option("inherit", "inherit reasoning effort from the parent"), ...efforts.map((effort) => option(effort, effort))], "--codex-subagent-effort");
+    if (choice.step === "effort") {
+      return ask("subagent_effort", "Which reasoning effort should Agentkit's Codex subagents use?", [option("inherit", "inherit reasoning effort from the parent"), ...choice.efforts.map((effort) => option(effort, effort))], "--codex-subagent-effort");
     }
-    const rawEffort = effortAnswer === "inherit" ? null : effortAnswer;
-    const preferences = validateCodexSubagentPreferences({ model: modelId, reasoningEffort: rawEffort }, models);
-    flags.push(...codexSubagentFlags(preferences));
+    flags.push(...codexSubagentFlags(choice.preferences));
   }
   return { step: "done", run_with: flags };
 }
@@ -4497,6 +5430,11 @@ var options = {
   "dream-time": { type: "string" },
   "dream-command": { type: "string" }
 };
+function rejectActionFlags(action, flags) {
+  const invalid = flags.find(([, value]) => value !== void 0 && value !== false);
+  if (invalid)
+    throw new Error(`${action} does not accept ${invalid[0]}`);
+}
 async function install(paths, writer, selected, answers) {
   if (!selected.size) {
     console.log("No supported tool found, so there is nothing to install. Choose tools with --tools.");
@@ -4506,7 +5444,7 @@ async function install(paths, writer, selected, answers) {
   const skipped = Object.keys(paths.tools).filter((tool) => !selected.has(tool)).sort();
   if (skipped.length)
     console.log(`Skipping, not installed or not chosen: ${skipped.join(", ")}`);
-  if (existsSync14(join21(paths.repo, ".git")) && !exactTag(paths.repo)) {
+  if (existsSync14(join27(paths.repo, ".git")) && !exactTag(paths.repo)) {
     console.log("WARNING: this tree is not at a release tag; run 'make update' to pin one before wiring skills into your tools");
   }
   const manifest = loadManifest(paths);
@@ -4515,108 +5453,106 @@ async function install(paths, writer, selected, answers) {
   const prompt = tty ? (question) => tty.question(question) : void 0;
   const choices = await (async () => {
     try {
-      const plugins = await selectPlugins(manifest, answers.plugins, writer, prompt, answers.refreshNative && !prompt);
-      const modes2 = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt);
-      const dream = plugins.has("obsidian") ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt) : { runner: "none" };
+      const plugins = await selectPlugins(manifest, answers.plugins, writer, prompt, answers.refreshNative && !prompt, (selected2) => {
+        if (answers.dream && answers.dream.runner !== "none" && !selected2.has("obsidian")) {
+          throw new Error("Dream options require the Obsidian plugin. Include obsidian in --plugins or remove dream options.");
+        }
+      });
+      const modes2 = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, (path) => path === join27(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude);
+      const dream = plugins.selected.has("obsidian") ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt) : { runner: "none" };
       return { plugins, modes: modes2, dream };
     } finally {
       tty?.close();
     }
   })();
-  const active = Object.entries(manifest).filter(([name]) => choices.plugins.has(name));
+  if (answers.autoUpdate === false)
+    syncUpdateSchedule(writer, paths, false);
+  const active = Object.entries(manifest).filter(([name]) => choices.plugins.selected.has(name));
   localNotes(writer, paths);
   const sources = {};
   const features = {};
   const allPluginSkills = {};
+  const pluginSkillsByName = {};
   const upstreams = {};
+  const crewRoots = [join27(paths.repo, "skills")];
   for (const [name, item] of active) {
-    if (item.feature)
-      Object.assign(features, skills(join21(paths.repo, item.feature)));
+    if (item.feature) {
+      Object.assign(features, skills(join27(paths.repo, item.feature)));
+      crewRoots.push(join27(paths.repo, item.feature));
+    }
     if (item.skills || item.opencode || item.cli) {
-      const source = checkout(writer, name, item);
+      const source = checkout(writer, {
+        name,
+        repository: item.repository ?? "",
+        ref: item.ref ?? "HEAD",
+        target: join27(paths.data, "plugins", name),
+        replaceStaleCache: true,
+        receiptKey: name
+      });
       sources[name] = source;
-      if (item.skills)
-        Object.assign(allPluginSkills, skills(join21(source, item.skills)));
+      if (item.skills) {
+        const pluginSkills = skills(join27(source, item.skills));
+        pluginSkillsByName[name] = pluginSkills;
+        Object.assign(allPluginSkills, pluginSkills);
+        crewRoots.push(join27(source, item.skills));
+      }
       if (item.opencode)
-        upstreams[name] = join21(source, item.opencode);
+        upstreams[name] = join27(source, item.opencode);
     }
   }
-  const own = { ...skills(join21(paths.repo, "skills")), ...features };
-  const { modes, deliveryTools } = resolveDelivery(writer, paths, selected, answers.delivery, answers.refreshNative);
+  const own = { ...skills(join27(paths.repo, "skills")), ...features };
+  const { modes, deliveryTools, complete: completeDelivery } = applyDeliveryPreferences(writer, paths, selected, answers.delivery, answers.refreshNative);
   const legacy = legacyPythonLauncher(paths);
-  if (selected.has("claude")) {
-    const config = join21(paths.claude, "settings.json");
-    const settings = readJson(config);
-    if (!answers.refreshNative && isObject(settings.skillOverrides)) {
-      for (const skill of Object.keys(own))
-        delete settings.skillOverrides[skill];
-    }
-    syncUpdateHook(settings, paths, existsSync14(join21(paths.repo, ".git")));
-    syncHooks(settings, "claude", modes.claude === "links", paths.repo, legacy);
-    writer.writeJson(config, settings);
-  }
+  if (selected.has("claude"))
+    syncClaudeSettings(writer, paths, own, true, modes.claude === "links", Boolean(answers.refreshNative));
   if (deliveryTools.has("codex"))
     syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
-    syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths));
+    const hostRoot = path === join27(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude;
+    syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths), hostRoot);
   }
   for (const tool of ["codex", "claude"]) {
     if (!deliveryTools.has(tool))
       continue;
     const fallback = {};
     for (const [name, item] of active) {
-      if (item.marketplace && item.repository && !nativePlugin(writer, paths, tool, name, item.repository, item.marketplace, false, answers.refreshNative)) {
-        const source = sources[name];
-        if (item.skills && source)
-          Object.assign(fallback, skills(join21(source, item.skills)));
+      if (item.marketplace && item.repository && !reconcileNativePlugin(writer, paths, tool, {
+        name,
+        repository: item.repository,
+        marketplace: item.marketplace,
+        policy: answers.refreshNative ? "preserve-disabled" : "install"
+      })) {
+        Object.assign(fallback, pluginSkillsByName[name] ?? {});
       }
     }
     const base = modes[tool] === "plugin" ? features : own;
-    writer.syncLinks(join21(paths.tools[tool], "skills"), { ...base, ...fallback });
+    writer.syncManagedTargets(join27(paths.tools[tool], "skills"), { ...base, ...fallback });
   }
   if (deliveryTools.has("cursor")) {
-    writer.syncLinks(join21(paths.tools.cursor, "skills"), { ...allPluginSkills, ...modes.cursor === "plugin" ? features : own });
-    syncCursorHooks(writer, paths, modes.cursor === "links");
-    syncCursorDashboard(writer, paths, true);
+    installCursor(writer, paths, { delivery: modes.cursor, ownSkills: own, featureSkills: features, pluginSkills: allPluginSkills });
   }
   if (deliveryTools.has("kilo")) {
-    writer.syncLinks(join21(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
+    writer.syncManagedTargets(join27(paths.tools.kilo, "skills"), { ...own, ...allPluginSkills });
     syncKiloEngineeringHooks(writer, paths, true);
   }
-  if (selected.has("kiro-ide") || selected.has("kiro-cli")) {
-    writer.syncLinks(join21(paths.tools["kiro-cli"], "skills"), { ...own, ...allPluginSkills });
-    syncKiroHooks(writer, paths, true);
-  }
-  if (selected.has("kiro-ide") || selected.has("crew") || selected.has("kiro-cli") && !paths.kiroCliProfile) {
-    syncKiroProse(writer, paths);
-  }
-  if (selected.has("kiro-cli")) {
-    syncKiroCliProfileProse(writer, paths);
-    syncKiroAgent(writer, paths);
-    console.log("Kiro CLI: select `kiro-cli --agent agentkit`; existing agents preserved");
-  }
-  if (selected.has("crew")) {
-    const roots = [join21(paths.repo, "skills")];
-    for (const [name, item] of active) {
-      if (item.feature)
-        roots.push(join21(paths.repo, item.feature));
-      const source = sources[name];
-      if (item.skills && source)
-        roots.push(join21(source, item.skills));
-    }
-    syncCrew(writer, paths, roots);
-  }
+  installKiro(writer, paths, selected, own, allPluginSkills, crewRoots);
   if (deliveryTools.has("opencode")) {
-    writer.syncLinks(join21(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
+    writer.syncManagedTargets(join27(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
-  writer.syncLinks(legacySharedSkills(paths), {});
+  writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
     const source = sources[name];
     if (item.cli && source)
-      installDesloppify(writer, source);
+      installDesloppify(writer, source, item.ref);
   }
   const codexPreferences = answers.codexSubagents ?? (deliveryTools.has("codex") ? selectedCodexSubagentPreferences(writer, void 0) : {});
+  if (choices.plugins.preference || answers.plugins || !answers.refreshNative) {
+    persistPluginSelection(writer, manifest, choices.plugins.selected);
+  }
+  persistInstructionModes(writer, choices.modes);
+  if (choices.plugins.selected.has("obsidian"))
+    persistDream(writer, choices.dream);
   syncAgents(writer, paths, deliveryTools, modes, false, codexPreferences);
   if (answers.codexSubagents)
     saveCodexSubagentPreferences(writer, answers.codexSubagents);
@@ -4624,51 +5560,93 @@ async function install(paths, writer, selected, answers) {
   syncVaultSchedule(writer, paths, choices.dream);
   if (answers.autoUpdate)
     syncUpdateSchedule(writer, paths, true);
-  for (const retired of [legacy, join21(paths.state, "update-check.json")]) {
-    if (present(retired))
-      writer.removeFile(retired);
-  }
+  completeDelivery();
+  if (present(legacy) && !legacyLauncherReferenced(writer, paths, legacy))
+    writer.removeFile(legacy);
 }
 function uninstall(paths, writer) {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"].map((tool) => join21(paths.tools[tool], "skills"))];
+  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"].map((tool) => join27(paths.tools[tool], "skills"))];
   for (const root of roots) {
-    if (!statSync9(root, { throwIfNoEntry: false })?.isDirectory())
+    if (!statSync10(root, { throwIfNoEntry: false })?.isDirectory())
       continue;
     for (const name of readdirSync9(root).sort())
-      writer.removeOwned(join21(root, name));
+      writer.removeOwned(join27(root, name));
   }
-  removeInstructions(writer, join21(paths.codex, "AGENTS.md"), formerRules(paths));
-  removeInstructions(writer, join21(paths.claude, "CLAUDE.md"), formerRules(paths));
-  syncKiroProse(writer, paths, true);
-  syncKiroCliProfileProse(writer, paths, true);
+  removeInstructions(writer, join27(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
+  removeInstructions(writer, join27(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
+  uninstallKiro(writer, paths);
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
-  syncCursorHooks(writer, paths, false);
-  syncCursorDashboard(writer, paths, false);
+  uninstallCursor(writer, paths);
   syncKiloEngineeringHooks(writer, paths, false);
-  syncKiroHooks(writer, paths, false);
-  const config = join21(paths.claude, "settings.json");
-  if (existsSync14(config)) {
-    const settings = readJson(config);
-    syncUpdateHook(settings, paths, false);
-    syncHooks(settings, "claude", false, paths.repo, legacy);
-    writer.writeJson(config, settings);
+  if (existsSync14(join27(paths.tools.claude, "settings.json"))) {
+    syncClaudeSettings(writer, paths, {}, false, false, true);
   }
-  syncCrew(writer, paths, [], true);
   syncOpenCode(writer, paths, {}, true);
   syncAgents(writer, paths, /* @__PURE__ */ new Set(), {}, true);
   removeVaultHooks(writer, paths);
   syncVaultSchedule(writer, paths, { runner: "none" });
-  if (present(legacy))
+  if (present(legacy) && !legacyLauncherReferenced(writer, paths, legacy))
     writer.removeFile(legacy);
-  syncKiroAgent(writer, paths, true);
   console.log("Left in place for you: user content, Agentkit activity history, caches, backups, machine notes, and the clone itself.");
 }
 async function main(args, repo = defaultRepo) {
   try {
     const { values } = parseArgs({ args, options: { ...options, "recover-archive": { type: "string" } } });
+    if (values.help) {
+      console.log("Install shared skills and upstream plugin dependencies without replacing native state.");
+      console.log("Options: " + Object.keys(options).map((name) => `--${name}`).join(" "));
+      console.log("--check-update refreshes Git tags and origin/main in a checkout; archive installs check published release metadata.");
+      return 0;
+    }
+    const actions = [
+      ["--status", values.status],
+      ["--uninstall", values.uninstall],
+      ["--update", values.update],
+      ["--run-auto-update", values["run-auto-update"]],
+      ["--check-update", values["check-update"]]
+    ];
+    const selectedActions = actions.filter(([, selected2]) => selected2).map(([name]) => name);
+    if (selectedActions.length > 1)
+      throw new Error(`Choose one primary action. Conflicting actions: ${selectedActions.join(", ")}`);
+    const setupFlags = [
+      ["--plugins", values.plugins],
+      ["--instructions", values.instructions],
+      ["--delivery", values.delivery],
+      ["--refresh-native", values["refresh-native"]],
+      ["--codex-subagent-model", values["codex-subagent-model"]],
+      ["--codex-subagent-effort", values["codex-subagent-effort"]],
+      ["--auto-update", values["auto-update"]],
+      ["--no-auto-update", values["no-auto-update"]],
+      ["--update-mode", values["update-mode"]],
+      ["--dream", values.dream],
+      ["--dream-model", values["dream-model"]],
+      ["--dream-time", values["dream-time"]],
+      ["--dream-command", values["dream-command"]]
+    ];
+    if (values.uninstall && values.tools !== void 0) {
+      throw new Error("--tools cannot be combined with --uninstall; uninstall applies to all installed hosts");
+    }
+    if (values["dry-run"] && (values.update || values["run-auto-update"] || values["check-update"])) {
+      throw new Error("--dry-run cannot be combined with --update, --run-auto-update or --check-update");
+    }
+    if ((values.update || values["run-auto-update"]) && values.tools !== void 0) {
+      throw new Error("--tools cannot be combined with --update or --run-auto-update; update actions use the installed host selection");
+    }
+    if (values.uninstall)
+      rejectActionFlags("--uninstall", setupFlags);
+    if (values.update || values["run-auto-update"])
+      rejectActionFlags(values.update ? "--update" : "--run-auto-update", setupFlags);
+    if (values["check-update"])
+      rejectActionFlags("--check-update", [["--tools", values.tools], ...setupFlags]);
+    if (values["dream-model"] !== void 0 && values.dream === void 0) {
+      throw new Error("--dream-model requires --dream");
+    }
+    if (values["dream-time"] !== void 0 && values.dream === void 0 && values["dream-command"] === void 0) {
+      throw new Error("--dream-time requires --dream");
+    }
     const recovery = values["recover-archive"];
     if (recovery !== void 0 && (!recovery || !values.update && !values["run-auto-update"] || !isArchiveInstall(repo) || archiveBackup(resolved(recovery)) !== resolved(repo))) {
       throw new Error("Invalid Agentkit archive recovery");
@@ -4679,37 +5657,43 @@ async function main(args, repo = defaultRepo) {
     if (values["update-mode"] !== void 0 && values["update-mode"] !== "automatic" && values["update-mode"] !== "manual") {
       throw new Error("--update-mode requires automatic or manual");
     }
-    const required = readText(join21(repo, ".node-version")).trim();
+    const autoUpdate = values["update-mode"] === void 0 ? values["auto-update"] ? true : values["no-auto-update"] ? false : void 0 : values["update-mode"] === "automatic";
+    if (values["auto-update"] && autoUpdate === false || values["no-auto-update"] && autoUpdate === true) {
+      throw new Error(`--update-mode ${values["update-mode"]} conflicts with ${values["auto-update"] ? "--auto-update" : "--no-auto-update"}`);
+    }
+    const required = readText(join27(repo, ".node-version")).trim();
     if (!supportsNode(required))
       throw new Error(`Agentkit requires Node.js ${required} or a newer release in the same major version`);
     if (values["run-auto-update"]) {
       if (!updateScheduleEnabled(paths))
         return 0;
-      return await update(paths.repo, { automatic: true, archive: recovery !== void 0, state: paths.state, tools: installedDeliveryTools(paths) });
+      return await update(paths.repo, {
+        automatic: true,
+        archive: recovery !== void 0,
+        state: paths.state,
+        loadTools: () => installedDeliveryTools(paths)
+      });
     }
     if (values.update)
       return await update(paths.repo, { archive: recovery !== void 0, state: paths.state, tools: installedDeliveryTools(paths) });
-    if (values.help) {
-      console.log("Install shared skills and upstream plugin dependencies without replacing native state.");
-      console.log("Options: " + Object.keys(options).map((name) => `--${name}`).join(" "));
-      return 0;
-    }
     if (values["check-update"]) {
-      const message = checkUpdate(repo, join21(paths.state, "update-check.json"));
+      const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
       if (message)
         console.log(message);
       return 0;
     }
     const writer = new InstallerFiles(paths.home, repo, paths.state, paths.data, values["dry-run"]);
     if (values.uninstall) {
+      assertVaultScheduleOwnership(paths);
       uninstall(paths, writer);
       return 0;
     }
     requirePermanentSource(paths);
-    const selected = values.tools ? new Set(values.tools.split(",")) : detectTools(paths);
-    const unknown = [...selected].filter((tool) => !Object.hasOwn(paths.tools, tool));
+    const requestedTools = values.tools?.split(",");
+    const unknown = requestedTools?.filter((tool) => !isTool(tool)) ?? [];
     if (unknown.length)
       throw new Error(`Unknown tools: ${unknown.sort().join(", ")}`);
+    const selected = requestedTools ? new Set(requestedTools) : detectTools(paths);
     const mode = values.instructions;
     if (mode !== void 0 && mode !== "keep" && mode !== "append" && mode !== "replace") {
       throw new Error("--instructions requires keep, append or replace");
@@ -4717,49 +5701,58 @@ async function main(args, repo = defaultRepo) {
     const delivery = values.delivery;
     if (delivery !== void 0 && delivery !== "links" && delivery !== "native")
       throw new Error("--delivery requires native or links");
-    const dream = values.dream ? {
-      runner: values.dream,
+    if (values.dream === "")
+      throw new Error("--dream requires an agent name or none");
+    const dream = values.dream !== void 0 || values["dream-command"] !== void 0 ? {
+      runner: values.dream ?? "command",
       model: values["dream-model"],
       time: values["dream-time"],
       command: values["dream-command"]
     } : void 0;
+    if (dream?.runner === "none")
+      validateDream(dream, {});
     if (values.status) {
-      const foreign = [...instructionFiles(paths, selected).keys()].filter(foreignInstructions);
+      const foreign = [...instructionFiles(paths, selected).keys()].filter((path) => {
+        const hostRoot = path === join27(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude;
+        return foreignInstructions(path, writer, hostRoot);
+      });
       const step = await nextStep(paths, loadManifest(paths), {
         tools: values.tools,
         delivery,
         plugins: values.plugins,
         instructions: mode,
         dream,
-        autoUpdate: values["update-mode"] ? values["update-mode"] === "automatic" : values["auto-update"] ? true : values["no-auto-update"] ? false : void 0,
+        autoUpdate,
+        refreshNative: values["refresh-native"],
         codexSubagents: values["codex-subagent-model"] !== void 0 || values["codex-subagent-effort"] !== void 0 ? { model: values["codex-subagent-model"], reasoningEffort: values["codex-subagent-effort"] } : void 0
       }, foreign, availableRunners(paths), selected);
-      if (step.step === "done" && values["refresh-native"])
-        step.run_with.push("--refresh-native");
+      if (step.step === "done" && step.run_with.includes("--auto-update") && !isArchiveInstall(repo))
+        requireAutomaticCheckout(repo);
       if (step.step === "done" && values["dry-run"])
         step.run_with.push("--dry-run");
       console.log(JSON.stringify(step, null, 2));
       return 0;
     }
     const requestedCodex = values["codex-subagent-model"] !== void 0 || values["codex-subagent-effort"] !== void 0 ? { model: values["codex-subagent-model"], reasoningEffort: values["codex-subagent-effort"] } : void 0;
-    validateRequestedCodexSubagentPreferences(requestedCodex ?? {});
-    const codexSubagents = selected.has("codex") ? selectedCodexSubagentPreferences(writer, requestedCodex) : void 0;
-    if (values["auto-update"] && !isArchiveInstall(repo))
+    const codexModels = selected.has("codex") ? await listCodexModels() : [];
+    validateRequestedCodexSubagentPreferences(requestedCodex ?? {}, codexModels);
+    const codexSubagents = selected.has("codex") ? selectedCodexSubagentPreferences(writer, requestedCodex, codexModels) : void 0;
+    if ((autoUpdate === true || autoUpdate === void 0 && updateScheduleEnabled(paths)) && !isArchiveInstall(repo)) {
       requireAutomaticCheckout(repo);
-    if (values["no-auto-update"])
-      syncUpdateSchedule(writer, paths, false);
+    }
+    assertVaultScheduleOwnership(paths);
     await install(paths, writer, selected, {
       plugins: values.plugins,
       mode,
       delivery,
       dream,
       refreshNative: values["refresh-native"],
-      autoUpdate: values["no-auto-update"] ? false : values["auto-update"],
+      autoUpdate,
       codexSubagents
     });
     return 0;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorText(error));
     return 1;
   }
 }

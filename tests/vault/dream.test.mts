@@ -199,14 +199,16 @@ test("a successful scheduled command commits with the dream identity, keeps owne
   const config = runner(`import { writeFileSync } from "node:fs";
 if (!(process.argv[2] || "").includes("${MARKER}")) process.exit(1);
 writeFileSync("A finding.md", "Notes.\\n");`);
+  const started = Date.now() / 1000;
   const result = invoke("run", "--config", config);
+  const finished = Date.now() / 1000;
   assert.equal(result.status, 0, result.stderr);
   assert.equal(git("log", "-1", "--format=%an|%cn").trim(), "agentkit dream|agentkit dream");
   assert.match(git("show", "--name-only", "--format=%s"), /A finding.md/);
   assert.doesNotMatch(git("show", "--name-only", "--format=%s"), /Owner/);
   assert.match(git("status", "--porcelain"), /Owner note.md/);
   const first = readState().last_run;
-  assert.ok(typeof first === "number" && first > Date.now() / 1000 - 10);
+  assert.ok(typeof first === "number" && first >= started && first <= finished);
   assert.equal(invoke("run", "--config", config).status, 0);
   assert.equal(readState().last_run, first);
   assert.match(readFileSync(join(state, "dream.log"), "utf8"), /skipped: no new sessions/);
@@ -385,4 +387,14 @@ test("the vault template points Obsidian at its only root note", () => {
   assert.deepEqual(readdirSync(template).filter((name) => !name.startsWith(".") && name !== "gitignore").sort(),
     ["90 System", "AGENTS.md", "CLAUDE.md", "Home.md"]);
   assert.deepEqual(bookmarks.items.map(({ path }) => path), ["Home.md"]);
+});
+
+test("vault dream rejects flags that belong to another subcommand", (t) => {
+  const { invoke } = fixture(t);
+  for (const args of [["prepare", "--config", "dream.json"], ["prepare", "--failed"],
+    ["finish", "--config", "dream.json"], ["run", "--config", "dream.json", "--failed"]]) {
+    const result = invoke(...args);
+    assert.equal(result.status, 2, result.stderr + result.stdout);
+    assert.match(result.stderr, /^usage: vault-dream\.mjs /);
+  }
 });

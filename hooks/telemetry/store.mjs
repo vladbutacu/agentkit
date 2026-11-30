@@ -51,15 +51,37 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
 import { randomBytes } from "node:crypto";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { cleanupAfterFailure, isRecord } from "../runtime/value.mjs";
+import { hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryTimestamp } from "./contracts.mjs";
 const day = 86_400_000;
 const sqliteBusy = 5;
 const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
 const writeTimeoutMs = 500;
 const retryWait = new Int32Array(new SharedArrayBuffer(4));
+function includes(values, value) {
+    return typeof value === "string" && values.includes(value);
+}
+function requirePrivateState(path, directory) {
+    const state = lstatSync(path);
+    if (state.isSymbolicLink() || (directory ? !state.isDirectory() : !state.isFile()) ||
+        (process.platform !== "win32" && (state.uid !== process.getuid?.() || (state.mode & 0o077) !== 0))) {
+        throw new Error(`unsafe telemetry state permissions: ${path}`);
+    }
+}
+function lstatIfPresent(path) {
+    try {
+        return lstatSync(path);
+    }
+    catch (error) {
+        if (isRecord(error) && error.code === "ENOENT")
+            return undefined;
+        throw error;
+    }
+}
 function transaction(db, apply) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -68,12 +90,13 @@ function transaction(db, apply) {
     }
     catch (error) {
         if (db.isTransaction)
-            db.exec("ROLLBACK");
+            cleanupAfterFailure(error, "telemetry transaction", () => db.exec("ROLLBACK"));
         throw error;
     }
 }
 function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "agentkit", "telemetry")) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
+    requirePrivateState(directory, true);
     const path = join(directory, "telemetry.sqlite");
     try {
         closeSync(openSync(path, "wx", 0o600));
@@ -82,6 +105,7 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
         if (error.code !== "EEXIST")
             throw error;
     }
+    requirePrivateState(path, false);
     const deadline = performance.now() + openBudgetMs;
     let timeout = 100;
     for (;;) {
@@ -140,12 +164,44 @@ function connectStore(path, timeout) {
         return db;
     }
     catch (error) {
+        cleanupAfterFailure(error, "telemetry database initialization", () => db.close());
+    }
+}
+function openExistingStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "agentkit", "telemetry")) {
+    if (!lstatIfPresent(directory))
+        return undefined;
+    requirePrivateState(directory, true);
+    const path = join(directory, "telemetry.sqlite");
+    if (!lstatIfPresent(path))
+        return undefined;
+    requirePrivateState(path, false);
+    const deadline = performance.now() + openBudgetMs;
+    for (;;) {
+        const db = new DatabaseSync(path, { readOnly: true, timeout: writeTimeoutMs });
+        let version;
+        try {
+            version = db.prepare("PRAGMA user_version").get()?.user_version;
+        }
+        catch (error) {
+            db.close();
+            throw error;
+        }
+        if (version === 1)
+            return db;
         db.close();
-        throw error;
+        if (version !== 0)
+            throw new Error("Unsupported telemetry database version");
+        const remaining = Math.floor(deadline - performance.now());
+        if (remaining <= 0)
+            throw new Error("Telemetry database initialization did not finish before the read deadline");
+        Atomics.wait(retryWait, 0, 0, Math.min(25, remaining));
     }
 }
 function retentionDays(db) {
-    return db.prepare("SELECT retention_days FROM settings WHERE id = 1").get()?.retention_days;
+    const value = db.prepare("SELECT retention_days FROM settings WHERE id = 1").get()?.retention_days;
+    if (isRetentionDays(value))
+        return value;
+    throw new Error("Telemetry retention setting is missing or invalid");
 }
 function prune(db) {
     if (retentionDays(db) === null)
@@ -157,6 +213,32 @@ export function writeEvents(events, stateDirectory) {
     try {
         if (!events.length)
             return;
+        for (const [index, event] of events.entries()) {
+            if (!isRecord(event))
+                throw new TypeError(`Invalid telemetry event ${index}: expected an object`);
+            if (!includes(hosts, event.host) || !includes(kinds, event.kind)) {
+                throw new TypeError(`Invalid telemetry event ${index}: host or kind is unsupported`);
+            }
+            if (typeof event.session !== "string" ||
+                (event.name !== undefined && typeof event.name !== "string") ||
+                (event.key !== undefined && typeof event.key !== "string")) {
+                throw new TypeError(`Invalid telemetry event ${index}: session, name, and key must be strings`);
+            }
+            for (const [field, values] of [["phase", phases], ["outcome", outcomes], ["origin", origins]]) {
+                const value = event[field];
+                if (value !== undefined && !includes(values, value)) {
+                    throw new TypeError(`Invalid telemetry event ${index}: ${field} is unsupported`);
+                }
+            }
+            for (const field of ["at", "durationMs", "tokens"]) {
+                const value = event[field];
+                const valid = field === "at" ? isTelemetryTimestamp(value) : value === undefined || isNonnegativeSafeInteger(value);
+                if (!valid) {
+                    const expectation = field === "at" ? "a valid timestamp" : "a safe integer >= 0";
+                    throw new TypeError(`Invalid telemetry event ${index}: ${field} must be ${expectation}`);
+                }
+            }
+        }
         const db = __addDisposableResource(env_1, openStore(stateDirectory), false);
         transaction(db, () => {
             const insert = db.prepare(`INSERT INTO events (at, host, session, kind, name, phase, key, outcome, origin, duration_ms, tokens)
@@ -184,9 +266,17 @@ export function writeEvents(events, stateDirectory) {
 export function* iterateEvents(filters = {}, stateDirectory) {
     const env_2 = { stack: [], error: void 0, hasError: false };
     try {
-        const db = __addDisposableResource(env_2, openStore(stateDirectory), false);
-        prune(db);
-        const columns = [["at >= ?", filters.since], ["at < ?", filters.until], ["host = ?", filters.host], ["session = ?", filters.session]];
+        const db = __addDisposableResource(env_2, openExistingStore(stateDirectory), false);
+        if (!db)
+            return;
+        const retention = retentionDays(db);
+        const columns = [
+            ["at >= ?", filters.since],
+            ["at < ?", filters.until],
+            ["host = ?", filters.host],
+            ["session = ?", filters.session],
+            ["at >= ?", retention === null ? undefined : Math.max(0, Date.now() - retention * day)],
+        ];
         const where = [];
         const values = [];
         for (const [clause, value] of columns) {
@@ -197,14 +287,45 @@ export function* iterateEvents(filters = {}, stateDirectory) {
         }
         const order = filters.descending ? "DESC" : "ASC";
         const rows = db.prepare(`SELECT event.at, event.host, event.session, event.kind, event.name, event.phase, event.key, event.outcome,
-    event.origin, event.tokens, coalesce(event.duration_ms, CASE WHEN event.phase = 'end' AND event.key IS NOT NULL THEN event.at - (
-      SELECT start.at FROM events AS start WHERE start.host = event.host AND start.session = event.session
+    event.origin, event.tokens, coalesce(event.duration_ms, CASE WHEN event.phase = 'end' AND event.key IS NOT NULL THEN (
+      SELECT CASE WHEN event.at - start.at <= 9007199254740991 THEN event.at - start.at END
+      FROM events AS start WHERE start.host = event.host AND start.session = event.session
         AND start.kind = event.kind AND start.key = event.key AND start.phase = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`)
             .iterate(...values);
-        for (const { host, session, kind, at, name, phase, key, outcome, origin, durationMs, tokens } of rows) {
-            yield { host, session, kind, at, name: name ?? undefined, phase: phase ?? undefined,
-                key: key ?? undefined, outcome: outcome ?? undefined, origin: origin ?? undefined, durationMs: durationMs ?? undefined, tokens: tokens ?? undefined };
+        for (const row of rows) {
+            if (!isRecord(row)) {
+                throw new Error("Invalid telemetry event row in database");
+            }
+            if (!isTelemetryTimestamp(row.at))
+                continue;
+            if (!includes(hosts, row.host) || typeof row.session !== "string" || !includes(kinds, row.kind)) {
+                throw new Error("Invalid telemetry event row in database");
+            }
+            const optional = (key) => {
+                const value = row[key];
+                if (value === null || value === undefined)
+                    return undefined;
+                if (typeof value !== "string")
+                    throw new Error(`Invalid telemetry event ${key} in database`);
+                return value;
+            };
+            const phase = optional("phase");
+            const outcome = optional("outcome");
+            const origin = optional("origin");
+            if ((phase !== undefined && !includes(phases, phase)) || (outcome !== undefined && !includes(outcomes, outcome)) ||
+                (origin !== undefined && !includes(origins, origin)))
+                throw new Error("Invalid telemetry event enum in database");
+            const number = (key) => {
+                const value = row[key];
+                return isNonnegativeSafeInteger(value) ? value : undefined;
+            };
+            yield {
+                host: row.host, session: row.session, kind: row.kind, at: row.at,
+                name: optional("name"), phase: phase, key: optional("key"),
+                outcome: outcome, origin: origin,
+                durationMs: number("durationMs"), tokens: number("tokens"),
+            };
         }
     }
     catch (e_2) {
@@ -221,7 +342,9 @@ export function readEvents(filters = {}, stateDirectory) {
 export function readRetention(stateDirectory) {
     const env_3 = { stack: [], error: void 0, hasError: false };
     try {
-        const db = __addDisposableResource(env_3, openStore(stateDirectory), false);
+        const db = __addDisposableResource(env_3, openExistingStore(stateDirectory), false);
+        if (!db)
+            return null;
         return retentionDays(db);
     }
     catch (e_3) {
@@ -235,7 +358,7 @@ export function readRetention(stateDirectory) {
 export function setRetention(days, stateDirectory) {
     const env_4 = { stack: [], error: void 0, hasError: false };
     try {
-        if (days !== null && (!Number.isSafeInteger(days) || days < 1))
+        if (!isRetentionDays(days))
             throw new RangeError("Retention must be a positive whole number of days");
         const db = __addDisposableResource(env_4, openStore(stateDirectory), false);
         transaction(db, () => {

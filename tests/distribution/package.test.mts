@@ -15,7 +15,20 @@ function stage(destination: string, source = root) {
 
 test("the staged plugin runs outside the development checkout with only operational files", async (t) => {
   const temp = mkdtempSync(join(tmpdir(), "agentkit distribution "));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  let dashboardPid: number | undefined;
+  t.after(async () => {
+    if (dashboardPid) {
+      try { process.kill(dashboardPid, "SIGTERM"); } catch (error) {
+        if (!(error instanceof Error) || !("code" in error) || error.code !== "ESRCH") throw error;
+      }
+      const deadline = Date.now() + 2_000;
+      while (Date.now() < deadline) {
+        try { process.kill(dashboardPid, 0); } catch { break; }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    }
+    rmSync(temp, { recursive: true, force: true });
+  });
   const home = join(temp, "home");
   const destination = join(home, "installed plugin");
   mkdirSync(home);
@@ -55,6 +68,7 @@ test("the staged plugin runs outside the development checkout with only operatio
     "hooks/opencode/tui.tsx",
     "hooks/runtime/profiles/codex/agentkit-implementer.config.toml",
     "hooks/runtime/check-node.mjs",
+    "hooks/runtime/process.mjs",
     "skills/audit/SKILL.md",
     "skills/audit/references/audit.md",
     "skills/repo-ops/references/generators/workflow.md",
@@ -62,6 +76,16 @@ test("the staged plugin runs outside the development checkout with only operatio
   ]) {
     assert.ok(files.includes(name), `Missing ${name}`);
   }
+  const installerBundle = readFileSync(join(destination, "hooks", "runtime", "install.mjs"), "utf8");
+  const releaseBundle = readFileSync(join(destination, "hooks", "runtime", "release.mjs"), "utf8");
+  assert.doesNotMatch(installerBundle, /(?:from|import\()\s*["']\.\//);
+  assert.doesNotMatch(releaseBundle, /cross-spawn/);
+  rmSync(join(destination, "hooks", "runtime", "process.mjs"));
+  const installerHelp = spawnSync(process.execPath, [join(destination, "hooks", "runtime", "install.mjs"), "--help"], {
+    cwd: destination, encoding: "utf8", env: { ...env, NODE_OPTIONS: "" },
+  });
+  assert.equal(installerHelp.status, 0, installerHelp.stderr);
+  assert.match(installerHelp.stdout, /^Options:/m);
   for (const name of [
     ".git", "AGENTS.md", "commands/evals.md", "evals", "node_modules", "package.json",
     "package-lock.json", "scripts/test_install.py", "skills/design/scripts/to-tickets/validate-tickets.mts",
@@ -91,6 +115,14 @@ test("the staged plugin runs outside the development checkout with only operatio
   });
   assert.equal(status.status, 0, status.stderr);
   assert.equal(JSON.parse(status.stdout).step, "done");
+
+  const marker = join(home, "update-check.json");
+  writeFileSync(marker, JSON.stringify({ checked: Date.now() / 1000, message: "release entry must not run here" }));
+  const invalidPositionals = spawnSync(process.execPath, ["hooks/runtime/install.mjs", destination, marker], {
+    cwd: destination, encoding: "utf8", env,
+  });
+  assert.notEqual(invalidPositionals.status, 0);
+  assert.doesNotMatch(invalidPositionals.stdout, /release entry must not run here/);
 
   const customRole = join(home, ".codex", "agents", "custom.toml");
   mkdirSync(join(home, ".codex", "agents"), { recursive: true });
@@ -135,6 +167,76 @@ test("the staged plugin runs outside the development checkout with only operatio
   const dashboard = spawnSync(process.execPath, ["hooks/telemetry/dashboard.mjs", "--status"], { cwd: destination, encoding: "utf8", env });
   assert.equal(dashboard.status, 0, dashboard.stderr);
   assert.deepEqual(JSON.parse(dashboard.stdout), { collection: "automatic", retentionDays: null });
+  {
+    const preload = join(temp, "capture-dashboard-child.mjs");
+    const browserChild = join(temp, "capture-browser-command.mjs");
+    writeFileSync(browserChild, `
+      import { writeFileSync } from "node:fs";
+      writeFileSync(process.env.AGENTKIT_BROWSER_CAPTURE, JSON.stringify(process.argv.slice(2)), { mode: 0o600 });
+    `);
+    writeFileSync(preload, `
+      import childProcess from "node:child_process";
+      import { writeFileSync } from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      Object.defineProperty(process, "platform", { value: process.env.AGENTKIT_TEST_PLATFORM, configurable: true });
+      const original = childProcess.spawn;
+      childProcess.spawn = function(command, args, options) {
+        if (Array.isArray(args) && args.includes("--background")) {
+          const child = original.call(this, command, args, options);
+          writeFileSync(process.env.AGENTKIT_DASHBOARD_PID, String(child.pid), { mode: 0o600 });
+          return child;
+        }
+        return original.call(this, process.execPath, [process.env.AGENTKIT_BROWSER_CHILD, command, ...args], options);
+      };
+      syncBuiltinESMExports();
+    `);
+    for (const [platform, command, args] of [
+      ["linux", "xdg-open", []], ["darwin", "open", []], ["win32", "rundll32.exe", ["url.dll,FileProtocolHandler"]],
+    ] as const) {
+      const capture = join(temp, `browser-${platform}`);
+      const launched = spawnSync(process.execPath, ["--import", preload, "hooks/telemetry/dashboard.mjs", "--open"], {
+        cwd: destination,
+        encoding: "utf8",
+        timeout: 10_000,
+        env: {
+          ...env,
+          AGENTKIT_BROWSER_CAPTURE: capture,
+          AGENTKIT_BROWSER_CHILD: browserChild,
+          AGENTKIT_DASHBOARD_PID: join(temp, `dashboard-pid-${platform}`),
+          AGENTKIT_TEST_PLATFORM: platform,
+        },
+      });
+      assert.equal(launched.status, 0, `${platform} staged dashboard launcher should exit successfully: ${launched.stderr}`);
+      dashboardPid = Number(readFileSync(join(temp, `dashboard-pid-${platform}`), "utf8"));
+      assert.ok(Number.isSafeInteger(dashboardPid) && dashboardPid > 0, `${platform} launcher should start a background server`);
+      const [browserCommand, ...browserArgs] = JSON.parse(readFileSync(capture, "utf8")) as string[];
+      assert.equal(browserCommand, command);
+      const urlText = browserArgs.at(-1) ?? "";
+      assert.deepEqual(browserArgs.slice(0, -1), args);
+      const address = new URL(urlText);
+      assert.equal(address.protocol, "http:", "dashboard handoff should use HTTP");
+      assert.equal(address.hostname, "127.0.0.1", "dashboard should bind to loopback");
+      assert.match(address.port, /^\d+$/, "dashboard URL should contain an explicit port");
+      assert.match(address.hash, /^#[a-f0-9]{64}$/, "dashboard URL should contain a 64-character token fragment");
+      const response = await fetch(new URL("/api/settings", address.origin), {
+        headers: { Authorization: `Bearer ${address.hash.slice(1)}` },
+        signal: AbortSignal.timeout(2_000),
+      });
+      assert.equal(response.status, 200, "captured dashboard token should authenticate after launcher exit");
+      assert.deepEqual(await response.json(), { retentionDays: null });
+      const pid = dashboardPid;
+      process.kill(pid, "SIGTERM");
+      const deadline = Date.now() + 2_000;
+      while (Date.now() < deadline) {
+        try { process.kill(pid, 0); } catch (error) {
+          if (error instanceof Error && "code" in error && error.code === "ESRCH") break;
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      dashboardPid = undefined;
+    }
+  }
 
   const tickets = join(temp, "tickets");
   mkdirSync(tickets);
@@ -150,6 +252,117 @@ test("the staged plugin runs outside the development checkout with only operatio
   const runtime = spawnSync(process.execPath, ["hooks/runtime/check-node.mjs"], { cwd: destination, encoding: "utf8" });
   assert.equal(runtime.status, 0, runtime.stderr);
   assert.deepEqual(JSON.parse(runtime.stdout), { node: process.versions.node });
+});
+
+test("the package inventory includes every generated runtime artifact", async () => {
+  const { generatedRuntimeFiles } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-inventory.mjs")).href);
+  const { pluginFiles } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/plugin-files.mjs")).href);
+  for (const file of generatedRuntimeFiles) {
+    assert.ok(pluginFiles.includes(file), `Missing generated runtime ${file}`);
+  }
+});
+
+test("staging rejects literal relative imports missing from the completed package tree", async (t) => {
+  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-dependencies.mjs")).href);
+  const temp = mkdtempSync(join(tmpdir(), "agentkit missing runtime dependency "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const importer = join(temp, "hooks", "telemetry", "dashboard.mjs");
+  mkdirSync(join(temp, "hooks", "telemetry"), { recursive: true });
+  writeFileSync(importer, 'import "./missing-contract.mjs";\n');
+
+  assert.throws(
+    () => validateRelativeRuntimeImports(temp, ["hooks/telemetry/dashboard.mjs"]),
+    /hooks\/telemetry\/dashboard\.mjs.*\.\/missing-contract\.mjs/,
+  );
+
+  const source = join(temp, "source");
+  const initial = stage(source);
+  assert.equal(initial.status, 0, initial.stderr);
+  const dashboard = join(source, "hooks/telemetry/dashboard.mjs");
+  const dashboardSource = readFileSync(dashboard, "utf8");
+  writeFileSync(dashboard, 'import "./missing-contract.mjs";\n');
+  const destination = join(temp, "rejected package");
+  const staged = stage(destination, source);
+  assert.equal(staged.status, 1);
+  assert.match(staged.stderr, /Missing runtime dependency: hooks\/telemetry\/dashboard\.mjs/);
+  assert.ok(!existsSync(destination));
+
+  writeFileSync(dashboard, dashboardSource);
+  const tui = join(source, "hooks", "opencode", "tui.tsx");
+  writeFileSync(tui, 'import "./missing-tui-runtime.mjs";\n');
+  const rejectedTui = stage(join(temp, "rejected TUI package"), source);
+  assert.equal(rejectedTui.status, 1);
+  assert.match(rejectedTui.stderr, /Missing runtime dependency: hooks\/opencode\/tui\.tsx.*missing-tui-runtime\.mjs/);
+});
+
+test("staging rejects directories as runtime import targets", async (t) => {
+  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-dependencies.mjs")).href);
+  const temp = mkdtempSync(join(tmpdir(), "agentkit directory runtime dependency "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const importer = join(temp, "hooks", "telemetry", "dashboard.mjs");
+  mkdirSync(join(temp, "hooks", "telemetry"), { recursive: true });
+  mkdirSync(join(temp, "hooks", "telemetry", "module"));
+  writeFileSync(importer, 'import "./module";\n');
+
+  assert.throws(
+    () => validateRelativeRuntimeImports(temp, ["hooks/telemetry/dashboard.mjs"]),
+    /Missing runtime dependency: hooks\/telemetry\/dashboard\.mjs.*\.\/module/,
+  );
+});
+
+test("staging validates Claude band source imports and generated TypeScript files", async (t) => {
+  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-dependencies.mjs")).href);
+  const temp = mkdtempSync(join(tmpdir(), "agentkit band imports "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const band = join(temp, "hooks", "band");
+  mkdirSync(band, { recursive: true });
+  writeFileSync(join(band, "register.tsx"), 'import { helper } from "./evidence";\n');
+  writeFileSync(join(band, "evidence.ts"), "export const helper = 1;\n");
+  writeFileSync(join(band, "evals-enabled.ts"), 'export { helper } from "./missing";\n');
+
+  assert.throws(
+    () => validateRelativeRuntimeImports(temp, ["hooks/band/register.tsx", "hooks/band/evals-enabled.ts"]),
+    /hooks\/band\/evals-enabled\.ts.*\.\/missing/,
+  );
+  writeFileSync(join(band, "missing.ts"), "export {};\n");
+  assert.doesNotThrow(() => validateRelativeRuntimeImports(temp, ["hooks/band/register.tsx", "hooks/band/evals-enabled.ts"]));
+});
+
+test("the staged ticket preflight resolves its validator from the package", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "agentkit staged preflight "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const destination = join(temp, "installed plugin");
+  const repo = join(temp, "consumer checkout");
+  mkdirSync(repo);
+  const staged = stage(destination);
+  assert.equal(staged.status, 0, staged.stderr);
+  const git = (...args: string[]) => {
+    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git("init", "-q");
+  const feature = join(repo, ".scratch", "fixture");
+  const issues = join(feature, "issues");
+  mkdirSync(issues, { recursive: true });
+  writeFileSync(join(feature, "status.md"), "# Status\n\n**Design approval:** approved\n\n**Ticket approval:** pending\n");
+  writeFileSync(join(feature, "design.md"), "# Approved design\n\nBehavior.\n");
+  writeFileSync(join(feature, "plan.md"), "# Plan\n\nRun mode: tickets.\n");
+  writeFileSync(join(issues, "01-first.md"), "# 01: First behavior\n\n**What to build:** Implement it.\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft\n\n- [ ] It works.\n");
+  git("add", ".scratch/fixture");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+  const entry = join(destination, "hooks", "runtime", "ticket-execution.mjs");
+  const invoke = () => spawnSync(process.execPath, [entry, "preflight", ".scratch/fixture", "--snapshot"], {
+    cwd: repo, encoding: "utf8",
+  });
+  const captured = invoke();
+  assert.equal(captured.status, 0, captured.stderr);
+  writeFileSync(join(feature, "status.md"), "# Status\n\n**Design approval:** approved\n\n**Ticket approval:** approved\n");
+  const valid = spawnSync(process.execPath, [entry, "preflight", ".scratch/fixture"], { cwd: repo, encoding: "utf8" });
+  assert.equal(valid.status, 0, valid.stderr);
+  writeFileSync(join(issues, "02-bad.md"), "not a ticket\n");
+  const malformed = spawnSync(process.execPath, [entry, "preflight", ".scratch/fixture"], { cwd: repo, encoding: "utf8" });
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /ticket graph is invalid/i);
 });
 
 test("the stage preserves an existing destination and fails on an incomplete source", (t) => {
@@ -181,6 +394,51 @@ test("the stage preserves an existing destination and fails on an incomplete sou
   assert.equal(missingSkill.status, 1, missingSkill.stderr);
   assert.match(missingSkill.stderr, /skills\/design\/SKILL\.md/);
   assert.ok(!existsSync(next));
+});
+
+test("stage failure retains the copy diagnostic when cleanup also fails", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "agentkit stage cleanup "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const preload = join(temp, "fail-stage.mjs");
+  const run = (cleanupFails: boolean) => {
+    const destination = join(temp, cleanupFails ? "double failure" : "copy failure");
+    writeFileSync(preload, `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const originalCopy = fs.copyFileSync;
+const originalRemove = fs.rmSync;
+fs.copyFileSync = () => { throw new Error("copy failed https://user:secret@example.invalid/repo?token=hidden"); };
+fs.rmSync = (path, options) => {
+  if (String(path) === process.env.AGENTKIT_TEST_STAGE_DESTINATION && process.env.AGENTKIT_TEST_STAGE_CLEANUP === "true") {
+    throw new Error("cleanup failed password=hidden");
+  }
+  return originalRemove(path, options);
+};
+syncBuiltinESMExports();
+`);
+    return { destination, result: spawnSync(process.execPath, ["--import", preload, stageEntry, destination], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        AGENTKIT_TEST_STAGE_DESTINATION: destination,
+        AGENTKIT_TEST_STAGE_CLEANUP: String(cleanupFails),
+      },
+    }) };
+  };
+
+  const copyFailure = run(false);
+  assert.equal(copyFailure.result.status, 1);
+  assert.match(copyFailure.result.stderr, /copy failed https:\/\/\[redacted\]@example\.invalid\/repo\?token=\[redacted\]/);
+  assert.doesNotMatch(copyFailure.result.stderr, /Operation and cleanup failed/);
+  assert.equal(existsSync(copyFailure.destination), false);
+
+  const bothFailures = run(true);
+  assert.equal(bothFailures.result.status, 1);
+  assert.match(bothFailures.result.stderr, /Operation and cleanup failed at plugin staging/);
+  assert.match(bothFailures.result.stderr, /copy failed https:\/\/\[redacted\]@example\.invalid\/repo\?token=\[redacted\]/);
+  assert.match(bothFailures.result.stderr, /cleanup failed password=\[redacted\]/);
+  assert.equal(existsSync(bothFailures.destination), true);
 });
 
 test("the operational package registers the Cursor, Kiro, and Kilo adapters and removes their registrations", (t) => {
@@ -235,7 +493,7 @@ test("the archive installs and refreshes a real Cursor plugin directory", (t) =>
   const denyLinks = `data:text/javascript,${encodeURIComponent(`
     import fs from "node:fs";
     import { syncBuiltinESMExports } from "node:module";
-    fs.symlinkSync = () => { throw new Error("Fixture disallows symlinks"); };
+    fs.symlinkSync = () => { throw Object.assign(new Error("Fixture disallows symlinks"), { code: "EPERM" }); };
     syncBuiltinESMExports();
   `)}`;
   const install = (...args: string[]) => spawnSync(process.execPath, ["hooks/runtime/install.mjs", ...args],

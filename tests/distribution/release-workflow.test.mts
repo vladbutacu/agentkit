@@ -21,14 +21,39 @@ test("Release Please proposes changes only after the current release is publishe
   assert.ok(proposalJob);
   assert.match(proposalJob, /needs: \[release-please, attach-package\]/);
   assert.match(proposalJob, /needs\.attach-package\.result == 'success' \|\| needs\.attach-package\.result == 'skipped'/);
-  assert.match(proposalJob, /name: Verify current release is published[\s\S]+skip-github-release: true/);
-  assert.match(proposalJob, /gh release view "v\$version" --repo "\$GITHUB_REPOSITORY"/);
+  assert.match(proposalJob, /permissions:\n      contents: read/);
+  assert.match(proposalJob, /uses: actions\/checkout@[0-9a-f]+[^\n]*\n        with:\n          persist-credentials: false/);
+  assert.match(proposalJob, /- name: Verify current release is published\n        env:\n          GH_TOKEN: \$\{\{ steps\.app-token\.outputs\.token \}\}\n        run: bash \.github\/scripts\/verify-release-ready\.sh\n      - uses: googleapis\/release-please-action/);
+  const script = readFileSync(new URL("../../.github/scripts/verify-release-ready.sh", import.meta.url), "utf8");
+  const stub = [
+    '#!/usr/bin/env bash',
+    'gh() {',
+    '  if [ "$1" = api ]; then',
+    '    [ "$2" = "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json" ] || return 98',
+    '    echo 1.2.3; return 0',
+    '  fi',
+    '  if [ "$1" = release ] && [ "$2" = view ]; then',
+    '    [ "$3" = "v1.2.3" ] || return 97',
+    '    [ "$DRAFT" = false ] && [ "$UPLOADED" = true ] && echo true || echo false',
+    '    return 0',
+    '  fi',
+    '  return 99',
+    '}',
+  ].join("\n");
+  const run = (DRAFT: string, UPLOADED: string) => spawnSync("bash", ["-e", "-c", `${stub}\n${script}`], {
+    encoding: "utf8", env: { ...process.env, DRAFT, UPLOADED, GITHUB_REPOSITORY: "owner/repo" },
+  });
+  assert.equal(run("false", "true").status, 0);
+  const draft = run("true", "true");
+  assert.equal(draft.status, 1);
+  assert.match(draft.stderr, /must be published with agentkit\.tar\.gz/);
+  const missingArchive = run("false", "false");
+  assert.equal(missingArchive.status, 1);
+  assert.match(missingArchive.stderr, /must be published with agentkit\.tar\.gz/);
 });
 
 test("the release job publishes only after the archive is attached", { skip: process.platform === "win32" }, () => {
-  const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  const releaseStep = /        run: \|\n((?: {10}[^\n]*\n)+)/.exec(workflow)?.[1];
-  assert.ok(releaseStep);
+  const script = readFileSync(new URL("../../.github/scripts/attach-and-publish-release.sh", import.meta.url), "utf8");
   const mock = [
     'npm() { echo build; }',
     'tar() { echo archive; }',
@@ -42,7 +67,7 @@ test("the release job publishes only after the archive is attached", { skip: pro
     '}',
   ].join("\n");
   const run = (DRAFT: string, UPLOADED: string, UPLOAD_FAILS = "false", STARTER = "false") =>
-    spawnSync("bash", ["-e", "-c", mock + "\n" + releaseStep], {
+    spawnSync("bash", ["-e", "-c", mock + "\n" + script], {
       encoding: "utf8",
       env: { ...process.env, DRAFT, UPLOADED, UPLOAD_FAILS, STARTER, RELEASE_TAG: "v0.18.1", RUNNER_TEMP: "/fixture" },
     });

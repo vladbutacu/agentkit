@@ -12,13 +12,13 @@ import { block, renderInstructions, stripInstructions } from "../../src/installe
 const entry = new URL("../../hooks/runtime/install.mjs", import.meta.url);
 const pinnedNode = new URL("../../.node-version", import.meta.url);
 
-function fixture(t: { after(callback: () => void): void }) {
+function fixture(t: { after(callback: () => void): void }, externalNativeRoots = false) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "agentkit instruction tests "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home");
   const repo = join(home, "fake repo");
-  const codex = join(home, ".codex");
-  const claude = join(home, ".claude");
+  const codex = join(externalNativeRoots ? root : home, ".codex");
+  const claude = join(externalNativeRoots ? root : home, ".claude");
   const state = join(home, "state");
   const agents = join(home, "custom kiro agents");
   const current = join(repo, "instructions", "global.md");
@@ -30,6 +30,7 @@ function fixture(t: { after(callback: () => void): void }) {
   };
   for (const directory of [codex, claude, dirname(installer)]) mkdirSync(directory, { recursive: true });
   copyFileSync(entry, installer);
+  copyFileSync(new URL("../../hooks/runtime/process.mjs", import.meta.url), join(repo, "hooks", "runtime", "process.mjs"));
   copyFileSync(pinnedNode, join(repo, ".node-version"));
   put(join(repo, "hooks", "runtime", "plugins", "manifest.json"), "{}");
   put(join(repo, "skills", "example", "SKILL.md"), "---\nname: example\ndescription: An example\n---\n");
@@ -43,7 +44,7 @@ function fixture(t: { after(callback: () => void): void }) {
   const invoke = (args: string[]) => spawnSync(process.execPath, [installer, ...args], { env, encoding: "utf8" });
   const install = (tools: string, ...extra: string[]) => invoke(["--tools", tools, "--plugins", "none", "--delivery", "links", ...extra]);
   const uninstall = () => invoke(["--uninstall"]);
-  return { home, codex, claude, state, agents, current, former, install, uninstall, put };
+  return { home, root, codex, claude, state, agents, current, former, install, uninstall, put };
 }
 
 function portable(path: string): string {
@@ -74,6 +75,46 @@ test("the installer points Claude at the global rules and refreshes Codex's copy
   put(current, "Revised instructions\n");
   worked(install("codex,claude"));
   assert.equal(readFileSync(join(codex, "AGENTS.md"), "utf8"), block(current, "Revised instructions"));
+});
+
+test("configured Claude and Codex roots outside home receive backed up updates", (t) => {
+  const { home, codex, claude, current, install, uninstall, put, state } = fixture(t, true);
+  assert.equal(codex.startsWith(home), false);
+  assert.equal(claude.startsWith(home), false);
+  worked(install("codex,claude", "--instructions", "append"));
+  put(join(claude, "settings.json"), JSON.stringify({ skillOverrides: { personal: "off" } }));
+  put(current, "Revised instructions\n");
+  worked(install("codex,claude", "--instructions", "append"));
+  const backups = join(state, "agentkit", "backups");
+  const files = readdirSync(backups, { recursive: true, encoding: "utf8" });
+  assert.ok(files.some((file) => file.endsWith("AGENTS.md") && readFileSync(join(backups, file), "utf8").includes("Personal instructions")));
+  assert.ok(files.some((file) => file.endsWith("settings.json") && readFileSync(join(backups, file), "utf8").includes("personal")));
+  worked(uninstall());
+  assert.equal(existsSync(join(codex, "AGENTS.md")), false);
+  assert.equal(existsSync(join(claude, "CLAUDE.md")), false);
+});
+
+test("Claude settings and Codex hooks symlinks are rejected without changing their targets", (t) => {
+  const claudeKit = fixture(t, true);
+  const claudeTarget = join(claudeKit.root, "personal-claude-settings.json");
+  claudeKit.put(claudeTarget, JSON.stringify({ permissions: { allow: ["Keep"] } }));
+  symlinkSync(claudeTarget, join(claudeKit.claude, "settings.json"));
+  const claudeInstall = claudeKit.install("claude");
+  assert.notEqual(claudeInstall.status, 0);
+  assert.match(claudeInstall.stderr, /symlinked native configuration/);
+  assert.equal(readFileSync(claudeTarget, "utf8"), JSON.stringify({ permissions: { allow: ["Keep"] } }));
+  const claudeUninstall = claudeKit.uninstall();
+  assert.notEqual(claudeUninstall.status, 0);
+  assert.equal(readFileSync(claudeTarget, "utf8"), JSON.stringify({ permissions: { allow: ["Keep"] } }));
+
+  const codexKit = fixture(t, true);
+  const codexTarget = join(codexKit.root, "personal-codex-hooks.json");
+  codexKit.put(codexTarget, JSON.stringify({ hooks: { SessionStart: ["keep"] } }));
+  symlinkSync(codexTarget, join(codexKit.codex, "hooks.json"));
+  const codexInstall = codexKit.install("codex");
+  assert.notEqual(codexInstall.status, 0);
+  assert.match(codexInstall.stderr, /symlinked native configuration/);
+  assert.equal(readFileSync(codexTarget, "utf8"), JSON.stringify({ hooks: { SessionStart: ["keep"] } }));
 });
 
 test("the Kiro agent loads global instructions and uninstalls from its custom directory", (t) => {

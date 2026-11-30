@@ -8,6 +8,16 @@ import { fileURLToPath } from "node:url";
 
 const entry = fileURLToPath(new URL("../../skills/repo-ops/scripts/repo-bootstrap/bootstrap.mjs", import.meta.url));
 
+test("layout inspection errors are reported without a stack trace", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentkit bootstrap "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, ".gitignore"));
+  const result = spawnSync(process.execPath, [entry, "check", "--root", root], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^error: /);
+  assert.doesNotMatch(result.stderr, /at main|file:/);
+});
+
 test("check and apply preserve project content and create the configured skill link", (t) => {
   const root = mkdtempSync(join(tmpdir(), "agentkit bootstrap "));
   t.after(() => rmSync(root, { recursive: true, force: true }));

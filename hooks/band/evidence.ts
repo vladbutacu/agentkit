@@ -53,6 +53,11 @@ export function parseDefs(stdout: string): Map<string, string> {
   return known
 }
 
+export function parseDefinitionScan(exitCode: number, stdout: string): Map<string, string> | undefined {
+  if (exitCode === 0) return parseDefs(stdout)
+  return exitCode === 1 ? new Map() : undefined
+}
+
 // Lines of `after` that `before` did not have: what an edit added.
 export function addedLines(before: string, after: string): string {
   const old = new Set(before.split('\n'))

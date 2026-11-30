@@ -4,7 +4,7 @@ Convert an approved plan into **tickets** with acceptance criteria and blocking 
 
 Use local Markdown by default in the feature workflow. For standalone ticket requests, follow the project's existing tracker and label conventions, or use local Markdown if none are established. Confirm the destination before publishing externally.
 
-Do not include specific file paths or code snippets in a ticket: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim it to the decision-rich parts.
+Do not include specific file paths or code snippets in a ticket. Describe the behavior and acceptance criteria in prose so the ticket remains independent of implementation details.
 
 ## Process
 

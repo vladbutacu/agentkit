@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { commandLine, syncHooks } from "../../src/installer/engineering-wiring.mts";
+import { syncHooks } from "../../src/installer/engineering-wiring.mts";
+import { commandLine } from "../../src/installer/installer-commands.mts";
 
 test("linked and native Codex hooks identify their purpose", () => {
   const expected = {
@@ -52,11 +53,12 @@ test("installer removes its old launcher and leaves foreign commands and matcher
   const command = process.platform === "win32" ? argv.map((part) => `"${part}"`).join(" ")
     : `'${argv[0]}' '${argv[1]}' ${argv[2]}`;
   const legacy = { type: "command", command };
+  const annotatedLegacy = { ...legacy, timeout: 10 };
   const nodeArgv = ["node", join(repository, "hooks", "engineering", "engineering-mode.mjs"), "codex"];
   const formerNode = { type: "command", command: process.platform === "win32"
     ? nodeArgv.map((part) => `"${part}"`).join(" ") : `node '${nodeArgv[1]}' codex` };
   const foreign = { type: "command", command: "echo foreign" };
-  const settings = { hooks: { SessionStart: [{ matcher: "startup", hooks: [legacy, foreign] }, { matcher: "next", hooks: [formerNode] }] } };
+  const settings = { hooks: { SessionStart: [{ matcher: "startup", hooks: [annotatedLegacy, foreign] }, { matcher: "next", hooks: [formerNode] }] } };
 
   syncHooks(settings, "codex", true, repository, launcher);
   const [group, owned] = settings.hooks.SessionStart;

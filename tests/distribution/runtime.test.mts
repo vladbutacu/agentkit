@@ -38,6 +38,10 @@ test("the release build refuses a stale generated runtime", (t) => {
   mkdirSync(runtime, { recursive: true });
   const builder = join(output, "runtime-artifacts.mjs");
   copyFileSync(new URL("../../.typescript-build/src/distribution/runtime-artifacts.mjs", import.meta.url), builder);
+  copyFileSync(new URL("../../.typescript-build/src/distribution/runtime-inventory.mjs", import.meta.url), join(output, "runtime-inventory.mjs"));
+  const updates = join(checkout, ".typescript-build", "src", "installer", "updates");
+  mkdirSync(updates, { recursive: true });
+  copyFileSync(new URL("../../.typescript-build/src/installer/updates/runtime-manifest.mjs", import.meta.url), join(updates, "runtime-manifest.mjs"));
   writeFileSync(join(output, "check-node.mjs"), "new runtime");
   writeFileSync(join(runtime, "check-node.mjs"), "old runtime");
 

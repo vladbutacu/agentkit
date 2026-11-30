@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { spawnOnHost } from "../../hooks/runtime/process.mjs";
-import { isObject } from "./files.mts";
+import { spawnOnHost } from "../../../hooks/runtime/process.mts";
+import { isRecord } from "../../../hooks/runtime/value.mts";
+import { version as parseReleaseVersion } from "./releases.mts";
 
 export type ArchiveRelease = { version: string; digest: string; size: number };
 
 const repository = "VladButacu/agentkit";
 const releases = `https://api.github.com/repos/${repository}/releases`;
 const archive = "agentkit.tar.gz";
-const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const maxArchiveSize = 32 * 1024 * 1024;
 const maxTarSize = 64 * 1024 * 1024;
@@ -64,15 +64,15 @@ async function bytes(response: Response, limit: number): Promise<Buffer> {
 
 async function releaseMetadata(url: URL, fetcher: typeof fetch, expected?: string): Promise<ArchiveRelease> {
   const release: unknown = JSON.parse((await bytes(await fetchReleaseFile(url, fetcher), 2 * 1024 * 1024)).toString());
-  const version = isObject(release) && typeof release.tag_name === "string" && release.tag_name.startsWith("v")
+  const version = isRecord(release) && typeof release.tag_name === "string" && release.tag_name.startsWith("v")
     ? release.tag_name.slice(1) : "";
-  if (!isObject(release) || release.draft !== false || release.prerelease !== false || release.immutable !== true ||
-      !versionPattern.test(version) || (expected !== undefined && version !== expected)) {
+  if (!isRecord(release) || release.draft !== false || release.prerelease !== false || release.immutable !== true ||
+      !parseReleaseVersion(version) || (expected !== undefined && version !== expected)) {
     throw new Error(`GitHub did not return an immutable stable Agentkit release${expected ? ` for v${expected}` : ""}.`);
   }
-  const assets = Array.isArray(release.assets) ? release.assets.filter((value: unknown) => isObject(value) && value.name === archive) : [];
+  const assets = Array.isArray(release.assets) ? release.assets.filter((value: unknown) => isRecord(value) && value.name === archive) : [];
   const asset: unknown = assets[0];
-  if (assets.length !== 1 || !isObject(asset) || asset.state !== "uploaded" || !validSize(asset.size) ||
+  if (assets.length !== 1 || !isRecord(asset) || asset.state !== "uploaded" || !validSize(asset.size) ||
       typeof asset.digest !== "string" || !digestPattern.test(asset.digest)) {
     throw new Error(`Agentkit v${version} does not have a verifiable ${archive} asset.`);
   }
@@ -84,7 +84,7 @@ export function latestArchive(fetcher: typeof fetch = fetch): Promise<ArchiveRel
 }
 
 export async function publishedArchive(version: string, fetcher: typeof fetch = fetch): Promise<ArchiveRelease> {
-  if (!versionPattern.test(version)) throw new Error("Invalid Agentkit release version.");
+  if (!parseReleaseVersion(version)) throw new Error("Invalid Agentkit release version.");
   return releaseMetadata(new URL(`${releases}/tags/v${version}`), fetcher, version);
 }
 
@@ -97,7 +97,15 @@ function tar(directory: string, args: string[]): string {
     throw new Error("Install tar before updating an extracted Agentkit archive.");
   }
   if (result.error || result.status !== 0 || result.stderr.trim()) {
-    throw new Error("Could not read or extract the verified Agentkit archive.");
+    const operation = args.some((argument) => argument.startsWith("-t")) ? "list" : "extract";
+    const diagnostic = result.error
+      ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}`
+      : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ")
+        .replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@")
+        .replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+    throw new Error(`Could not ${operation} the verified Agentkit archive (exit ${result.status ?? -1}): ${diagnostic || "tar reported an error"}.`, {
+      cause: result.error,
+    });
   }
   return result.stdout.replace(/\r?\n$/, "");
 }
@@ -128,7 +136,7 @@ function checkTar(directory: string, file: string): void {
 }
 
 export async function stageArchive(release: ArchiveRelease, directory: string, fetcher: typeof fetch = fetch): Promise<string> {
-  if (!versionPattern.test(release.version) || !digestPattern.test(release.digest) || !validSize(release.size)) {
+  if (!parseReleaseVersion(release.version) || !digestPattern.test(release.digest) || !validSize(release.size)) {
     throw new Error("The Agentkit archive metadata is invalid.");
   }
   const stage = resolve(directory);
@@ -144,16 +152,30 @@ export async function stageArchive(release: ArchiveRelease, directory: string, f
   const file = join(stage, "verified.tar");
   writeFileSync(file, gunzipSync(contents, { maxOutputLength: maxTarSize }), { flag: "wx", mode: 0o600 });
   const root = join(stage, "agentkit");
+  let stagingError: unknown;
   try {
     checkTar(stage, file);
     tar(stage, ["--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "-xkf", file]);
     const manifest: unknown = JSON.parse(readFileSync(join(root, ".codex-plugin", "plugin.json"), "utf8"));
-    if (readFileSync(join(root, ".agentkit-package"), "utf8").trim() !== "agentkit" || !isObject(manifest) ||
+    if (readFileSync(join(root, ".agentkit-package"), "utf8").trim() !== "agentkit" || !isRecord(manifest) ||
         manifest.name !== "agentkit" || manifest.version !== release.version) {
       throw new Error("The archive package version did not match the Agentkit release.");
     }
     return root;
+  } catch (error) {
+    stagingError = error;
+    throw error;
   } finally {
-    rmSync(file, { force: true });
+    try {
+      rmSync(file, { force: true });
+    } catch (cleanupError) {
+      const path = `Could not remove staged Agentkit archive ${file}`;
+      if (stagingError === undefined) throw new Error(`${path}.`, { cause: cleanupError });
+      const detail = (error: unknown) => error instanceof Error ? error.message : String(error);
+      throw new AggregateError(
+        [stagingError, cleanupError],
+        `Could not stage the verified Agentkit archive: ${detail(stagingError)}. ${path}: ${detail(cleanupError)}.`,
+      );
+    }
   }
 }
