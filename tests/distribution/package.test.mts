@@ -78,7 +78,7 @@ test("the staged plugin runs outside the development checkout with only operatio
   }
   const installerBundle = readFileSync(join(destination, "hooks", "runtime", "install.mjs"), "utf8");
   const releaseBundle = readFileSync(join(destination, "hooks", "runtime", "release.mjs"), "utf8");
-  assert.equal(readFileSync(join(destination, "hooks", "runtime", "install-dependencies.json"), "utf8"), "[]\n");
+  assert.equal(readFileSync(join(destination, "hooks", "runtime", "install-dependencies.json"), "utf8").replaceAll("\r\n", "\n"), "[]\n");
   assert.doesNotMatch(installerBundle, /(?:from|import\()\s*["']\.\//);
   assert.doesNotMatch(releaseBundle, /cross-spawn/);
   rmSync(join(destination, "hooks", "runtime", "process.mjs"));

@@ -54,7 +54,7 @@ if (installerDependencies !== undefined) {
   const manifest = `${JSON.stringify(installerDependencies)}\n`;
   const manifestFile = new URL(installerDependencyManifest, checkoutRoot);
   if (write) writeFileSync(manifestFile, manifest, "utf8");
-  else if (!existsSync(manifestFile) || readFileSync(manifestFile, "utf8") !== manifest) {
+  else if (!existsSync(manifestFile) || readFileSync(manifestFile, "utf8").replaceAll("\r\n", "\n") !== manifest) {
     console.error(`${installerDependencyManifest} is out of date. Run npm run build:runtime.`);
     process.exitCode = 1;
   }
