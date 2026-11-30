@@ -512,7 +512,7 @@ var require_cross_spawn = __commonJS({
     var cp = __require("child_process");
     var parse3 = require_parse();
     var enoent = require_enoent();
-    function spawn2(command, args, options2) {
+    function spawn(command, args, options2) {
       const parsed = parse3(command, args, options2);
       const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
       enoent.hookChildProcess(spawned, parsed);
@@ -524,8 +524,8 @@ var require_cross_spawn = __commonJS({
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
       return result;
     }
-    module.exports = spawn2;
-    module.exports.spawn = spawn2;
+    module.exports = spawn;
+    module.exports.spawn = spawn;
     module.exports.sync = spawnSync3;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
@@ -1953,7 +1953,7 @@ function persistDream(files, dream) {
 }
 
 // .typescript-build/src/installer/codex-models.mjs
-import { spawn } from "node:child_process";
+var import_cross_spawn2 = __toESM(require_cross_spawn(), 1);
 import { mkdtempSync as mkdtempSync3, rmSync as rmSync4 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
 import { join as join8 } from "node:path";
@@ -2065,7 +2065,7 @@ async function listCodexModels() {
     let result;
     let timer;
     let forceTimer;
-    const child = spawn("codex", ["app-server"], {
+    const child = (0, import_cross_spawn2.default)("codex", ["app-server"], {
       env: { ...process.env, CODEX_HOME: isolatedHome },
       stdio: ["pipe", "pipe", "ignore"]
     });

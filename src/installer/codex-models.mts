@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import crossSpawn from "cross-spawn";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,9 +35,9 @@ export async function listCodexModels(): Promise<CodexModel[]> {
     let result: CodexModel[] | undefined;
     let timer: NodeJS.Timeout;
     let forceTimer: NodeJS.Timeout | undefined;
-    const child = spawn("codex", ["app-server"], {
+    const child = crossSpawn("codex", ["app-server"], {
       env: { ...process.env, CODEX_HOME: isolatedHome }, stdio: ["pipe", "pipe", "ignore"],
-    });
+    }) as ChildProcessWithoutNullStreams;
     const finish = (models: CodexModel[]) => {
       if (result !== undefined) return;
       result = models;
