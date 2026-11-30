@@ -13,6 +13,7 @@ type EventRow = Pick<TelemetryEvent, "at" | "host" | "session" | "kind"> & {
 const day = 86_400_000;
 const sqliteBusy = 5;
 const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
+const readBudgetMs = 2_000;
 const writeTimeoutMs = 500;
 const retryWait = new Int32Array(new SharedArrayBuffer(4));
 
@@ -124,7 +125,7 @@ function openExistingStore(directory = join(process.env.XDG_STATE_HOME ?? join(h
   const path = join(directory, "telemetry.sqlite");
   if (!lstatIfPresent(path)) return undefined;
   requirePrivateState(path, false);
-  const deadline = performance.now() + openBudgetMs;
+  const deadline = performance.now() + readBudgetMs;
   for (;;) {
     const db = new DatabaseSync(path, { readOnly: true, timeout: writeTimeoutMs });
     let version: unknown;
