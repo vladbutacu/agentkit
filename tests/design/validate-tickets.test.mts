@@ -56,7 +56,7 @@ test("requires an acceptance criterion before the Done marker and returns that a
   const result = validateTickets({ [first]: text });
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.tickets, [{ name: first, body: ticket("01"), blockers: [] }]);
-  const missing = validateTickets({ [first]: text.replace("- [ ] Criterion one\n", "").replace("**Done:", "**Done:") });
+  const missing = validateTickets({ [first]: text.replace("- [ ] Criterion one\n", "") });
   assert.match(missing.problems.join("\n"), /needs at least one acceptance criterion/);
 });
 
