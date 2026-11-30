@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -24,6 +24,11 @@ test("installed prune and dream commands read the configured vault and preserve 
   const scan = invoke("vault-prune.mjs", "candidates");
   assert.equal(scan.status, 0, scan.stderr);
   assert.deepEqual(JSON.parse(scan.stdout).map((note: { note: string }) => note.note), ["Old"]);
+  assert.equal(invoke("vault-prune.mjs", "--unknown-option").status, 2);
+  symlinkSync("Home.md", join(vault, "Home.md"));
+  const failedScan = invoke("vault-prune.mjs", "candidates");
+  assert.equal(failedScan.status, 1);
+  assert.match(failedScan.stderr, /too many levels of symbolic links|ELOOP/i);
   const prepared = invoke("vault-dream.mjs", "prepare");
   assert.equal(prepared.status, 0, prepared.stderr);
   const worktree = JSON.parse(prepared.stdout).vault;

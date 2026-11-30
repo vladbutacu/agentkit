@@ -1,13 +1,13 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import {
-  DREAM_TIME, keptInstructionFiles, requestedPlugins, storedSelection, validateDream,
+  DREAM_TIME, keptInstructionFiles, requestedPlugins, savedDream, storedSelection, validateDream,
   type DreamAnswer, type Manifest, type Runners,
 } from "./choices.mts";
 import { listCodexModels } from "./codex-models.mts";
-import { readJson, resolved } from "./files.mts";
+import { hasCompletedDelivery } from "./delivery.mts";
+import { updateScheduleChoice } from "./updates/schedule.mts";
 import {
-  validateCodexSubagentPreferences, standardCodexEfforts,
+  resolveCodexSubagentChoice,
+  type CodexSubagentAnswer,
   type CodexSubagentPreferences,
 } from "./subagent-preferences.mts";
 import type { InstructionMode } from "./instructions.mts";
@@ -23,7 +23,7 @@ export type WizardStep = Question | { step: "done"; run_with: string[] };
 export type WizardAnswers = {
   tools?: string | null; delivery?: "native" | "links" | null; plugins?: string | null;
   autoUpdate?: boolean; dream?: DreamAnswer | null; instructions?: InstructionMode | null;
-  codexSubagents?: { model?: string | null; reasoningEffort?: string | null } | null;
+  codexSubagents?: CodexSubagentAnswer | null; refreshNative?: boolean;
 };
 
 function option(value: string, label: string): Option {
@@ -89,27 +89,37 @@ export async function nextStep(
     const saved = storedSelection(paths.state);
     selected = new Set(names.filter((name) => saved?.selected.has(name)));
     const unasked = names.filter((name) => !saved?.offered.has(name)).sort();
-    if (unasked.length) {
+    if (unasked.length && (!answers.refreshNative || !saved)) {
       return ask("plugins", "Which optional plugins and features should agentkit install?",
         unasked.map((name) => option(name, manifest[name]?.description ?? "")), "--plugins", false, true);
     }
   }
 
   flags.push("--tools", answers.tools, "--delivery", answers.delivery);
+  if (answers.refreshNative) flags.push("--refresh-native");
+  if (answers.dream && answers.dream.runner !== "none" && !selected.has("obsidian")) {
+    throw new Error("Dream options require the Obsidian plugin. Include obsidian in --plugins or remove dream options.");
+  }
   if (answers.autoUpdate == null) {
-    const savedUpdate = readJson(join(paths.state, "update-schedule.json"));
-    if (savedUpdate.repo === resolved(paths.repo) && typeof savedUpdate.enabled === "boolean") {
-      flags.push(savedUpdate.enabled ? "--auto-update" : "--no-auto-update");
-    } else if (existsSync(join(paths.state, "delivery.json"))) {
+    const savedUpdate = updateScheduleChoice(paths);
+    if (savedUpdate !== undefined) {
+      flags.push(savedUpdate ? "--auto-update" : "--no-auto-update");
+    } else if (hasCompletedDelivery(paths)) {
       flags.push("--no-auto-update");
     } else return ask("auto_update", "Should Agentkit install release updates automatically each day?",
       [option("automatic", "install daily release updates"), option("manual", "update manually")], "--update-mode");
   } else flags.push(answers.autoUpdate ? "--auto-update" : "--no-auto-update");
 
-  if (selected.has("obsidian") && (answers.dream || !existsSync(join(paths.state, "dream.json")))) {
-    const step = dreamSteps(answers.dream ?? {}, available);
-    if (!Array.isArray(step)) return step;
-    flags.push(...step);
+  if (selected.has("obsidian")) {
+    if (answers.dream) {
+      const step = dreamSteps(answers.dream, available);
+      if (!Array.isArray(step)) return step;
+      flags.push(...step);
+    } else if (!savedDream(paths.state, available)) {
+      const step = dreamSteps({}, available);
+      if (!Array.isArray(step)) return step;
+      flags.push(...step);
+    }
   }
   if (answers.instructions) flags.push("--instructions", answers.instructions);
   else {
@@ -124,33 +134,23 @@ export async function nextStep(
 
   if (answers.tools.split(",").includes("codex")) {
     const models = await listCodexModels();
-    const answer = answers.codexSubagents ?? {};
-    const savedPreferences = readJson(join(paths.state, "subagent-preferences.json"));
-    const modelAnswer = answer.model ?? (Object.hasOwn(savedPreferences, "model")
-      ? savedPreferences.model === null ? "inherit" : savedPreferences.model : undefined);
-    const effortAnswer = answer.reasoningEffort ?? (Object.hasOwn(savedPreferences, "reasoningEffort")
-      ? savedPreferences.reasoningEffort === null ? "inherit" : savedPreferences.reasoningEffort : undefined);
-    if (modelAnswer === undefined) {
+    const rawAnswer = answers.codexSubagents;
+    const answer: CodexSubagentAnswer | undefined = rawAnswer ? {
+      ...(typeof rawAnswer.model === "string" ? { model: rawAnswer.model } : {}),
+      ...(typeof rawAnswer.reasoningEffort === "string" ? { reasoningEffort: rawAnswer.reasoningEffort } : {}),
+    } : undefined;
+    const choice = resolveCodexSubagentChoice(paths.state, answer, models, true);
+    if (choice.step === "model") {
       return ask("subagent_model", "Which model should Agentkit's Codex subagents use? Choose inherit or a model id.",
         [option("inherit", "inherit the parent model"), ...models.map((model) => option(model.id, model.label))],
         "--codex-subagent-model", true);
     }
-    if (typeof modelAnswer !== "string") throw new Error("Invalid saved Codex model id");
-    if (effortAnswer !== undefined && typeof effortAnswer !== "string") throw new Error("Invalid saved Codex reasoning effort");
-    const modelId = modelAnswer === "inherit" ? null : modelAnswer;
-    const model = models.find((entry) => entry.id === modelId);
-    validateCodexSubagentPreferences({ model: modelId, reasoningEffort: null }, models);
-    const savedEffortIsUnsupported = answer.reasoningEffort === undefined && effortAnswer !== undefined && effortAnswer !== "inherit" &&
-      model !== undefined && modelAnswer !== (savedPreferences.model ?? "inherit") && !model.efforts.includes(effortAnswer);
-    if (effortAnswer === undefined || savedEffortIsUnsupported) {
-      const efforts = model?.efforts ?? [...standardCodexEfforts];
+    if (choice.step === "effort") {
       return ask("subagent_effort", "Which reasoning effort should Agentkit's Codex subagents use?",
-        [option("inherit", "inherit reasoning effort from the parent"), ...efforts.map((effort) => option(effort, effort))],
+        [option("inherit", "inherit reasoning effort from the parent"), ...choice.efforts.map((effort) => option(effort, effort))],
         "--codex-subagent-effort");
     }
-    const rawEffort = effortAnswer === "inherit" ? null : effortAnswer;
-    const preferences = validateCodexSubagentPreferences({ model: modelId, reasoningEffort: rawEffort }, models);
-    flags.push(...codexSubagentFlags(preferences));
+    flags.push(...codexSubagentFlags(choice.preferences));
   }
   return { step: "done", run_with: flags };
 }

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
+import { isolatedGitEnvironment } from "../git-fixture.mts";
 
 export function put(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
@@ -49,18 +50,21 @@ export function installerFixture(t: TestContext) {
   mkdirSync(home);
   mkdirSync(runtime, { recursive: true });
   copyFileSync(new URL("../../hooks/runtime/install.mjs", import.meta.url), entry);
+  copyFileSync(new URL("../../hooks/runtime/process.mjs", import.meta.url), join(runtime, "process.mjs"));
+  copyFileSync(new URL("../../hooks/runtime/install-dependencies.json", import.meta.url), join(runtime, "install-dependencies.json"));
+  copyFileSync(new URL("../../hooks/claude-mode.json", import.meta.url), join(repo, "hooks", "claude-mode.json"));
+  copyFileSync(new URL("../../hooks/codex-mode.json", import.meta.url), join(repo, "hooks", "codex-mode.json"));
   copyFileSync(new URL("../../.node-version", import.meta.url), join(repo, ".node-version"));
   putJson(manifest, {});
   put(join(repo, "instructions", "global.md"), "Shared instructions\n");
   skill(join(repo, "skills", "example"), "example");
-  const env: NodeJS.ProcessEnv = {
+  const env: NodeJS.ProcessEnv = isolatedGitEnvironment(join(home, "git", "config"), {
     ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude,
     XDG_CONFIG_HOME: config, XDG_STATE_HOME: dirname(state), XDG_DATA_HOME: dirname(data),
     KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
-    GIT_CONFIG_COUNT: "0", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1",
     GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0",
-  };
-  for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG_PARAMETERS", "KIRO_HOME"]) delete env[name];
+  });
+  delete env.KIRO_HOME;
   const git = (folder: string, ...args: string[]) => {
     const result = spawnSync("git", ["-C", folder, ...args], { env, encoding: "utf8" });
     assertSuccess(result);

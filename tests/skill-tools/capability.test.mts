@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { splitCommand } from "../../hooks/runtime/process.mts";
 
 const entry = fileURLToPath(new URL("../../skills/capabilities/scripts/registry/capability.mjs", import.meta.url));
 
@@ -38,6 +39,19 @@ test("lists, finds and inspects capabilities while hiding deprecated entries", (
   assert.match(run("report").stdout, /candidate: 1  verified: 1  deprecated: 1/);
 });
 
+test("registry parser failures use usage status while runtime failures remain errors", (t) => {
+  const { run } = fixture(t);
+  const parsed = run("list", "--unknown");
+  assert.equal(parsed.status, 2);
+  assert.match(parsed.stderr, /unknown option/i);
+  assert.match(parsed.stderr, /--unknown/);
+  const invalidCombination = run("list", "--reviewed");
+  assert.equal(invalidCombination.status, 2);
+  assert.match(invalidCombination.stderr, /usage:/i);
+  assert.equal(run("unknown").status, 2);
+  assert.equal(run("inspect", "missing").status, 1);
+});
+
 test("promotion requires review, rejects secret-looking content, and preserves other bytes", (t) => {
   const { run, add } = fixture(t);
   const command = `"${process.execPath}" -e "process.exit(0)"`;
@@ -51,7 +65,23 @@ test("promotion requires review, rejects secret-looking content, and preserves o
   assert.doesNotMatch(run("find", "deploy").stdout, /deploy/);
 
   add("secret", { command, body: ["AKIA", "IOSFODNN7EXAMPLE"].join("") });
-  assert.match(run("promote", "secret").stdout, /secret-looking material/);
+  const secretOutput = run("promote", "secret").stdout;
+  assert.match(secretOutput, /remove the detected material from candidate files before promoting/);
+  assert.doesNotMatch(secretOutput, /secret:/i);
+});
+
+test("promotion fails before changing status when a selected file cannot be decoded", (t) => {
+  const { run, add } = fixture(t);
+  const candidate = add("unreadable", { command: `"${process.execPath}" -e "process.exit(0)"` });
+  const before = readFileSync(candidate.file);
+  const selectedFile = join(candidate.folder, "notes.txt");
+  writeFileSync(selectedFile, Buffer.from([0xc3, 0x28]));
+
+  const result = run("promote", "unreadable");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Could not scan capability file/);
+  assert.ok(result.stderr.includes(selectedFile), result.stderr);
+  assert.deepEqual(readFileSync(candidate.file), before);
 });
 
 test("test commands do not invoke a shell and failed or absent tests block promotion", (t) => {
@@ -60,10 +90,39 @@ test("test commands do not invoke a shell and failed or absent tests block promo
   assert.match(run("test", "missing").stdout, /no tests under tests\//);
   assert.equal(run("promote", "missing").status, 1);
   const bad = add("broken", { command: `"${process.execPath}" -e "process.exit(3)"` });
-  assert.match(run("promote", "broken").stdout, /promotion blocked, exit 3/);
+  assert.match(run("promote", "broken").stdout, /promotion blocked, failed \(exit 3\)/);
   assert.match(readFileSync(bad.file, "utf8"), /status: candidate/);
   add("quoted", { command: `"${process.execPath}" -e "if (process.argv[1] !== 'quoted value') process.exit(1)" "quoted value"` });
   assert.equal(run("test", "quoted").status, 0);
+});
+
+test("capability test output never reaches the CLI when test commands print secrets", (t) => {
+  const { run, add } = fixture(t);
+  const command = `"${process.execPath}" -e "console.log(process.env.AGENTKIT_TEST_SENTINEL)"`;
+  const { file } = add("quiet-output", { effects: "beyond-repo", command });
+  const sentinel = "synthetic-output-secret-93d0f4";
+  const previous = process.env.AGENTKIT_TEST_SENTINEL;
+  process.env.AGENTKIT_TEST_SENTINEL = sentinel;
+  try {
+    const tested = run("test", "quiet-output");
+    assert.equal(tested.status, 0);
+    assert.doesNotMatch(tested.stdout + tested.stderr, new RegExp(sentinel));
+    const promoted = run("promote", "quiet-output", "--reviewed");
+    assert.equal(promoted.status, 0);
+    assert.doesNotMatch(promoted.stdout + promoted.stderr, new RegExp(sentinel));
+    assert.match(readFileSync(file, "utf8"), /status: verified/);
+  } finally {
+    if (previous === undefined) delete process.env.AGENTKIT_TEST_SENTINEL;
+    else process.env.AGENTKIT_TEST_SENTINEL = previous;
+  }
+});
+
+test("capability and runtime commands share quote concatenation on each platform", () => {
+  for (const windows of [false, true]) {
+    assert.deepEqual(splitCommand('"ab"cd "two words"', windows), ["abcd", "two words"]);
+    assert.deepEqual(splitCommand('runner --label="two words"', windows), ["runner", "--label=two words"]);
+    assert.deepEqual(splitCommand('runner "--label=two words"', windows), ["runner", "--label=two words"]);
+  }
 });
 
 test("the default invokes unittest for a project's Python suite", (t) => {
@@ -88,5 +147,5 @@ test("the default invokes unittest for a project's Python suite", (t) => {
   const result = spawnSync(process.execPath, ["--import", preload, entry, "--root", root, "promote", "legacy"],
     { encoding: "utf8", env });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /legacy: verified \(OK\)/);
+  assert.match(result.stdout, /legacy: verified \(passed\)/);
 });

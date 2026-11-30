@@ -1,16 +1,18 @@
 import { join, sep } from "node:path";
-import { commandLine } from "./engineering-wiring.mts";
-import { isObject, present, readJson, type InstallerFiles, type JsonObject } from "./files.mts";
-import type { InstallPaths } from "./paths.mts";
+import { commandLine } from "../../installer-commands.mts";
+import { present, readJson, type InstallerFiles, type JsonObject } from "../../files.mts";
+import { isRecord } from "../../../../hooks/runtime/value.mts";
+import type { InstallPaths } from "../../paths.mts";
 
 const engineeringEvents = ["sessionStart", "beforeSubmitPrompt"];
 const telemetryEvents = [...engineeringEvents, "sessionEnd", "stop", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop"];
 
 export function syncCursorHooks(writer: InstallerFiles, paths: InstallPaths, enabled: boolean): void {
   const path = join(paths.tools.cursor, "hooks.json");
+  writer.validateNativePath(path, paths.tools.cursor);
   if (!enabled && !present(path)) return;
   const settings = readJson(path);
-  if (settings.hooks !== undefined && !isObject(settings.hooks)) throw new Error("Invalid Cursor hooks configuration");
+  if (settings.hooks !== undefined && !isRecord(settings.hooks)) throw new Error("Invalid Cursor hooks configuration");
   const hooks: JsonObject = { ...settings.hooks };
   const entry = join("hooks", "engineering", "engineering-mode.mjs");
   const recorder = join("hooks", "telemetry", "record.mjs");
@@ -19,7 +21,7 @@ export function syncCursorHooks(writer: InstallerFiles, paths: InstallPaths, ena
   const record = commandLine([process.execPath, join(paths.repo, recorder), ...args]);
   const suffix = ` ${commandLine(args)}`;
   const owns = (hook: unknown) => {
-    if (!isObject(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix)) return false;
+    if (!isRecord(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix)) return false;
     const executablePath = hook.command.slice(0, -suffix.length).replace(/["']$/, "");
     return [entry, recorder].some((script) => executablePath.endsWith(`${sep}${script}`));
   };
@@ -37,7 +39,7 @@ export function syncCursorHooks(writer: InstallerFiles, paths: InstallPaths, ena
     else delete hooks[event];
   }
 
-  if (changed) writer.writeJson(path, { ...settings, version: settings.version ?? 1, hooks });
+  if (changed) writer.writeJson(path, { ...settings, version: settings.version ?? 1, hooks }, paths.tools.cursor);
 }
 
 export function syncCursorDashboard(writer: InstallerFiles, paths: InstallPaths, enabled: boolean): void {
@@ -52,5 +54,5 @@ export function syncCursorDashboard(writer: InstallerFiles, paths: InstallPaths,
     console.log(`PENDING: Keeping the existing Cursor extension at ${target}`);
     return;
   }
-  writer.syncLink(target, source);
+  writer.syncManagedTarget(target, source);
 }

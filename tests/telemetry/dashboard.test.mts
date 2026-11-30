@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { get } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { startDashboard } from "../../hooks/telemetry/dashboard.mts";
-import { writeEvents, type TelemetryEvent } from "../../hooks/telemetry/store.mts";
+import { browserCommand, dashboardMode, startDashboard } from "../../hooks/telemetry/dashboard.mts";
+import { setRetention, writeEvents } from "../../hooks/telemetry/store.mts";
+import type { TelemetryEvent } from "../../hooks/telemetry/contracts.mts";
 
 const day = 86_400_000;
 const now = Date.now();
@@ -13,6 +15,23 @@ const started = now - 1_000;
 const session = "4c24be2dc0a31d32";
 const codex = { host: "codex", session } as const;
 const claude = { host: "claude", session } as const;
+
+test("dashboard browser dispatch covers macOS, Linux and Windows arguments", () => {
+  const url = "http://127.0.0.1:4321/#token";
+  assert.deepEqual(browserCommand("darwin", url), ["open", url]);
+  assert.deepEqual(browserCommand("linux", url), ["xdg-open", url]);
+  assert.deepEqual(browserCommand("win32", url), ["rundll32.exe", "url.dll,FileProtocolHandler", url]);
+});
+
+test("dashboard accepts only complete supported command lines", () => {
+  assert.equal(dashboardMode([], false), "foreground");
+  assert.equal(dashboardMode(["--status"], false), "status");
+  assert.equal(dashboardMode(["--open"], false), "open");
+  assert.equal(dashboardMode(["--background"], true), "background");
+  assert.throws(() => dashboardMode(["--stats"], false), /usage:/);
+  assert.throws(() => dashboardMode(["--status", "extra"], false), /usage:/);
+  assert.throws(() => dashboardMode(["--background"], false), /usage:/);
+});
 
 async function dashboard(t: TestContext, events: readonly TelemetryEvent[] = []) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit telemetry "));
@@ -39,7 +58,7 @@ test("the dashboard serves bundled assets and requires a local capability for da
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
   assert.match(await page.text(), /Agentkit activity/);
-  for (const file of ["dashboard.css", "dashboard-client.js"]) {
+  for (const file of ["dashboard.css", "dashboard-client.js", "contracts.mjs"]) {
     assert.equal((await request(`/${file}`)).status, 200);
   }
 
@@ -96,6 +115,97 @@ test("overview and session drill-down filter events and preserve metric evidence
   assert.equal((await request(`/api/session?host=claude&session=unobserved`)).status, 404);
 });
 
+test("session detail accepts every session ID returned by the overview", async (t) => {
+  const ids = ["editor/session", ""];
+  const { request } = await dashboard(t, ids.map((id, at) => ({ host: "codex", session: id, kind: "tool", at, phase: "end" } as const)));
+  const overview = await (await request("/api/overview?host=codex&range=all")).json() as { sessions: { session: string }[] };
+  assert.deepEqual(overview.sessions.map(({ session: id }) => id).sort(), ids.slice().sort());
+  for (const id of overview.sessions.map(({ session: value }) => value)) {
+    const response = await request(`/api/session?host=codex&session=${encodeURIComponent(id)}&range=all`);
+    assert.equal(response.status, 200, id);
+  }
+  assert.equal((await request("/api/session?host=codex&range=all")).status, 400);
+});
+
+test("overview token totals become unavailable when valid samples exceed safe precision", async (t) => {
+  const { request } = await dashboard(t, [
+    { host: "codex", session: "large", kind: "turn", phase: "end", at: started, tokens: Number.MAX_SAFE_INTEGER },
+    { host: "codex", session: "large", kind: "turn", phase: "end", at: started + 1, tokens: 1 },
+  ]);
+  const overview = await (await request("/api/overview?host=codex&range=all")).json() as {
+    performance: { tokens: number | null; tokenSamples: number };
+  };
+  assert.deepEqual(overview.performance, {
+    turns: 2, timedTurns: 0, tools: 0, failures: 0, knownToolOutcomes: 0, tokens: null, tokenSamples: 2, medianTurnMs: null,
+  });
+});
+
+test("legacy invalid telemetry fields do not poison session or overview responses", async (t) => {
+  const { request, stateDirectory } = await dashboard(t, [
+    { ...codex, kind: "turn", phase: "end", at: started, durationMs: 20, tokens: 10 },
+    { ...codex, kind: "turn", phase: "end", at: started + 1, durationMs: 30, tokens: 5 },
+  ]);
+  const db = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
+  db.prepare("UPDATE events SET at = -1, duration_ms = -4, tokens = -3 WHERE at = ?").run(started);
+  db.close();
+
+  const response = await request(`/api/session?host=codex&session=${session}&range=all`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    events: [{ at: started + 1, kind: "turn", phase: "end", durationMs: 30, tokens: 5 }],
+    page: 0, pageSize: 100, hasOlder: false, hasNewer: false,
+  });
+  const overview = await (await request("/api/overview?range=all")).json();
+  assert.deepEqual(overview.performance, {
+    turns: 1, timedTurns: 1, medianTurnMs: 30, tools: 0, failures: 0, knownToolOutcomes: 0,
+    tokens: 5, tokenSamples: 1,
+  });
+});
+
+test("session paging clamps to the oldest page and reports older-page availability", async (t) => {
+  const session = "many-events";
+  const events = Array.from({ length: 235 }, (_, at): TelemetryEvent => ({
+    host: "codex", session, kind: "tool", phase: "end", name: "shell", at,
+  }));
+  const { request } = await dashboard(t, events);
+  const response = await request(`/api/session?host=codex&session=${session}&range=all&page=99`);
+  const page = await response.json() as {
+    page: number; pageSize: number; hasOlder: boolean; hasNewer: boolean; events: TelemetryEvent[];
+  };
+  assert.equal(page.page, 2);
+  assert.equal(page.pageSize, 100);
+  assert.equal(page.hasOlder, false);
+  assert.equal(page.hasNewer, true);
+  assert.equal(page.events.length, 35);
+  assert.equal(page.events[0]?.at, 0);
+  assert.equal(page.events.at(-1)?.at, 34);
+  const last = await (await request(`/api/session?host=codex&session=${session}&range=all&page=2`)).json() as typeof page;
+  assert.deepEqual(page, last);
+  const first = await (await request(`/api/session?host=codex&session=${session}&range=all&page=0`)).json() as typeof page;
+  assert.equal(first.hasOlder, true);
+  assert.equal(first.hasNewer, false);
+});
+
+test("overview pagination reports the same navigation metadata as session timelines", async (t) => {
+  const events = Array.from({ length: 25 }, (_, index): TelemetryEvent => ({
+    host: "codex", session: `session-${index}`, kind: "tool", phase: "end", name: "shell", at: index,
+  }));
+  const { request } = await dashboard(t, events);
+  const first = await (await request("/api/overview?range=all&page=0")).json() as {
+    page: number; pageSize: number; hasOlder: boolean; hasNewer: boolean; counts: { sessions: number };
+  };
+  assert.equal(first.counts.sessions, 25);
+  assert.deepEqual(
+    { page: first.page, pageSize: first.pageSize, hasOlder: first.hasOlder, hasNewer: first.hasNewer },
+    { page: 0, pageSize: 12, hasOlder: true, hasNewer: false },
+  );
+  const middle = await (await request("/api/overview?range=all&page=1")).json() as typeof first;
+  assert.deepEqual(
+    { page: middle.page, pageSize: middle.pageSize, hasOlder: middle.hasOlder, hasNewer: middle.hasNewer },
+    { page: 1, pageSize: 12, hasOlder: true, hasNewer: true },
+  );
+});
+
 test("retention stays indefinite until saved and immediately prunes expired events", async (t) => {
   const { request, stateDirectory } = await dashboard(t, [
     { ...codex, kind: "skill-access", name: "engineering", at: started - 100 * day },
@@ -103,16 +213,19 @@ test("retention stays indefinite until saved and immediately prunes expired even
   ]);
   assert.deepEqual(await (await request("/api/settings")).json(), { retentionDays: null });
   const count = async () => (await (await request("/api/overview?range=all")).json()).actions.length;
-  const save = (retentionDays: unknown, origin?: string) => request("/api/settings", {
+  const save = (retentionDays: unknown, origin?: string, contentType = "application/json") => request("/api/settings", {
     method: "PUT",
-    headers: { "content-type": "application/json", ...(origin ? { origin } : {}) },
+    headers: { "content-type": contentType, ...(origin ? { origin } : {}) },
     body: JSON.stringify({ retentionDays }),
   });
 
   assert.equal(await count(), 2);
   assert.equal((await save(30, "https://example.invalid")).status, 403);
   assert.equal((await save(-1)).status, 400);
+  assert.equal((await save(0)).status, 400);
   assert.equal((await save(1.5)).status, 400);
+  assert.equal((await save("30")).status, 400);
+  assert.equal((await save(Number.MAX_SAFE_INTEGER + 1)).status, 400);
   assert.equal(await count(), 2);
   assert.deepEqual(await (await save(30)).json(), { retentionDays: 30 });
   assert.equal(await count(), 1);
@@ -126,4 +239,20 @@ test("retention stays indefinite until saved and immediately prunes expired even
   assert.deepEqual(await persisted.json(), { retentionDays: 30 });
   assert.deepEqual(await (await save(null)).json(), { retentionDays: null });
   assert.equal(await count(), 1);
+  assert.deepEqual(await (await save(30, undefined, "application/json; charset=utf-8")).json(), { retentionDays: 30 });
+});
+
+test("stored retention values round-trip through settings up to the safe integer limit", async (t) => {
+  const { request, stateDirectory } = await dashboard(t);
+  for (const retentionDays of [100_000_000, Number.MAX_SAFE_INTEGER]) {
+    setRetention(retentionDays, stateDirectory);
+    const settings = await (await request("/api/settings")).json();
+    assert.deepEqual(settings, { retentionDays });
+    const saved = await request("/api/settings", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(settings),
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(await saved.json(), settings);
+    assert.deepEqual(await (await request("/api/settings")).json(), settings);
+  }
 });

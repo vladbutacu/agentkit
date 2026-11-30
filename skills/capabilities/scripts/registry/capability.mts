@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { inspect, parseArgs } from "node:util";
+import { splitCommand } from "../../../../hooks/runtime/process.mjs";
 
 const statuses = ["candidate", "verified", "deprecated"] as const;
 const sideEffects = ["read-only", "repo-write", "beyond-repo"];
@@ -99,44 +100,12 @@ function containsSecret(path: string): boolean {
     const file = join(entry.parentPath, entry.name);
     if (binaryExtensions.has(extname(file).toLowerCase())) continue;
     if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
-    try {
-      if (secretPatterns.some((pattern) => pattern.test(readText(file)))) return true;
-    } catch { continue; }
+    let text: string;
+    try { text = readText(file); }
+    catch (error) { throw new Error(`Could not scan capability file ${file}`, { cause: error }); }
+    if (secretPatterns.some((pattern) => pattern.test(text))) return true;
   }
   return false;
-}
-
-function splitCommand(command: string, windows = process.platform === "win32"): string[] {
-  const args: string[] = [];
-  let token = "";
-  let quote = "";
-  let started = false;
-  for (let i = 0; i < command.length; i += 1) {
-    const letter = command.charAt(i);
-    const next = command.charAt(i + 1);
-    if (quote) {
-      if (letter === quote) quote = "";
-      else if (!windows && quote === '"' && letter === "\\" && (next === '"' || next === "\\")) {
-        token += next;
-        i += 1;
-      } else token += letter;
-    } else if (/[ \t\r\n]/.test(letter)) {
-      if (started) args.push(token);
-      token = "";
-      started = false;
-    } else {
-      started = true;
-      if (letter === "'" || letter === '"') quote = letter;
-      else if (!windows && letter === "\\") {
-        if (!next) throw new Error("no escaped character");
-        token += next;
-        i += 1;
-      } else token += letter;
-    }
-  }
-  if (quote) throw new Error("no closing quotation");
-  if (started) args.push(token);
-  return args;
 }
 
 function hasPythonTests(path: string): boolean {
@@ -157,19 +126,29 @@ function runTests(cap: Capability): { ok: boolean; detail: string } {
   const [program, ...options] = args;
   if (!program) return { ok: false, detail: "empty test-command" };
   const run = spawnSync(program, options, { cwd: cap.testCommand ? cap.path : undefined, encoding: "utf8" });
-  if (run.error) return { ok: false, detail: run.error.message };
-  const tail = (run.stderr + run.stdout).trim().split(/\r?\n/).at(-1);
-  return { ok: run.status === 0, detail: tail || `exit ${run.status ?? run.signal}` };
+  if (run.error) {
+    const code = (run.error as NodeJS.ErrnoException).code;
+    return { ok: false, detail: `could not start test command (${code ?? "unknown error"})` };
+  }
+  const detail = run.status === 0 ? "passed" : run.signal ? `failed (signal ${run.signal})` : `failed (exit ${run.status ?? "unknown"})`;
+  return { ok: run.status === 0, detail };
 }
 
 function main(args: string[]): number {
   const usage = "usage: capability.mjs [--root PATH] {list,find,inspect,test,promote,disable,report}";
-  const { positionals: [command, name, ...extra], values } = parseArgs({
-    args, allowPositionals: true, options: {
-      root: { type: "string", default: "." }, all: { type: "boolean" }, reviewed: { type: "boolean" },
-      help: { type: "boolean", short: "h" },
-    },
-  });
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args, allowPositionals: true, options: {
+        root: { type: "string", default: "." }, all: { type: "boolean" }, reviewed: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+    });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 2;
+  }
+  const { positionals: [command, name, ...extra], values } = parsed;
   if (values.help) { console.log(usage); return 0; }
   if (!command || extra.length || values.all && command !== "list" || values.reviewed && command !== "promote") {
     console.error(usage);
@@ -233,7 +212,7 @@ function main(args: string[]): number {
     return 1;
   }
   if (containsSecret(path)) {
-    console.log(`${cap.name}: secret-looking material in the capability folder; find and remove it before promoting`);
+    console.log("Promotion blocked: remove the detected material from candidate files before promoting.");
     return 1;
   }
   const { ok, detail } = runTests(cap);

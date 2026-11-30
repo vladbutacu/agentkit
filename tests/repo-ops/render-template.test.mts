@@ -4,13 +4,22 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { EOL, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const renderer = fileURLToPath(new URL("../../skills/repo-ops/scripts/render-template.mjs", import.meta.url));
 
 function run(...args: string[]) {
   return spawnSync(process.execPath, [renderer, ...args], { encoding: "utf8" });
 }
+
+test("importing the template renderer does not run its CLI", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(renderer).href)})`], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+});
 
 test("lists sorted values for the selected family and exact template name", () => {
   const cases = [
@@ -52,12 +61,12 @@ test("renders known and custom Git hosts and honors explicit values", (t) => {
   assert.match(readFileSync(output, "utf8"), /"Bug Tracker" = "https:\/\/example.test\/acme\?x=y\/support"/);
 
   const missing = run(...args, "--set", "GIT_HOST=other");
-  assert.equal(missing.status, 1);
+  assert.equal(missing.status, 2);
   assert.match(missing.stderr, /missing: \['ISSUES_SUFFIX'\]; unused: \[\]/);
   assert.match(readFileSync(output, "utf8"), /y\/support"/);
 
   const unknown = run(...args, "--set", "GIT_HOST=__proto__");
-  assert.equal(unknown.status, 1);
+  assert.equal(unknown.status, 2);
   assert.match(unknown.stderr, /unknown GIT_HOST: __proto__\. Expected one of gitlab, github, bitbucket, other/);
 });
 
@@ -68,7 +77,7 @@ test("rejects missing, unused, duplicate and malformed settings before writing",
   const args = ["makefile", "render", "python-service", "--out", output];
 
   const incomplete = run(...args, "--set", "SERVICE_SLUG=project", "--set", "TYPO=wrong");
-  assert.equal(incomplete.status, 1);
+  assert.equal(incomplete.status, 2);
   assert.match(incomplete.stderr, /missing: \['SERVICE_PORT', 'VENV_PROMPT'\]; unused: \['TYPO'\]/);
   const invalidSettings = [
     [["NO_EQUALS"], /expected KEY=VALUE, got: NO_EQUALS/],
@@ -77,7 +86,7 @@ test("rejects missing, unused, duplicate and malformed settings before writing",
   ] as const;
   for (const [pairs, expected] of invalidSettings) {
     const rejected = run(...args, ...pairs.flatMap((pair) => ["--set", pair]));
-    assert.equal(rejected.status, 1);
+    assert.equal(rejected.status, 2);
     assert.match(rejected.stderr, expected);
   }
   assert.equal(existsSync(output), false);

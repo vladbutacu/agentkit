@@ -1,59 +1,43 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-const runtimeArtifacts: readonly (readonly [string, string, boolean?])[] = [
-  ["src/distribution/check-node.mjs", "hooks/runtime/check-node.mjs"],
-  ["hooks/runtime/process.mjs", "hooks/runtime/process.mjs", true],
-  ["hooks/runtime/prose-instruction.mjs", "hooks/runtime/prose-instruction.mjs"],
-  ["skills/design/scripts/to-tickets/validate-tickets.mjs", "skills/design/scripts/to-tickets/validate-tickets.mjs"],
-  ["skills/repo-ops/scripts/render-template.mjs", "skills/repo-ops/scripts/render-template.mjs"],
-  ["skills/repo-ops/scripts/scratch-cleanup.mjs", "skills/repo-ops/scripts/scratch-cleanup.mjs"],
-  ["src/installer/release.mjs", "hooks/runtime/release.mjs", true],
-  ["hooks/engineering/engineering-mode.mjs", "hooks/engineering/engineering-mode.mjs"],
-  ["hooks/engineering/kiro-mode.mjs", "hooks/engineering/kiro-mode.mjs"],
-  ["hooks/kilo/server.mjs", "hooks/kilo/server.mjs"],
-  ["hooks/telemetry/store.mjs", "hooks/telemetry/store.mjs"],
-  ["hooks/telemetry/record.mjs", "hooks/telemetry/record.mjs"],
-  ["hooks/telemetry/dashboard.mjs", "hooks/telemetry/dashboard.mjs"],
-  ["hooks/engineering/session-stats.mjs", "hooks/engineering/session-stats.mjs"],
-  ["hooks/band/stats.mjs", "hooks/band/stats.mjs"],
-  ["hooks/opencode/server.js", "hooks/opencode/server.js"],
-  ["hooks/opencode/session-stats.mjs", "hooks/opencode/session-stats.mjs"],
-  ["skills/frontend/scripts/upstreams/upstreams.mjs", "skills/frontend/scripts/upstreams/upstreams.mjs"],
-  ["skills/repo-ops/scripts/repo-bootstrap/bootstrap.mjs", "skills/repo-ops/scripts/repo-bootstrap/bootstrap.mjs"],
-  ["src/installer/install.mjs", "hooks/runtime/install.mjs", true],
-  ["src/engineering/ticket-execution.mjs", "hooks/runtime/ticket-execution.mjs", true],
-  ["skills/capabilities/scripts/registry/capability.mjs", "skills/capabilities/scripts/registry/capability.mjs"],
-  ["skills/writing/scripts/prose/unslop_lint.mjs", "skills/writing/scripts/prose/unslop_lint.mjs"],
-  ["skills/writing/scripts/prose/unslop_data.mjs", "skills/writing/scripts/prose/unslop_data.mjs"],
-  ["features/obsidian/scripts/vault.mjs", "features/obsidian/scripts/vault.mjs"],
-  ["features/obsidian/scripts/vault-sessions.mjs", "features/obsidian/scripts/vault-sessions.mjs"],
-  ["features/obsidian/scripts/vault-dream.mjs", "features/obsidian/scripts/vault-dream.mjs"],
-  ["features/obsidian/scripts/vault-prune.mjs", "features/obsidian/scripts/vault-prune.mjs"],
-];
+import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mjs";
+import { runtimeArtifacts } from "./runtime-inventory.mjs";
 
 const compiledRoot = new URL("../../", import.meta.url);
 const checkoutRoot = new URL("../", compiledRoot);
 const write = process.argv[2] === "--write";
+let installerDependencies: string[] | undefined;
 
-for (const [compiledPath, runtimePath, bundle] of runtimeArtifacts) {
+for (const [compiledPath, runtimePath, bundle, external] of runtimeArtifacts) {
   const compiled = new URL(compiledPath, compiledRoot);
   const runtime = new URL(runtimePath, checkoutRoot);
   let contents = readFileSync(compiled, "utf8");
   if (bundle) {
-    const { buildSync } = await import("esbuild");
-    const output = buildSync({
+    const { build } = await import("esbuild");
+    const result = await build({
       absWorkingDir: fileURLToPath(checkoutRoot),
       entryPoints: [fileURLToPath(compiled)],
+      external,
       bundle: true,
+      metafile: true,
       format: "esm",
       platform: "node",
       target: "node26",
       banner: { js: 'import { createRequire as requireForBundle } from "node:module"; const require = requireForBundle(import.meta.url);' },
       write: false,
-    }).outputFiles[0];
+    });
+    const output = result.outputFiles[0];
     if (!output) throw new Error(`No bundle produced for ${compiledPath}`);
     contents = output.text;
+    if (runtimePath === "hooks/runtime/install.mjs") {
+      const metadata = Object.values(result.metafile.outputs).find((item) => item.entryPoint?.endsWith("src/installer/install.mjs"));
+      if (!metadata) throw new Error("No installer bundle metadata produced");
+      const externalDependencies = metadata.imports.filter((item) => item.external && item.path.startsWith("."));
+      if (externalDependencies.length) {
+        throw new Error(`Installer bundle must be self-contained: ${externalDependencies.map(({ path }) => path).join(", ")}`);
+      }
+      installerDependencies = [];
+    }
   }
   contents = contents.replaceAll("\r\n", "\n");
   if (write) {
@@ -64,4 +48,16 @@ for (const [compiledPath, runtimePath, bundle] of runtimeArtifacts) {
     process.exitCode = 1;
     break;
   }
+}
+
+if (installerDependencies !== undefined) {
+  const manifest = `${JSON.stringify(installerDependencies)}\n`;
+  const manifestFile = new URL(installerDependencyManifest, checkoutRoot);
+  if (write) writeFileSync(manifestFile, manifest, "utf8");
+  else if (!existsSync(manifestFile) || readFileSync(manifestFile, "utf8").replaceAll("\r\n", "\n") !== manifest) {
+    console.error(`${installerDependencyManifest} is out of date. Run npm run build:runtime.`);
+    process.exitCode = 1;
+  }
+} else if (process.exitCode === undefined && write) {
+  throw new Error("Installer dependency manifest was not generated");
 }

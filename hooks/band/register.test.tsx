@@ -44,6 +44,7 @@ test('opens the Agentkit dashboard only when its button is pressed', async ($, o
 })
 
 test('captures completed turns and distinguishes tests from test text', async ($, on) => {
+  on('session.id', () => ({ value: 'test-session' }))
   on('session.repo', () => ({ value: { root: '/repo' } }) as never)
   on('session.turns', () => ({ value: 2 }))
   on('session.usage', () => ({ value: { cost: { usd: 0.75 } } }) as never)

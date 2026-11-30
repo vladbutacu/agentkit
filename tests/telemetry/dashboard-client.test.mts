@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { startDashboard } from "../../hooks/telemetry/dashboard.mts";
+import { startDashboardClient } from "../../hooks/telemetry/dashboard-client.js";
+import { isOverviewResponse, isSessionResponse } from "../../hooks/telemetry/contracts.mts";
+import { writeEvents } from "../../hooks/telemetry/store.mts";
+
+test("overview response rejects invalid counters", () => {
+  const valid = {
+    counts: { sessions: 1, skills: 2, commands: 3, subagents: 4 },
+    skillOrigins: { manual: 1, agent: 1, unknown: 0 },
+    agentSkillHost: null,
+    performance: { turns: 1, timedTurns: 1, tools: 1, failures: 0, knownToolOutcomes: 1, tokens: 5, tokenSamples: 1, medianTurnMs: 2.5 },
+    series: [{ at: 0, count: 1 }], intervalDays: 1, page: 0, pageSize: 12, hasOlder: false, hasNewer: false,
+    sessions: [{ host: "claude", session: "session", first: 0, last: 1, turns: 1, actions: 1 }],
+    actions: [{ kind: "skill", name: "example", count: 1, origins: { manual: 1, agent: 0, unknown: 0 } }],
+  };
+  assert.equal(isOverviewResponse(valid), true);
+  assert.equal(isOverviewResponse({ ...valid, counts: { ...valid.counts, sessions: -1 } }), false);
+  assert.equal(isOverviewResponse({ ...valid, performance: { ...valid.performance, tokens: 1.5 } }), false);
+  assert.equal(isOverviewResponse({ ...valid, performance: { ...valid.performance, tokens: null } }), true);
+  assert.equal(isOverviewResponse({ ...valid, series: [{ at: 8_640_000_000_000_001, count: 1 }] }), false);
+  assert.equal(isOverviewResponse({ ...valid, sessions: [{ ...valid.sessions[0], last: 8_640_000_000_000_001 }] }), false);
+  assert.equal(isOverviewResponse({ ...valid, actions: [{ ...valid.actions[0], count: -1 }] }), false);
+  const session = { events: [{ at: 0, kind: "turn" }], page: 0, pageSize: 1, hasOlder: false, hasNewer: false };
+  assert.equal(isSessionResponse(session), true);
+  assert.equal(isSessionResponse({ ...session, events: [{ at: 8_640_000_000_000_001, kind: "turn" }] }), false);
+});
+
+class Element {
+  readonly listeners = new Map<string, ((event: any) => unknown)[]>();
+  readonly classList = { toggle() {} };
+  readonly style = { setProperty() {} };
+  readonly dataset: Record<string, string> = {};
+  private currentValue = "";
+  valueAsNumber = Number.NaN;
+  disabled = false;
+  hidden = false;
+  open = false;
+  required = false;
+  textContent = "";
+  children: unknown[] = [];
+
+  get value(): string { return this.currentValue; }
+  set value(value: string | number) { this.currentValue = String(value); }
+
+  addEventListener(name: string, listener: (event: any) => unknown): void {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+  }
+  querySelector(selector: string): Element {
+    if (selector !== "[data-close]" && selector !== '[value="agent"]') throw new Error(`Unexpected selector: ${selector}`);
+    return new Element();
+  }
+  setAttribute(): void {}
+  append(...children: unknown[]): void { this.children.push(...children); }
+  replaceChildren(...children: unknown[]): void { this.children = children; }
+  contains(): boolean { return false; }
+  checkValidity(): boolean { return true; }
+  showModal(): void { this.open = true; }
+  close(): void {
+    this.open = false;
+    for (const listener of this.listeners.get("close") ?? []) listener({});
+  }
+  async emit(name: string, event: any = {}): Promise<void> {
+    for (const listener of this.listeners.get(name) ?? []) await listener(event);
+  }
+}
+
+function loadClient(
+  document: object, location: { hash: string; href: string }, fetch: (path: string, options?: RequestInit) => Promise<Response>,
+): () => void {
+  return startDashboardClient({
+    document: document as Document,
+    location: location as Location,
+    fetch: fetch as typeof globalThis.fetch,
+    setInterval: () => 0,
+    clearInterval: () => {},
+  });
+}
+
+test("served dashboard controls use the authenticated settings endpoint and ignore stale reads", async (t: TestContext) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit dashboard client "));
+  const dashboard = await startDashboard({ stateDirectory });
+  t.after(async () => {
+    await dashboard.close();
+    await rm(stateDirectory, { recursive: true, force: true });
+  });
+  const url = new URL(dashboard.url);
+  const networkFetch = globalThis.fetch.bind(globalThis);
+  const token = url.hash.slice(1);
+  const authorize = (path: string, options: RequestInit = {}) => networkFetch(new URL(path, url), {
+    ...options, headers: { authorization: `Bearer ${token}`, ...options.headers },
+  });
+  await authorize("/api/settings", {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ retentionDays: 7 }),
+  });
+  const html = await (await networkFetch(dashboard.url)).text();
+  assert.match(html, /id="retention-days"[^>]*max="9007199254740991"/);
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+  const elements = new Map<string, Element>();
+  const get = (id: string) => {
+    if (!ids.has(id)) throw new Error(`Dashboard references missing control id: ${id}`);
+    const existing = elements.get(id);
+    if (existing) return existing;
+    const created = new Element();
+    elements.set(id, created);
+    return created;
+  };
+  let firstSettingsRead: ((response: Response) => void) | undefined;
+  let reads = 0;
+  let malformedSettings = false;
+  const fetch = async (path: string, options: RequestInit = {}) => {
+    if (path === "/api/settings" && malformedSettings) {
+      return { ok: true, status: 200, json: async () => ({ retentionDays: "invalid" }) } as Response;
+    }
+    if (path === "/api/settings" && options.method !== "PUT") {
+      if (++reads === 1) return new Promise<Response>((resolve) => { firstSettingsRead = resolve; });
+    }
+    return networkFetch(new URL(path, url), options);
+  };
+  const document = {
+    hidden: false,
+    activeElement: null,
+    getElementById: get,
+    createElement: () => new Element(),
+    createDocumentFragment: () => new Element(),
+    addEventListener() {},
+  };
+  t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
+  malformedSettings = true;
+  await get("settings-open").emit("click");
+  assert.match(get("settings-status").textContent, /invalid response/i);
+  malformedSettings = false;
+  get("settings").close();
+
+  const settings = get("settings");
+  const opening = get("settings-open");
+  const first = opening.emit("click");
+  await Promise.resolve();
+  assert.equal(reads, 1);
+  settings.close();
+  const second = opening.emit("click");
+  await Promise.resolve();
+  assert.equal(reads, 2);
+  await second;
+  firstSettingsRead?.({ ok: true, json: async () => ({ retentionDays: null }) } as Response);
+  await first;
+  assert.equal(get("retention-mode").value, "limited");
+  assert.equal(get("retention-days").value, "7");
+
+  get("retention-mode").value = "limited";
+  get("retention-days").value = "7";
+  get("retention-days").valueAsNumber = 7;
+  await get("settings-form").emit("submit", { preventDefault() {} });
+  assert.equal(get("settings-status").textContent, "Retention saved.");
+  const persisted = await authorize("/api/settings");
+  assert.equal(persisted.status, 200);
+  assert.deepEqual(await persisted.json(), { retentionDays: 7 });
+
+  get("retention-days").valueAsNumber = Number.MAX_SAFE_INTEGER;
+  get("retention-days").value = String(Number.MAX_SAFE_INTEGER);
+  await assert.doesNotReject(get("retention-days").emit("input"));
+  assert.equal(get("cutoff").textContent, "");
+  assert.equal(get("save-settings").disabled, false);
+  await get("settings-form").emit("submit", { preventDefault() {} });
+  assert.deepEqual(await (await authorize("/api/settings")).json(), { retentionDays: Number.MAX_SAFE_INTEGER });
+});
+
+test("a save finishing after the settings dialog reopens cannot change the new dialog", async (t: TestContext) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit dashboard settings race "));
+  const dashboard = await startDashboard({ stateDirectory });
+  t.after(async () => {
+    await dashboard.close();
+    await rm(stateDirectory, { recursive: true, force: true });
+  });
+  const url = new URL(dashboard.url);
+  const networkFetch = globalThis.fetch.bind(globalThis);
+  const html = await (await networkFetch(dashboard.url)).text();
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+  const elements = new Map<string, Element>();
+  const get = (id: string) => {
+    if (!ids.has(id)) throw new Error(`Dashboard references missing control id: ${id}`);
+    const existing = elements.get(id);
+    if (existing) return existing;
+    const created = new Element();
+    elements.set(id, created);
+    return created;
+  };
+  let reads = 0;
+  let pendingRead: ((response: Response) => void) | undefined;
+  let pendingSave: ((response: Response) => void) | undefined;
+  const fetch = async (path: string, options: RequestInit = {}) => {
+    if (path === "/api/settings" && options.method === "PUT") {
+      return new Promise<Response>((resolve) => { pendingSave = resolve; });
+    }
+    if (path === "/api/settings" && ++reads === 2) {
+      return new Promise<Response>((resolve) => { pendingRead = resolve; });
+    }
+    const token = url.hash.slice(1);
+    return networkFetch(new URL(path, url), {
+      ...options, headers: { authorization: `Bearer ${token}`, ...options.headers },
+    });
+  };
+  const document = {
+    hidden: false,
+    activeElement: null,
+    getElementById: get,
+    createElement: () => new Element(),
+    createDocumentFragment: () => new Element(),
+    addEventListener() {},
+  };
+  t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
+
+  const settings = get("settings");
+  const opening = get("settings-open");
+  await opening.emit("click");
+  get("retention-mode").value = "limited";
+  get("retention-days").value = "7";
+  get("retention-days").valueAsNumber = 7;
+  const saving = get("settings-form").emit("submit", { preventDefault() {} });
+  await Promise.resolve();
+  assert.equal(get("save-settings").disabled, true);
+
+  settings.close();
+  const reopening = opening.emit("click");
+  await Promise.resolve();
+  assert.equal(get("settings-status").textContent, "Loading retention settings…");
+  assert.equal(get("save-settings").disabled, true);
+  pendingSave?.({ ok: true, json: async () => ({ retentionDays: 7 }) } as Response);
+  await saving;
+  await Promise.resolve();
+  assert.equal(get("settings-status").textContent, "Loading retention settings…");
+  assert.equal(get("save-settings").disabled, true);
+  pendingRead?.({ ok: true, json: async () => ({ retentionDays: 7 }) } as Response);
+  await reopening;
+  assert.equal(get("save-settings").disabled, false);
+});
+
+test("repeated timeline navigation during a pending request stays on a valid page", async (t: TestContext) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit dashboard pagination race "));
+  const start = Date.now() - 101;
+  writeEvents(Array.from({ length: 101 }, (_, at) => ({
+    at: start + at, host: "codex" as const, session: "many-events", kind: "tool" as const, phase: "end" as const, name: "shell",
+  })), stateDirectory);
+  const dashboard = await startDashboard({ stateDirectory });
+  t.after(async () => {
+    await dashboard.close();
+    await rm(stateDirectory, { recursive: true, force: true });
+  });
+  const url = new URL(dashboard.url);
+  const networkFetch = globalThis.fetch.bind(globalThis);
+  const html = await (await networkFetch(dashboard.url)).text();
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+  const elements = new Map<string, Element>();
+  const get = (id: string) => {
+    if (!ids.has(id)) throw new Error(`Dashboard references missing control id: ${id}`);
+    const existing = elements.get(id);
+    if (existing) return existing;
+    const created = new Element();
+    elements.set(id, created);
+    return created;
+  };
+  const timelinePages: string[] = [];
+  let blockPageZero = false;
+  let releaseBlocked: ((response: Response) => void) | undefined;
+  const token = url.hash.slice(1);
+  const fetch = async (path: string, options: RequestInit = {}) => {
+    const requestUrl = new URL(path, url);
+    if (requestUrl.pathname === "/api/session") {
+      const page = requestUrl.searchParams.get("page") ?? "0";
+      timelinePages.push(page);
+      if (page === "0" && blockPageZero) {
+        blockPageZero = false;
+        return new Promise<Response>((resolve) => { releaseBlocked = resolve; });
+      }
+    }
+    return networkFetch(requestUrl, {
+      ...options, headers: { authorization: `Bearer ${token}`, ...options.headers },
+    });
+  };
+  const document = {
+    hidden: false,
+    activeElement: null,
+    getElementById: get,
+    createElement: () => new Element(),
+    createDocumentFragment: () => new Element(),
+    addEventListener() {},
+  };
+  get("range").value = "7";
+  get("host").value = "";
+  t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
+
+  for (let attempt = 0; attempt < 20 && !get("sessions").children.length; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal(get("sessions").children.length, 1, get("notice").textContent);
+  const sessionButton = (get("sessions").children[0] as Element).children[0] as Element;
+  await sessionButton.emit("click");
+  await get("event-previous").emit("click");
+  assert.equal(get("event-next").disabled, false);
+
+  blockPageZero = true;
+  const firstNavigation = get("event-next").emit("click");
+  await Promise.resolve();
+  const secondNavigation = get("event-next").emit("click");
+  await secondNavigation;
+  const pageZero = await networkFetch(new URL(`/api/session?host=codex&session=many-events&range=7&page=0`, url), {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  releaseBlocked?.(pageZero);
+  await firstNavigation;
+  assert.deepEqual(timelinePages.slice(-2), ["0", "0"]);
+});

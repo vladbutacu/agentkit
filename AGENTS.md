@@ -8,11 +8,11 @@ Everything a user's tools receive lives in the shipped paths. Everything else ex
 
 | Shipped | Internal |
 | --- | --- |
-| `instructions/` (`global.md` is the rulebook every tool gets, and the other files are guides it points to) | `AGENTS.md` |
-| `skills/`, `agents/`, `plugins/` | `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/` |
-| Runtime entry points in `hooks/`, `skills/` and `features/`, `install.sh`, package Makefile | `src/`, `tests/`, `tsconfig.json`, `package.json`, `package-lock.json` |
+| `instructions/` (`global.md` is the rulebook every tool gets, and the other files are guides it points to); selected files in `commands/` | `AGENTS.md` |
+| Selected runtime files in `skills/`, `agents/`, `hooks/` and `features/`; `install.sh` and the package Makefile | `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/`, `src/`, `tests/`, `tsconfig.json`, `package.json`, `package-lock.json` |
 | `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` | `release-please-config.json`, `.release-please-manifest.json` |
 
+- Directory names do not define the release boundary. Shipped roots can also contain authoring sources and tests. [`src/distribution/plugin-files.mts`](src/distribution/plugin-files.mts) lists copied files; [`src/distribution/stage-plugin.mts`](src/distribution/stage-plugin.mts) adds generated package files and applies package exclusions.
 - A rule for agentkit's users goes in `instructions/global.md` or a skill. A rule for changing agentkit goes here.
 - The repository root is a plugin root for local development. It has no `CLAUDE.md` because `claude plugin validate` warns about one there and Claude Code reads this file natively.
 - Develop in a clone or worktree other than `~/.agentkit`. That clone is the live install, and its tools import `instructions/global.md` from it.

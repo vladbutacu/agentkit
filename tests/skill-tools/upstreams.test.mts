@@ -59,10 +59,15 @@ test("ensure fetches an exact commit and verify detects missing, unknown and mod
   const unknown = run("path", "unknown");
   assert.equal(unknown.status, 2);
   assert.match(unknown.stderr, /unknown specialist skill/);
+  assert.equal(run("--unknown-option").status, 2);
   const found = run("path", "fixture");
   assert.equal(found.status, 0, found.stderr);
   assert.equal(readFileSync(join(found.stdout.trim(), "SKILL.md"), "utf8").replaceAll("\r\n", "\n"), skill);
   assert.equal(run("verify").stdout.trim(), "fixture\tok");
   writeFileSync(join(found.stdout.trim(), "SKILL.md"), "Local change\n");
   assert.equal(run("verify").stdout.trim(), "fixture\tmodified");
+  writeFileSync(join(router, "upstream.lock.json"), "{");
+  const malformed = run("path", "fixture");
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /upstreams:/);
 });

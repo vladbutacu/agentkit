@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, type PathLike, type RmOptions } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { latestArchive, publishedArchive, stageArchive } from "../../src/installer/archive-assets.mts";
+import { latestArchive, publishedArchive, stageArchive } from "../../src/installer/updates/archive-assets.mts";
 
 const digest = "sha256:" + "a".repeat(64);
+const fs = createRequire(import.meta.url)("node:fs") as typeof import("node:fs");
 const asset = { name: "agentkit.tar.gz", state: "uploaded", size: 42, digest };
 const published = { tag_name: "v1.2.3", immutable: true, draft: false, prerelease: false, assets: [asset] };
 
@@ -24,6 +27,18 @@ test("archive metadata comes from the official stable immutable release", async 
     "https://api.github.com/repos/VladButacu/agentkit/releases/latest",
     "https://api.github.com/repos/VladButacu/agentkit/releases/tags/v1.2.3",
   ]);
+});
+
+test("archive metadata rejects unsafe integer release components at every boundary", async (t) => {
+  let requests = 0;
+  const fetcher: typeof fetch = async () => { requests++; return Response.json(published); };
+  const unsafe = "9007199254740992.0.0";
+  await assert.rejects(publishedArchive(unsafe, fetcher), /Invalid Agentkit release version/);
+  await assert.rejects(latestArchive(async () => Response.json({ ...published, tag_name: `v${unsafe}` })), /immutable stable/);
+  const { directory, pack } = fixture(t);
+  const packed = pack("agentkit");
+  await assert.rejects(stageArchive({ ...packed.release, version: unsafe }, directory, fetcher), /metadata is invalid/);
+  assert.equal(requests, 0);
 });
 
 test("archive metadata rejects drafts, mutable releases and missing integrity information", async () => {
@@ -94,6 +109,51 @@ test("rejects corrupt, oversized and redirected downloads before extracting file
   await assert.rejects(stageArchive({ ...release, size: release.size - 1 }, directory, fetcher), /size/i);
   await assert.rejects(stageArchive(release, directory, async () => Response.redirect("http://github.com/fixture")), /redirect/i);
   assert.equal(existsSync(join(directory, "agentkit")), false);
+});
+
+test("tar failures identify the operation and retain bounded sanitized diagnostics", { skip: process.platform === "win32" }, async (t) => {
+  const { directory, pack } = fixture(t);
+  const { release, fetcher } = pack("agentkit");
+  const bin = join(directory, "..", "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "tar"), "#!/bin/sh\nprintf 'warning password=secret-value\\n' >&2\nexit 2\n", { mode: 0o755 });
+  const originalPath = process.env.PATH;
+  process.env.PATH = [bin, originalPath ?? ""].filter(Boolean).join(delimiter);
+  t.after(() => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  });
+
+  await assert.rejects(stageArchive(release, directory, fetcher), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /Could not list .* archive \(exit 2\): warning password=\[redacted\]/);
+    assert.doesNotMatch(error.message, /secret-value/);
+    return true;
+  });
+});
+
+test("archive cleanup retains the staging failure and names both failures", async (t) => {
+  const { directory, packageRoot, pack } = fixture(t);
+  writeFileSync(join(packageRoot, ".agentkit-package"), "wrong\n");
+  const { release, fetcher } = pack("agentkit");
+  const originalRemove = fs.rmSync;
+  fs.rmSync = ((path: PathLike, options?: RmOptions) => {
+    if (String(path).endsWith("verified.tar")) throw new Error("cleanup failed");
+    return originalRemove(path, options);
+  }) as typeof fs.rmSync;
+  syncBuiltinESMExports();
+  t.after(() => {
+    fs.rmSync = originalRemove;
+    syncBuiltinESMExports();
+  });
+
+  await assert.rejects(stageArchive(release, directory, fetcher), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /package version did not match/);
+    assert.match(error.message, /verified\.tar/);
+    assert.match(error.message, /cleanup failed/);
+    return true;
+  });
 });
 
 test("refuses an archive with a second tree or a package whose version does not match", async (t) => {

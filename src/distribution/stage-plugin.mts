@@ -1,6 +1,8 @@
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { cleanupAfterFailure, errorText } from "../../hooks/runtime/value.mts";
 import { pluginFiles } from "./plugin-files.mjs";
+import { validateRelativeRuntimeImports } from "./runtime-dependencies.mjs";
 
 const makefile = `ifneq ($(lastword $(MAKEFILE_LIST)),Makefile)
 $(error Run make in the Agentkit package directory)
@@ -48,9 +50,9 @@ function stagePlugin(destination: string) {
     writeFileSync(join(destination, "Makefile"), makefile);
     writeFileSync(join(destination, ".agentkit-package"), "agentkit\n");
     writeFileSync(join(destination, "hooks/band/evals-enabled.ts"), "export const showEvals = false\n");
+    validateRelativeRuntimeImports(destination, [...pluginFiles, "hooks/band/evals-enabled.ts"]);
   } catch (error) {
-    rmSync(destination, { recursive: true, force: true });
-    throw error;
+    cleanupAfterFailure(error, `plugin staging at ${destination}`, () => rmSync(destination, { recursive: true, force: true }));
   }
 }
 
@@ -61,6 +63,6 @@ try {
   }
   stagePlugin(resolve(destination));
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(errorText(error));
   process.exitCode = 1;
 }

@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isLink, readText, type InstallerFiles } from "./files.mjs";
-import { type Delivery } from "./delivery.mjs";
-import { type InstallPaths, type Tool } from "./paths.mjs";
-import type { CodexSubagentPreferences } from "./subagent-preferences.mjs";
+import { isLink, readText, type InstallerFiles } from "./files.mts";
+import { type Delivery } from "./delivery.mts";
+import { type InstallPaths, type Tool } from "./paths.mts";
+import type { CodexSubagentPreferencesInput } from "./subagent-preferences.mts";
 
 type Agent = { name: string; description: string; tools: string[]; body: string };
 const marker = "agentkit: generated from agents/";
@@ -20,7 +20,7 @@ export function parseAgent(path: string): Agent {
   return { name, description, tools, body: `${match[2].trim()}\n` };
 }
 
-export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSubagentPreferences = {}): string {
+export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSubagentPreferencesInput = {}): string {
   const { name, description, tools, body } = agent;
   const readOnly = tools.length > 0 && tools.every((name) => readTools.has(name));
   const note = `${marker}${name}.md; install replaces this file`;
@@ -42,16 +42,28 @@ export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSub
   return `---\n${head.join("\n")}\n---\n\n<!-- ${note} -->\n\n${body}`;
 }
 
-export function kiroAgentFile(paths: InstallPaths): string {
-  return join(process.env.KIRO_AGENT_CONFIG_DIR ?? join(paths.tools["kiro-cli"], "agents"), "agentkit.json");
+export function kiroAgentRoot(paths: InstallPaths): string {
+  return process.env.KIRO_AGENT_CONFIG_DIR ?? paths.tools["kiro-cli"];
 }
 
-function directories(paths: InstallPaths): Partial<Record<Tool, string>> {
+export function kiroAgentFile(paths: InstallPaths): string {
+  const folder = process.env.KIRO_AGENT_CONFIG_DIR ?? join(paths.tools["kiro-cli"], "agents");
+  return join(folder, "agentkit.json");
+}
+
+type AgentDirectory = { path: string; root: string };
+
+function directories(paths: InstallPaths): Partial<Record<Tool, AgentDirectory>> {
+  const kiro = dirname(kiroAgentFile(paths));
+  const opencode = join(paths.config, "opencode");
+  const kilo = join(paths.config, "kilo");
   return {
-    claude: join(paths.claude, "agents"), codex: join(paths.codex, "agents"),
-    cursor: join(paths.tools.cursor, "agents"), "kiro-cli": dirname(kiroAgentFile(paths)),
-    "kiro-ide": dirname(kiroAgentFile(paths)), opencode: join(paths.config, "opencode", "agents"),
-    kilo: join(paths.config, "kilo", "agents"),
+    claude: { path: join(paths.tools.claude, "agents"), root: paths.tools.claude },
+    codex: { path: join(paths.tools.codex, "agents"), root: paths.tools.codex },
+    cursor: { path: join(paths.tools.cursor, "agents"), root: paths.tools.cursor },
+    "kiro-cli": { path: kiro, root: kiroAgentRoot(paths) }, "kiro-ide": { path: kiro, root: kiroAgentRoot(paths) },
+    opencode: { path: join(opencode, "agents"), root: opencode },
+    kilo: { path: join(kilo, "agents"), root: kilo },
   };
 }
 
@@ -61,33 +73,41 @@ function owned(path: string): boolean {
 
 export function syncAgents(
   writer: InstallerFiles, paths: InstallPaths, selected: ReadonlySet<Tool>,
-  modes: Partial<Record<Tool, Delivery>>, uninstall = false, codexPreferences: CodexSubagentPreferences = {},
+  modes: Partial<Record<Tool, Delivery>>, uninstall = false, codexPreferences: CodexSubagentPreferencesInput = {},
 ): void {
   const places = directories(paths);
   const root = join(paths.repo, "agents");
   const agents = uninstall || !existsSync(root) ? [] : readdirSync(root).sort()
     .filter((name) => name.endsWith(".md")).map((name) => parseAgent(join(root, name)));
-  const wanted = new Map<string, string>();
-  const scans = new Map<string, string>();
+  const wanted = new Map<string, { text: string; root: string }>();
+  const scans = new Map<string, { suffix: string; root: string }>();
   for (const tool of (uninstall ? Object.keys(places) as Tool[] : [...selected].sort())) {
-    const folder = places[tool];
-    if (!folder) continue;
+    const destination = places[tool];
+    if (!destination) continue;
+    const { path: folder } = destination;
     const suffix = tool === "codex" ? ".toml" : ".md";
-    scans.set(folder, suffix);
+    scans.set(folder, { suffix, root: destination.root });
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin") continue;
-    for (const agent of agents) wanted.set(join(folder, agent.name + suffix), renderAgent(tool, agent,
-      tool === "codex" ? codexPreferences : {}));
+    for (const agent of agents) wanted.set(join(folder, agent.name + suffix), {
+      text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}), root: destination.root,
+    });
   }
-  for (const [folder, suffix] of scans) {
+  for (const [folder, { suffix, root }] of scans) {
+    if (folder === root) writer.validateNativeParent(join(folder, ".agentkit-root-boundary"), root);
+    else writer.validateNativePath(folder, root);
     if (!existsSync(folder)) continue;
     for (const file of readdirSync(folder).filter((name) => name.endsWith(suffix)).sort()) {
       const path = join(folder, file);
-      if (!wanted.has(path) && owned(path)) writer.removeFile(path);
+      writer.validateNativeParent(path, root);
+      if (!wanted.has(path) && owned(path)) writer.removeFile(path, root);
     }
   }
-  for (const [path, text] of wanted) {
+  for (const [path, { text, root }] of wanted) {
+    writer.validateNativeParent(path, root);
     if ((existsSync(path) || isLink(path)) && !owned(path)) {
       console.log(`PENDING: ${path} is an agent you wrote; agentkit leaves it alone`);
-    } else writer.writeText(path, text);
+    } else {
+      writer.writeText(path, text, root);
+    }
   }
 }

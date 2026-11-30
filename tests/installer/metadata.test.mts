@@ -4,7 +4,8 @@ import { basename, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { manifestFields } from "../../src/installer/choices.mts";
-import { isObject, readJson, readText, type JsonObject } from "../../src/installer/files.mts";
+import { readJson, readText, type JsonObject } from "../../src/installer/files.mts";
+import { isRecord } from "../../hooks/runtime/value.mts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const pluginManifests = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json"];
@@ -47,7 +48,7 @@ function skillRoots(): string[] {
 }
 
 function object(value: unknown, name: string): JsonObject {
-  assert.ok(isObject(value), `${name} must be an object`);
+  assert.ok(isRecord(value), `${name} must be an object`);
   return value;
 }
 
@@ -86,7 +87,7 @@ test("Claude and Codex marketplaces describe their plugin sources", () => {
   assert.ok(object(codex.data.interface, "Codex marketplace interface").displayName);
   for (const { name, source } of codex.plugins) {
     assert.ok(name, "Codex marketplace entry misses name");
-    assert.ok(isObject(source) ? source.source || source.url : source, `${name} misses a plugin source`);
+    assert.ok(isRecord(source) ? source.source || source.url : source, `${name} misses a plugin source`);
   }
 });
 

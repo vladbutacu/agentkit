@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
-import { isRecord } from "../engineering/session-stats.mjs";
+import { isRecord } from "../runtime/value.mjs";
+import { isDashboardCommand } from "./commands.mjs";
 import { writeEvents } from "./store.mjs";
 const skills = new Set(["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "repo-ops", "vault", "writing"]);
 const commands = new Set(["engineering-mode", "telemetry", "dashboard"]);
@@ -45,6 +46,7 @@ function ownSkillFile(path) {
     }
     catch {
         // A host can report a path from a sandbox that has already closed.
+        return;
     }
 }
 function namedSkill(host, value, allowLinked) {
@@ -150,8 +152,7 @@ function activities(host, kind, event, session) {
             return [{ kind: "session", phase: kind === "SessionStart" ? "start" : "end" }];
         case "UserPromptSubmit": {
             const key = turn();
-            if (host === "codex" && typeof event.prompt === "string" &&
-                ["/agentkit-dashboard", "open agentkit dashboard"].includes(event.prompt.trim().toLowerCase())) {
+            if (host === "codex" && typeof event.prompt === "string" && isDashboardCommand(event.prompt)) {
                 return [{ kind: "command", name: "dashboard", key }];
             }
             const result = [{ kind: "turn", phase: "start", key }];
@@ -225,6 +226,7 @@ async function main() {
     }
     catch {
         // Telemetry is observational. Input and storage failures must leave the host in control.
+        return;
     }
 }
 if (import.meta.main)

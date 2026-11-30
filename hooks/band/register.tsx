@@ -1,6 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
-import { addedLines, callsIn, defsIn, GREP_DEFS, inProject, isCode, isSource, isTestCommand, parseDefs } from './evidence'
+import { addedLines, callsIn, defsIn, GREP_DEFS, inProject, isCode, isSource, isTestCommand, parseDefinitionScan } from './evidence'
 import { statsColumns } from './stats.mjs'
 import { showEvals } from './evals-enabled.ts'
 
@@ -10,9 +10,19 @@ const EMPTY: Band = { reused: [], created: [], details: false }
 const band = atom({ plugin: 'agentkit', key: 'band' } as const, EMPTY)
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
-async function scanDefinitions($: EngineInterface) {
-  const result = await $.process.run(['git', 'grep', '--untracked', '-nE', GREP_DEFS]).catch(() => undefined)
-  return result?.exitCode === 0 ? parseDefs(result.stdout) : new Map<string, string>()
+async function scanDefinitions($: EngineInterface, root: string): Promise<Map<string, string> | undefined> {
+  const result = await $.process.run(['git', 'grep', '--untracked', '-nE', GREP_DEFS], { cwd: root }).catch(() => undefined)
+  return result ? parseDefinitionScan(result.exitCode, result.stdout) : undefined
+}
+
+type DefinitionIndex = { session: string; root: string; definitions?: Map<string, string> }
+
+async function definitionIndex($: EngineInterface, cached?: DefinitionIndex): Promise<DefinitionIndex> {
+  const session = await $.session.id()
+  const repo = await $.session.repo().catch(() => null)
+  const root = repo?.root ?? await $.session.cwd()
+  if (cached?.session === session && cached.root === root && cached.definitions) return cached
+  return { session, root, definitions: await scanDefinitions($, root) }
 }
 
 async function openDashboard($: EngineInterface) {
@@ -23,10 +33,10 @@ async function openDashboard($: EngineInterface) {
 }
 
 export const register: Register = (on) => {
-  let known = new Map<string, string>()
+  let known: DefinitionIndex | undefined
 
   on('session.start', async ($, event, next) => {
-    known = await scanDefinitions($)
+    known = await definitionIndex($)
     return next(event)
   })
 
@@ -36,7 +46,7 @@ export const register: Register = (on) => {
     const nextSession = await $.session.id().catch(() => session)
     if (nextSession !== session) {
       await update($, band, state => ({ ...EMPTY, details: state.details })).catch(() => undefined)
-      known = await scanDefinitions($)
+      known = await definitionIndex($)
     }
     return result
   }).catch(($, event, next) => next(event))
@@ -53,22 +63,26 @@ export const register: Register = (on) => {
 
     const file = event.file_path
     const repo = await $.session.repo().catch(() => null)
-    if (!inProject(file, repo?.root ?? (await $.session.cwd())) || !isCode(file)) return next(event)
+    const root = repo?.root ?? (await $.session.cwd())
+    if (!inProject(file, root) || !isCode(file)) return next(event)
     const before = event.tool === 'Write' ? await $.fs.read(file).catch(() => '') : event.old_string
     const after = event.tool === 'Write' ? event.content : event.new_string
+    known = await definitionIndex($, known)
+    const definitions = known.definitions
     const result = await next(event)
     if (result.deny !== undefined || result.isError) return result
 
     const names = isSource(file) ? defsIn(file, after) : []
     const old = defsIn(file, before)
-    const created = names.filter(name => !old.includes(name) && !known.has(name))
-    const reused = isSource(file) ? callsIn(addedLines(before, after), known, names) : []
+    const created = definitions ? names.filter(name => !old.includes(name) && !definitions.has(name)) : []
+    const reused = definitions && isSource(file) ? callsIn(addedLines(before, after), definitions, names) : []
     await update($, band, (state): Band => ({
       ...state,
       reused: union(state.reused, reused),
       created: union(state.created, created),
       tests: state.tests ? 'Code changed since test' : undefined,
     })).catch(() => undefined)
+    if (isSource(file)) known = undefined
     return result
   }).catch(($, event, next) => next(event))
 

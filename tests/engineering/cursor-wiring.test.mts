@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { syncCursorHooks } from "../../src/installer/cursor-hooks.mts";
-import { commandLine } from "../../src/installer/engineering-wiring.mts";
+import { syncCursorHooks } from "../../src/installer/hosts/cursor/hooks.mts";
+import { commandLine } from "../../src/installer/installer-commands.mts";
 import { InstallerFiles, readJson } from "../../src/installer/files.mts";
 import { installPaths } from "../../src/installer/paths.mts";
 
@@ -51,4 +51,20 @@ test("Cursor link installs refresh their hooks once and preserve other hooks on 
   syncCursorHooks(writer, paths, true);
   syncCursorHooks(writer, paths, false);
   assert.deepEqual(readJson(settings), empty);
+});
+
+test("Cursor hook sync rejects a symlinked hooks file before reading or replacing its target", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "agentkit-cursor-root-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const paths = installPaths(join(home, "repo"));
+  paths.tools.cursor = join(home, ".cursor");
+  mkdirSync(paths.tools.cursor, { recursive: true });
+  const target = join(home, "foreign-hooks.json");
+  const original = "{";
+  writeFileSync(target, original);
+  symlinkSync(target, join(paths.tools.cursor, "hooks.json"));
+  const writer = new InstallerFiles(home, paths.repo, join(home, "state"), join(home, "data"));
+
+  assert.throws(() => syncCursorHooks(writer, paths, true), /symlinked native configuration/);
+  assert.equal(readFileSync(target, "utf8"), original);
 });

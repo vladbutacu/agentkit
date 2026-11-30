@@ -6,7 +6,10 @@
   <meta name="color-scheme" content="light dark">
   <title>Agentkit activity</title>
   <link rel="stylesheet" href="/dashboard.css">
-  <script type="module" src="/dashboard-client.js"></script>
+  <script type="module">
+    import { startDashboardClient } from "/dashboard-client.js";
+    startDashboardClient();
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -140,7 +143,7 @@
       </select>
       <div id="day-field" hidden>
         <label for="retention-days">Days to keep</label>
-        <input id="retention-days" type="number" min="1" max="99999999" step="1" aria-describedby="cutoff">
+        <input id="retention-days" type="number" min="1" max="9007199254740991" step="1" aria-describedby="cutoff">
         <p id="cutoff" class="notice" aria-live="polite"></p>
       </div>
       <p id="settings-status" class="notice" role="status"></p>

@@ -1,8 +1,9 @@
 import { lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { ExecutionRecord } from "./ticket-execution-record.mjs";
+import { errorText } from "../../hooks/runtime/value.mts";
 import { fingerprint, readTickets } from "./ticket-execution-tickets.mjs";
-import { runCommand } from "./ticket-execution-worktree.mjs";
+import { runCommand } from "./ticket-execution-command.mjs";
 
 type Receipt = {
   version: 1;
@@ -34,13 +35,13 @@ function inside(root: string, path: string): string | undefined {
 function ticketScope(directory: string): string {
   const { tickets, problems } = readTickets(directory);
   if (problems.length) throw new Error(`ticket graph is invalid: ${problems.join("; ")}`);
-  for (const ticket of Object.values(tickets)) {
+  for (const ticket of tickets) {
     if (!lstatSync(resolve(directory, ticket.file)).isFile()) {
       throw new Error(`${ticket.file}: ticket must be a regular file`);
     }
   }
-  const scope = Object.entries(tickets).sort(([left], [right]) => left.localeCompare(right)).map(([, ticket]) => {
-    const lines = ticket.text.split("\n");
+  const scope = tickets.map((ticket) => {
+    const lines = ticket.body.split("\n");
     const done = lines.findIndex((line) => /^\*\*Done:\*\*/.test(line));
     const approvedText = lines.slice(0, done < 0 ? lines.length : done)
       .filter((line) => !/^\*\*Status:\*\*/.test(line))
@@ -52,18 +53,12 @@ function ticketScope(directory: string): string {
 }
 
 function regularText(path: string, label: string): string {
-  let metadata: Stats;
   try {
-    metadata = lstatSync(path);
+    if (lstatSync(path).isFile()) return readFileSync(path, "utf8").replace(/\r\n?/g, "\n");
   } catch (error) {
-    throw new Error(`cannot read ${label}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`cannot read ${label}: ${errorText(error)}`);
   }
-  if (!metadata.isFile()) throw new Error(`${label} must be a regular file`);
-  try {
-    return readFileSync(path, "utf8").replace(/\r\n?/g, "\n");
-  } catch (error) {
-    throw new Error(`cannot read ${label}: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  throw new Error(`${label} must be a regular file`);
 }
 
 function approval(status: string, name: "Design approval" | "Ticket approval"): string {
@@ -90,9 +85,8 @@ function snapshot(repository: string, featureArgument: string): PreflightInput {
   const plan = regularText(resolve(featurePath, "plan.md"), "plan.md");
   if (!/^Run mode: tickets\.$/m.test(plan)) throw new Error("plan.md must declare `Run mode: tickets.`");
 
-  const ticketDirectories = ["issues", "tasks"].filter((name) => {
-    try { return statSync(resolve(featurePath, name)).isDirectory(); } catch { return false; }
-  });
+  const ticketDirectories = ["issues", "tasks"].filter((name) =>
+    statSync(resolve(featurePath, name), { throwIfNoEntry: false })?.isDirectory() ?? false);
   if (ticketDirectories.length !== 1) {
     throw new Error(ticketDirectories.length ? "feature folder has ambiguous ticket directories: issues and tasks" :
       "feature folder must contain an issues/ or tasks/ ticket directory");
@@ -125,7 +119,7 @@ function readReceipt(path: string): Receipt | undefined {
   try {
     value = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new Error(`preflight receipt is unreadable: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`preflight receipt is unreadable: ${errorText(error)}`);
   }
   if (!isReceipt(value)) throw new Error("preflight receipt has an unsupported format");
   return value;
@@ -148,7 +142,9 @@ function compareReceipt(previous: Receipt, current: Snapshot): void {
   if (previous.ticket_fingerprint !== current.ticket_fingerprint) throw new Error("approved ticket scope changed since preflight");
 }
 
-export function checkFeaturePreflight(featureArgument: string, snapshotMode = false, cwd = process.cwd()): { feature: string; created: boolean } {
+export type PreflightMode = "capture" | "verify";
+
+export function runFeaturePreflight(featureArgument: string, mode: PreflightMode = "verify", cwd = process.cwd()): { feature: string; created: boolean } {
   const rootResult = runCommand(["git", "rev-parse", "--show-toplevel"], { cwd });
   if (rootResult.exitCode !== 0) throw new Error(`cannot find the current Git checkout: ${rootResult.stderr.trim()}`);
   const repository = realpathSync(rootResult.stdout.trim());
@@ -159,19 +155,16 @@ export function checkFeaturePreflight(featureArgument: string, snapshotMode = fa
   const featurePath = resolve(repository, current.feature);
   const receiptPath = resolve(featurePath, RECEIPT);
   const receipt: Receipt = { version: 1, ...current, repository, repository_identity: repositoryIdentity };
-  const record = new ExecutionRecord<Receipt>(receiptPath, (value) => {
-    if (!isReceipt(value)) throw new Error("preflight receipt has an unsupported format");
-    return value;
-  });
+  const record = new ExecutionRecord<Receipt>(receiptPath, readReceipt);
   const created = record.locked((previous) => {
-    if (snapshotMode) {
+    if (mode === "capture") {
       if (approvals.design !== "approved") throw new Error("status.md must record design approval before snapshot capture");
       if (previous) {
         if (previous.repository_identity !== repositoryIdentity) throw new Error("preflight receipt belongs to a different Git repository");
         try {
           compareReceipt(previous, current);
         } catch (error) {
-          throw new Error(`existing preflight snapshot does not match; after renewed approval, archive ${current.feature}/${RECEIPT} before capturing a revised scope (${error instanceof Error ? error.message : String(error)})`);
+          throw new Error(`existing preflight snapshot does not match; after renewed approval, archive ${current.feature}/${RECEIPT} before capturing a revised scope (${errorText(error)})`);
         }
         return false;
       }
@@ -187,6 +180,26 @@ export function checkFeaturePreflight(featureArgument: string, snapshotMode = fa
     if (approvals.design !== "approved") throw new Error("status.md must record **Design approval:** approved");
     if (approvals.tickets !== "approved") throw new Error("status.md must record **Ticket approval:** approved");
     return false;
-  }, () => { readReceipt(receiptPath); });
+  });
   return { feature: current.feature, created };
 }
+
+function main(args: string[]): number {
+  if (args[0] !== "preflight" || (args.length !== 2 && args.length !== 3) ||
+      (args.length === 3 && args[2] !== "--snapshot")) {
+    console.error("usage: ticket-execution.mjs preflight <feature-folder> [--snapshot]");
+    return 2;
+  }
+  try {
+    const snapshot = args[2] === "--snapshot";
+    const result = runFeaturePreflight(args[1]!, snapshot ? "capture" : "verify");
+    if (snapshot) console.log(`Feature preflight snapshot ${result.created ? "captured" : "matches"}: ${result.feature}`);
+    else console.log(`Feature preflight passed: ${result.feature}`);
+    return 0;
+  } catch (error) {
+    console.error(`Feature preflight blocked: ${errorText(error)}`);
+    return 1;
+  }
+}
+
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

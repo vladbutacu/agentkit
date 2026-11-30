@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { syncHooks } from "../../src/installer/engineering-wiring.mts";
-import { syncCursorHooks } from "../../src/installer/cursor-hooks.mts";
+import { syncCursorHooks } from "../../src/installer/hosts/cursor/hooks.mts";
 import { readJson } from "../../src/installer/files.mts";
 import { installerFixture, putJson } from "../installer/installer-fixture.mts";
 import { InstallerFiles } from "../../src/installer/files.mts";
@@ -30,6 +30,20 @@ function recordingEvents(settings: Groups | Cursor, host: keyof typeof expected)
   }).sort();
 }
 
+function policyTuples(settings: Groups | Cursor, host: keyof typeof expected): string[] {
+  return Object.entries(settings.hooks).flatMap(([event, groups]) => {
+    const commands = host === "cursor" ? groups as Command[] : (groups as { hooks: Command[] }[]).flatMap((group) => group.hooks);
+    const normalized = event === "SessionStart" || event === "sessionStart" ? "start"
+      : event === "UserPromptSubmit" || event === "beforeSubmitPrompt" ? "prompt" : event.toLowerCase();
+    return commands.flatMap((hook) => {
+      const command = [hook.command, ...(hook.args ?? [])].join(" ");
+      const role = command.includes("engineering-mode.mjs") ? "engineering"
+        : command.includes("record.mjs") ? "telemetry" : undefined;
+      return role ? [`${normalized}:${role}:${(hook as Command & { timeout?: number }).timeout ?? 0}`] : [];
+    });
+  }).sort();
+}
+
 for (const host of ["claude", "codex"] as const) {
   test(`${host} native and linked installs wire matching telemetry events and preserve foreign hooks`, () => {
     const repo = join(process.cwd(), "Agentkit repo");
@@ -42,6 +56,7 @@ for (const host of ["claude", "codex"] as const) {
       assert.deepEqual(recordingEvents(linked, host), [...expected[host]].sort());
     }
     assert.deepEqual(recordingEvents(native, host), [...expected[host]].sort());
+    assert.deepEqual(policyTuples(linked, host), policyTuples(native, host));
     syncHooks(linked, host, false, repo, "python");
     assert.deepEqual(linked, original);
   });
@@ -62,6 +77,7 @@ test("Cursor links, native telemetry configuration, and cleanup agree", (t) => {
   const linked = readJson(file) as Cursor;
   assert.deepEqual(recordingEvents(linked, "cursor"), [...expected.cursor].sort());
   assert.deepEqual(recordingEvents(native, "cursor"), [...expected.cursor].sort());
+  assert.deepEqual(policyTuples(linked, "cursor"), policyTuples(native, "cursor"));
   assert.match(linked.hooks.postToolUse?.[1]?.command ?? "", /Moved package/);
   syncCursorHooks(writer, paths, false);
   assert.deepEqual(readJson(file), original);

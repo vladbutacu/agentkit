@@ -46,7 +46,7 @@ Add `--auto-update` to the installer command to enable daily updates for an extr
 <details>
 <summary>Install choices and wizard for agents</summary>
 
-Put the release in its permanent install directory first. From there, run `sh install.sh --status` or, on Windows, `node hooks\runtime\install.mjs --status`. This read-only call returns the next question as JSON with `step`, `question`, `options`, and the answer `flag`. The `free_text` and `multiple` fields tell you which answers to accept.
+Put the release in its permanent install directory first. From there, run `sh install.sh --status` or, on Windows, `node hooks\runtime\install.mjs --status`. This preview leaves installed configuration and installer state unchanged. When Codex is selected, model discovery uses a temporary home to check available models. The preview returns the next question as JSON with `step`, `question`, `options`, and the answer `flag`. The `free_text` and `multiple` fields tell you which answers to accept.
 
 1. Pass choices the user already gave as flags. Ask each question when `--status` returns it.
 2. Rerun `--status` with all answers supplied as flags until `step` is `done`.
@@ -144,7 +144,7 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | [Capabilities](skills/capabilities/SKILL.md) | Finding, testing, and maintaining reusable commands |
 | [Repo ops](skills/repo-ops/SKILL.md) | Shipping, repository setup, and configuration generators |
 
-[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads large sources and returns a cited summary. Both run read-only on the caller's model. In Codex, their instructions enforce read-only behavior because the host shares the caller's sandbox.
+[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads large sources and returns a cited summary. Both run read-only on the caller's model. In Codex, they inherit the caller's filesystem sandbox. For an enforced read-only invocation, follow [Independent review](skills/engineering/references/verification.md#independent-review).
 
 ## Runtime and optional features
 
@@ -154,7 +154,7 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | Session stats | Use the Agentkit band in Claude Code or OpenCode v2. In Codex CLI, configure native fields with `/statusline` or ask “show Agentkit stats” after trusting the hooks. |
 | Local activity dashboard | See which Agentkit skills, commands, and subagents are used in Claude Code, Codex, and Cursor. Compare manual and agent-selected skill use and inspect session activity. |
 | Repository audit | In Codex, type `$` and select **audit**. In Claude Code, use `/agentkit:audit` or the band’s **Audit** button with the plugin, or `/audit` with linked skills. Name a folder or package to narrow the read-only report. |
-| Desloppify | Select it during install to use its CLI with [the audit skill](skills/repo-ops/references/desloppify.md). |
+| Desloppify | Select it during install to use its CLI with the [repo-ops Desloppify workflow](skills/repo-ops/references/desloppify.md). |
 | Obsidian vault | Select `obsidian` to get [vault skills](features/obsidian/vault/SKILL.md) and the nightly dream. |
 
 <details>

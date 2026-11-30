@@ -206,9 +206,8 @@ export function prepare(found?: Session[]): Info {
   }
 }
 
-function publish(state: State, pending: Pending): void {
+function prepareTarget(pending: Pending, path: string) {
   const { root, base, inputs, unborn } = pending;
-  const path = worktreePath();
   const head = headOf(root);
   const resolveConflict = () => new Error(`Resolve and stage the vault merge conflicts in ${path}, then rerun finish.`);
   if (headOf(path, "MERGE_HEAD")) {
@@ -242,6 +241,11 @@ function publish(state: State, pending: Pending): void {
         git(root, ["commit-tree", tree, "-p", head, "-m", `dream: ${localDate()}`], { env: IDENTITY }).trim();
     }
   }
+  return { root, base, head, target, isolated, consumed };
+}
+
+function prepareApprovalRecovery({ root, base, head, target, isolated, consumed }:
+  ReturnType<typeof prepareTarget>) {
   const changed = new Set(git(root, ["diff", "--name-only", "--no-renames", "-z", base, isolated]).split("\0"));
   const local = new Set(dirty(root, head || base));
   const backupDir = join(root, INBOX, `.agentkit-dream-${base.slice(0, 12)}`);
@@ -279,10 +283,17 @@ function publish(state: State, pending: Pending): void {
     if (conflict) throw new Error(`Vault file changed during the dream: ${conflict}`);
   }
 
+  return { index, backupDir, backupFor, approvalExists };
+}
+
+function publish(state: State, pending: Pending): void {
+  const prepared = prepareTarget(pending, worktreePath());
+  const { root, base, head, target, isolated, consumed } = prepared;
   if (target && pending.target !== target) {
     pending.target = target;
     saveState(state);
   }
+  const { index, backupDir, backupFor, approvalExists } = prepareApprovalRecovery(prepared);
   try {
     for (const item of consumed) {
       const live = join(root, item.path);
@@ -429,6 +440,10 @@ function main(): number {
   const { positionals: [command, ...extra], values } = parsed;
   if (values.help) { console.log(usage); return 0; }
   if (extra.length) { console.error(usage); return 2; }
+  if ((values.config !== undefined && command !== "run") || (values.failed && command !== "finish")) {
+    console.error(usage);
+    return 2;
+  }
   if (command === "prepare") { console.log(JSON.stringify(prepare())); return 0; }
   if (command === "finish") return finish(values.failed) ? 0 : 1;
   if (command === "run" && values.config) return run(loadConfig(values.config));

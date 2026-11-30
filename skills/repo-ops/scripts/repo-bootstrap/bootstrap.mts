@@ -87,19 +87,24 @@ function main(args: string[]): number {
   const { root, link, help } = parsed.values;
   if (help) { console.log(usage); return 0; }
 
-  let remaining = findings(root, link);
-  if (command === "apply") {
-    for (const { message, fix } of remaining) {
-      if (!fix) continue;
-      fix();
-      console.log(`fixed: ${message}`);
+  try {
+    let remaining = findings(root, link);
+    if (command === "apply") {
+      for (const { message, fix } of remaining) {
+        if (!fix) continue;
+        fix();
+        console.log(`fixed: ${message}`);
+      }
+      remaining = findings(root, link);
     }
-    remaining = findings(root, link);
+    for (const { message } of remaining) console.log(message);
+    if (remaining.length) return 1;
+    console.log("layout OK");
+    return 0;
+  } catch (error) {
+    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
   }
-  for (const { message } of remaining) console.log(message);
-  if (remaining.length) return 1;
-  console.log("layout OK");
-  return 0;
 }
 
 if (import.meta.main) process.exitCode = main(process.argv.slice(2));

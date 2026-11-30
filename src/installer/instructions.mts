@@ -21,8 +21,8 @@ export function renderInstructions(
   existing: string | undefined, source: string, body: string, mode: InstructionMode,
 ): string | undefined {
   const replacement = block(source, body);
-  if (existing === undefined || mode === "replace" && !split(existing)) return replacement;
-  const parts = split(existing);
+  const parts = existing === undefined ? undefined : split(existing);
+  if (existing === undefined || mode === "replace" && !parts) return replacement;
   if (parts) return parts[0] + replacement + (parts[1] ? `\n${parts[1]}` : "");
   if (mode === "append") return existing.trim() ? `${existing.trimEnd()}\n\n${replacement}` : replacement;
   return undefined;
@@ -39,15 +39,17 @@ function isFile(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
-export function foreignInstructions(path: string): boolean {
+export function foreignInstructions(path: string, writer?: InstallerFiles, hostRoot?: string): boolean {
+  writer?.validateNativeParent(path, hostRoot);
   return !isLink(path) && isFile(path) && !split(readText(path));
 }
 
 export function syncInstructions(
-  writer: InstallerFiles, path: string, source: string, body: string, mode: InstructionMode, former = source,
+  writer: InstallerFiles, path: string, source: string, body: string, mode: InstructionMode, former = source, hostRoot?: string,
 ): void {
+  writer.validateNativeParent(path, hostRoot);
   const legacy = isLink(path) && resolved(path) === resolved(former);
-  if (legacy) writer.removeFile(path);
+  if (legacy) writer.removeFile(path, hostRoot);
   else if (isLink(path)) {
     console.log(`PENDING: ${path} is a symlink you manage; agentkit leaves it alone`);
     return;
@@ -55,15 +57,16 @@ export function syncInstructions(
   const text = renderInstructions(!legacy && isFile(path) ? readText(path) : undefined, source, body, mode);
   if (text === undefined) console.log(`Keep your ${path}; rerun with --instructions append or replace to change it`);
   else if (legacy && writer.dryRun) console.log(`Update ${path}`);
-  else writer.writeText(path, text);
+  else writer.writeText(path, text, hostRoot);
 }
 
-export function removeInstructions(writer: InstallerFiles, path: string, former: string): void {
+export function removeInstructions(writer: InstallerFiles, path: string, former: string, hostRoot?: string): void {
+  writer.validateNativeParent(path, hostRoot);
   if (isLink(path)) {
-    if (resolved(path) === resolved(former)) writer.removeFile(path);
+    if (resolved(path) === resolved(former)) writer.removeFile(path, hostRoot);
   } else if (isFile(path)) {
     const rest = stripInstructions(readText(path));
-    if (rest === "") writer.removeFile(path);
-    else if (rest !== undefined) writer.writeText(path, rest);
+    if (rest === "") writer.removeFile(path, hostRoot);
+    else if (rest !== undefined) writer.writeText(path, rest, hostRoot);
   }
 }

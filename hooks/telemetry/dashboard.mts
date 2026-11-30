@@ -3,34 +3,30 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
-import { iterateEvents, readRetention, setRetention, type Host, type TelemetryEvent } from "./store.mts";
+import { iterateEvents, readRetention, setRetention } from "./store.mts";
+import { isRetentionSettings, isTelemetryHost, type Action, type Host, type OverviewResponse, type RetentionSettings, type SessionResponse, type SessionSummary, type SkillOrigins, type TelemetryEvent } from "./contracts.mts";
 
 const day = 86_400_000;
 const idleTimeout = 5 * 60_000;
 const pageSize = 12;
 const timelineSize = 100;
-const maximumRetentionDays = 99_999_999;
-const hosts = new Set<string>(["claude", "codex", "cursor"]);
 const assets = new Map<string, readonly [string, string]>([
   ["/", ["dashboard.html", "text/html; charset=utf-8"]],
   ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
   ["/dashboard-client.js", ["dashboard-client.js", "text/javascript; charset=utf-8"]],
+  ["/contracts.mjs", ["contracts.mjs", "text/javascript; charset=utf-8"]],
 ] as const);
 
 type Filter = { host?: Host; since?: number; page: number };
-type SkillOrigins = { manual: number; agent: number; unknown: number };
-type Action = { kind: TelemetryEvent["kind"]; name: string; count: number; origins?: SkillOrigins };
-type SessionSummary = { host: Host; session: string; first: number; last: number; turns: number; actions: number };
-
 function parseFilters(params: URLSearchParams): Filter | undefined {
   const host = params.get("host");
-  if (host !== null && !hosts.has(host)) return;
+  if (host !== null && !isTelemetryHost(host)) return;
   const range = params.get("range") ?? "7";
   if (!["7", "30", "90", "all"].includes(range)) return;
   const page = Number(params.get("page") ?? 0);
   if (!Number.isSafeInteger(page) || page < 0) return;
   const since = range === "all" ? undefined : (Math.floor(Date.now() / day) + 1 - Number(range)) * day;
-  return { host: (host ?? undefined) as Host | undefined, since, page };
+  return { host: host ?? undefined, since, page };
 }
 
 function actionFor(event: TelemetryEvent): string | undefined {
@@ -39,30 +35,28 @@ function actionFor(event: TelemetryEvent): string | undefined {
   if (event.kind === "subagent" && event.phase === "start") return event.name;
 }
 
-function summarize(events: Iterable<TelemetryEvent>, filter: Filter) {
+function summarize(events: Iterable<TelemetryEvent>, filter: Filter): OverviewResponse {
   const counts = { sessions: 0, skills: 0, commands: 0, subagents: 0 };
   const skillOrigins: SkillOrigins = { manual: 0, agent: 0, unknown: 0 };
   const performance = { turns: 0, medianTurnMs: null as number | null, timedTurns: 0, tools: 0,
-    failures: 0, knownToolOutcomes: 0, tokens: 0, tokenSamples: 0 };
+    failures: 0, knownToolOutcomes: 0, tokens: 0 as number | null, tokenSamples: 0 };
   const sessions = new Map<string, SessionSummary>();
   const actions = new Map<string, Action>();
   const durations: number[] = [];
   const today = Math.floor(Date.now() / day) * day;
-  let start = filter.since;
-  let intervalDays = 1;
-  const series: { at: number; count: number }[] = [];
-
-  function setChartRange(first: number) {
+  type Chart = { start: number; intervalDays: number; series: { at: number; count: number }[] };
+  function chartRange(first: number): Chart {
     const initial = Math.min(today, filter.since ?? Math.floor(first / day) * day);
     const days = (today - initial) / day + 1;
-    intervalDays = Math.ceil(days / 30);
+    const intervalDays = Math.ceil(days / 30);
+    const series: Chart["series"] = [];
     for (let at = initial; at <= today; at += intervalDays * day) series.push({ at, count: 0 });
-    return initial;
+    return { start: initial, intervalDays, series };
   }
-  if (start !== undefined) start = setChartRange(start);
+  let chart = filter.since === undefined ? undefined : chartRange(filter.since);
 
   for (const event of events) {
-    start ??= setChartRange(event.at);
+    chart ??= chartRange(event.at);
     const sessionKey = `${event.host}:${event.session}`;
     let session = sessions.get(sessionKey);
     if (!session) {
@@ -89,7 +83,7 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter) {
       }
       actions.set(key, action);
       session.actions++;
-      const bucket = series[Math.floor((event.at - start) / (intervalDays * day))];
+      const bucket = chart.series[Math.floor((event.at - chart.start) / (chart.intervalDays * day))];
       if (bucket) bucket.count++;
     }
 
@@ -98,7 +92,10 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter) {
       performance.turns++;
       if (event.durationMs !== undefined) durations.push(event.durationMs);
       if (event.tokens !== undefined) {
-        performance.tokens += event.tokens;
+        if (performance.tokens !== null) {
+          const total = performance.tokens + event.tokens;
+          performance.tokens = Number.isSafeInteger(total) ? total : null;
+        }
         performance.tokenSamples++;
       }
     }
@@ -115,16 +112,43 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter) {
   const upper = durations[Math.floor(durations.length / 2)];
   if (lower !== undefined && upper !== undefined) performance.medianTurnMs = (lower + upper) / 2;
   const page = Math.min(filter.page, Math.max(0, Math.ceil(sessions.size / pageSize) - 1));
+  const pageCount = Math.ceil(sessions.size / pageSize);
   const recent = [...sessions.values()].sort((a, b) => b.last - a.last);
   const agentSkillHost = !filter.host || filter.host === "claude" ? "claude" : null;
-  return { counts, skillOrigins, agentSkillHost, performance, series, intervalDays, page, pageSize,
+  return { counts, skillOrigins, agentSkillHost, performance, series: chart?.series ?? [], intervalDays: chart?.intervalDays ?? 1, page, pageSize,
+    hasOlder: page < pageCount - 1, hasNewer: page > 0,
     sessions: recent.slice(page * pageSize, (page + 1) * pageSize),
     actions: [...actions.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
   };
 }
 
-async function readSettings(request: IncomingMessage): Promise<{ retentionDays: number | null } | undefined> {
-  if (request.headers["content-type"] !== "application/json") return;
+function timelinePage(events: Iterable<TelemetryEvent>, requestedPage: number) {
+  const offset = requestedPage * timelineSize;
+  const visible: TelemetryEvent[] = [];
+  const oldest: TelemetryEvent[] = [];
+  let seen = 0;
+  for (const event of events) {
+    if (event.phase === "start" && event.kind !== "session" && event.kind !== "subagent") continue;
+    if (seen >= offset && visible.length < timelineSize) visible.push(event);
+    if (oldest.length < timelineSize) oldest.push(event);
+    else oldest[seen % timelineSize] = event;
+    seen++;
+  }
+  if (!seen) return undefined;
+  const pageCount = Math.ceil(seen / timelineSize);
+  const page = Math.min(requestedPage, pageCount - 1);
+  const start = seen % timelineSize;
+  const oldestPage = start ? [...oldest.slice(start), ...oldest.slice(0, start)] : oldest;
+  const selected = page === requestedPage ? visible : oldestPage.slice(-Math.min(timelineSize, seen - page * timelineSize));
+  return {
+    events: selected.reverse(), page, pageSize: timelineSize,
+    hasOlder: page < pageCount - 1, hasNewer: page > 0,
+  };
+}
+
+async function readRetentionSettingsRequest(request: IncomingMessage): Promise<RetentionSettings | undefined> {
+  const contentType = request.headers["content-type"];
+  if (!contentType || !/^application\/json(?:\s*;|\s*$)/i.test(contentType)) return;
   let body = "";
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     body += chunk;
@@ -139,16 +163,10 @@ async function readSettings(request: IncomingMessage): Promise<{ retentionDays: 
   } catch {
     return;
   }
-  if (typeof data !== "object" || data === null || !("retentionDays" in data)) return;
-  const { retentionDays } = data;
-  if (retentionDays === null ||
-    (typeof retentionDays === "number" && Number.isInteger(retentionDays) &&
-      retentionDays > 0 && retentionDays <= maximumRetentionDays)) {
-    return { retentionDays };
-  }
+  return isRetentionSettings(data) ? { retentionDays: data.retentionDays } : undefined;
 }
 
-function json(response: ServerResponse, status: number, value: unknown) {
+function json<T>(response: ServerResponse, status: number, value: T) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(value));
 }
@@ -194,10 +212,10 @@ export async function startDashboard({ stateDirectory, background = false }: {
     resetIdle();
 
     if (get && path === "/api/settings") {
-      return json(response, 200, { retentionDays: readRetention(stateDirectory) });
+      return json<RetentionSettings>(response, 200, { retentionDays: readRetention(stateDirectory) });
     }
     if (request.method === "PUT" && path === "/api/settings") {
-      const settings = await readSettings(request);
+      const settings = await readRetentionSettingsRequest(request);
       if (!settings) return json(response, 400, { error: "Choose an indefinite or whole-day retention limit." });
       setRetention(settings.retentionDays, stateDirectory);
       return json(response, 200, settings);
@@ -207,24 +225,18 @@ export async function startDashboard({ stateDirectory, background = false }: {
       if (!filter) return json(response, 400, { error: "Choose a valid time range and host." });
       const { host: selectedHost, since } = filter;
       if (path === "/api/overview") {
-        return json(response, 200, summarize(iterateEvents({ host: selectedHost, since }, stateDirectory), filter));
+      return json<OverviewResponse>(response, 200, summarize(iterateEvents({ host: selectedHost, since }, stateDirectory), filter));
       }
 
-      const session = location.searchParams.get("session") ?? "";
-      if (!selectedHost || !/^[\w-]{1,128}$/.test(session)) {
+      const session = location.searchParams.get("session");
+      if (!selectedHost || session === null) {
         return json(response, 400, { error: "Choose a session to view." });
       }
-      const visible = [];
-      let seen = 0;
-      for (const event of iterateEvents({ host: selectedHost, session, since, descending: true }, stateDirectory)) {
-        if (event.phase === "start" && event.kind !== "session" && event.kind !== "subagent") continue;
-        if (seen++ < filter.page * timelineSize) continue;
-        if (visible.length === timelineSize) break;
-        const { at, kind, name, phase, origin, outcome, durationMs, tokens } = event;
-        visible.push({ at, kind, name, phase, origin, outcome, durationMs, tokens });
-      }
-      if (!seen) return json(response, 404, { error: "This session has no activity in the selected range." });
-      return json(response, 200, { events: visible.reverse(), earlier: seen > (filter.page + 1) * timelineSize });
+      const page = timelinePage(iterateEvents({ host: selectedHost, session, since, descending: true }, stateDirectory), filter.page);
+      if (!page) return json(response, 404, { error: "This session has no activity in the selected range." });
+      const events = page.events.map(({ at, kind, name, phase, origin, outcome, durationMs, tokens }) =>
+        ({ at, kind, name, phase, origin, outcome, durationMs, tokens }));
+      return json<SessionResponse>(response, 200, { ...page, events });
     }
     return json(response, 404, { error: "This page could not be found." });
   }
@@ -257,13 +269,15 @@ export async function startDashboard({ stateDirectory, background = false }: {
   };
 }
 
+export function browserCommand(platform: NodeJS.Platform, url: string): [string, ...string[]] {
+  return platform === "win32"
+    ? ["rundll32.exe", "url.dll,FileProtocolHandler", url]
+    : [platform === "darwin" ? "open" : "xdg-open", url];
+}
+
 async function openBrowser(url: string) {
-  const args = process.platform === "win32"
-    ? ["rundll32.exe", "url.dll,FileProtocolHandler"]
-    : [process.platform === "darwin" ? "open" : "xdg-open"];
-  const [command, ...flags] = args;
-  if (!command) throw new Error("Could not find a browser launcher.");
-  const browser = spawn(command, [...flags, url], { detached: true, stdio: "ignore", windowsHide: true });
+  const [command, ...args] = browserCommand(process.platform, url);
+  const browser = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
   await new Promise<void>((resolve, reject) => {
     // A browser helper can stay open while the browser itself runs.
     const pending = setTimeout(resolve, 750);
@@ -298,10 +312,19 @@ function localUrl(child: ChildProcess): Promise<string> {
   });
 }
 
+export function dashboardMode(args: readonly string[], hasIpc: boolean): "status" | "open" | "background" | "foreground" {
+  if (args.length === 0) return "foreground";
+  if (args.length === 1 && args[0] === "--status") return "status";
+  if (args.length === 1 && args[0] === "--open") return "open";
+  if (args.length === 1 && args[0] === "--background" && hasIpc) return "background";
+  throw new Error("usage: dashboard.mjs [--status | --open]");
+}
+
 async function main() {
-  if (process.argv[2] === "--status") {
+  const mode = dashboardMode(process.argv.slice(2), process.send !== undefined);
+  if (mode === "status") {
     console.log(JSON.stringify({ collection: "automatic", retentionDays: readRetention() }));
-  } else if (process.argv[2] === "--open") {
+  } else if (mode === "open") {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--background"], {
       detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
@@ -314,7 +337,7 @@ async function main() {
       throw error;
     }
   } else {
-    const background = process.argv[2] === "--background" && process.send !== undefined;
+    const background = mode === "background";
     const { url } = await startDashboard({ background });
     if (background) {
       process.send?.(url, () => process.disconnect?.());

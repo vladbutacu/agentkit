@@ -65,27 +65,18 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.publisher-token.outputs.token }}
           RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
-        run: |
-          draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
-          uploaded="$(gh release view "$RELEASE_TAG" --json assets --jq 'any(.assets[]; .name == "agentkit.tar.gz" and .state == "uploaded")')"
-          if [ "$uploaded" != true ]; then
-            if [ "$draft" != true ]; then
-              echo "Release $RELEASE_TAG was published without agentkit.tar.gz." >&2
-              exit 1
-            fi
-            npm run package -- "$RUNNER_TEMP/agentkit"
-            tar -czf "$RUNNER_TEMP/agentkit.tar.gz" -C "$RUNNER_TEMP" agentkit
-            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/agentkit.tar.gz" --clobber
-          fi
-          if [ "$draft" = true ]; then
-            gh release edit "$RELEASE_TAG" --draft=false
-          fi
+        run: bash .github/scripts/attach-and-publish-release.sh
 
   propose-release:
     needs: [release-please, attach-package]
     if: ${{ !cancelled() && needs.release-please.result == 'success' && (needs.attach-package.result == 'success' || needs.attach-package.result == 'skipped') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
         with:
@@ -97,13 +88,7 @@ jobs:
       - name: Verify current release is published
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          version="$(gh api "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json" --header 'Accept: application/vnd.github.raw+json' --jq '.["."]')"
-          ready="$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "agentkit.tar.gz" and .state == "uploaded")')"
-          if [ "$ready" != true ]; then
-            echo "Release v$version must be published with agentkit.tar.gz before proposing another release." >&2
-            exit 1
-          fi
+        run: bash .github/scripts/verify-release-ready.sh
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ steps.app-token.outputs.token }}
