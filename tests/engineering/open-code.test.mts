@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, renameSync } from "node:fs";
-import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import server from "../../hooks/opencode/server.js";
 import { sessionStats } from "../../hooks/opencode/session-stats.mjs";
 
@@ -86,11 +88,20 @@ test("mode storage failures leave context and compaction events unchanged", asyn
 });
 
 test("OpenCode registers without rules, handles off without reading them, and contains active read failures", async (t) => {
-  const rules = fileURLToPath(new URL("../../skills/engineering/references/engineering-mode.md", import.meta.url));
-  const unavailable = `${rules}.${process.pid}.missing`;
-  assert.equal(existsSync(unavailable), false);
-  renameSync(rules, unavailable);
-  t.after(() => renameSync(unavailable, rules));
+  const temp = mkdtempSync(join(tmpdir(), "agentkit opencode missing rules "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const entry = join(temp, "hooks", "opencode", "server.mjs");
+  mkdirSync(dirname(entry), { recursive: true });
+  for (const [source, targetPath] of [
+    ["hooks/opencode/server.js", "hooks/opencode/server.mjs"],
+    ["hooks/engineering/mode-policy.mjs", "hooks/engineering/mode-policy.mjs"],
+    ["hooks/runtime/value.mjs", "hooks/runtime/value.mjs"],
+  ] as const) {
+    const target = join(temp, targetPath);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(new URL(`../../${source}`, import.meta.url), target);
+  }
+  const isolatedServer = (await import(pathToFileURL(entry).href)).default as typeof server;
 
   const hooks = new Map<string, (event: { sessionID: string; system: { type: "text"; text: string }[] }) => Promise<void>>();
   const modes = new Map<string, string>([["engineering-mode/off", "off"], ["engineering-mode/enabled", "full"]]);
@@ -99,7 +110,7 @@ test("OpenCode registers without rules, handles off without reading them, and co
   const originalError = console.error;
   console.error = (...values: unknown[]) => diagnostics.push(values.join(" "));
   try {
-    await server.setup({
+    await isolatedServer.setup({
       storage: { get: (key) => modes.get(key), set: (key, value) => { modes.set(key, value); } },
       session: { get: () => undefined, hook: (name, callback) => { hooks.set(name, callback); } },
       command: { transform: (fn) => fn({ add: (command) => { commands.set(command.name, command); } }) },
