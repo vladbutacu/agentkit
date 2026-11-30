@@ -60,7 +60,7 @@ import { hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRe
 const day = 86_400_000;
 const sqliteBusy = 5;
 const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
-const readBudgetMs = 2_000;
+const readBudgetMs = 3_000;
 const writeTimeoutMs = 500;
 const retryWait = new Int32Array(new SharedArrayBuffer(4));
 function includes(values, value) {
