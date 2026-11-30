@@ -281,6 +281,8 @@ test("telemetry readers wait for a first writer to publish schema version one", 
     const signal = new Int32Array(workerData.signal);
     if (Atomics.wait(signal, 0, 0, 5000) === "timed-out") throw new Error("reader did not release schema writer");
     db.exec("CREATE TABLE settings (id INTEGER PRIMARY KEY, retention_days INTEGER); INSERT INTO settings VALUES (1, NULL); PRAGMA user_version = 1;");
+    Atomics.store(signal, 0, 2);
+    Atomics.notify(signal, 0);
     db.close();
   `, { eval: true, workerData: { path, signal: signal.buffer } });
   let workerExited = false;
@@ -305,6 +307,7 @@ test("telemetry readers wait for a first writer to publish schema version one", 
     if (++retryCount === 2) {
       Atomics.store(signal, 0, 1);
       Atomics.notify(signal, 0);
+      assert.notEqual(originalWait(signal, 0, 1, 5_000), "timed-out", "schema writer should publish its schema");
     }
     return originalWait(array, index, value, retryCount === 1 ? 1_050 : timeout);
   }) as typeof Atomics.wait;
