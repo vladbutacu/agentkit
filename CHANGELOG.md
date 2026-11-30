@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.2](https://github.com/vladbutacu/agentkit/compare/v0.22.1...v0.22.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* address code smells and minor bug across Agentkit ([#78](https://github.com/vladbutacu/agentkit/issues/78)) ([aab8b70](https://github.com/vladbutacu/agentkit/commit/aab8b70892880611b97237e2c2f1dc268d8312f5))
+* extend telemetry reader initialization deadline ([#80](https://github.com/vladbutacu/agentkit/issues/80)) ([b1d2c72](https://github.com/vladbutacu/agentkit/commit/b1d2c72ba842835eb5fadbee60b9f15ddbd12bd6))
+
 ## [0.22.1](https://github.com/vladbutacu/agentkit/compare/v0.22.0...v0.22.1) (2026-11-29)
 
 
