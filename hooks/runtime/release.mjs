@@ -158,18 +158,6 @@ function latestPublishedRelease(git, releases = publishedReleases(git)) {
 
 // .typescript-build/src/installer/updates/notice.mjs
 var checkPeriod = 24 * 3600;
-function notify(message) {
-  const title = "agentkit update available";
-  if (process.platform === "darwin") {
-    run("osascript", ["-e", `display notification ${JSON.stringify(message)} with title ${JSON.stringify(title)}`]);
-    return true;
-  }
-  if (process.platform === "linux") {
-    run("notify-send", [title, message]);
-    return true;
-  }
-  return false;
-}
 function readMarker(path) {
   if (!existsSync2(path))
     return {};
@@ -186,31 +174,20 @@ function readMarker(path) {
   const record = data;
   return {
     checked: typeof record.checked === "number" ? record.checked : 0,
-    message: typeof record.message === "string" ? record.message : "",
-    notified: typeof record.notified === "number" ? record.notified : 0
+    message: typeof record.message === "string" ? record.message : ""
   };
 }
-function checkForUpdateAndNotify(repo, marker, now = Date.now() / 1e3) {
+function checkForCachedUpdate(repo, marker, now = Date.now() / 1e3) {
   try {
     const cached = readMarker(marker);
     if (now - (cached.checked ?? 0) < checkPeriod)
       return cached.message ?? "";
-    const result = fetchReleaseRefsAndCheckForUpdate(repo);
-    const { message } = result;
-    let notified = cached.notified ?? 0;
-    if (message && now - notified > checkPeriod) {
-      try {
-        if (notify(message))
-          notified = now;
-      } catch {
-        console.error("Agentkit could not show a desktop update notification; the release notice remains available in this session.");
-      }
-    }
+    const message = checkForUpdate(repo);
     try {
       mkdirSync(join2(marker, ".."), { recursive: true });
       const temporary = `${marker}.${process.pid}.tmp`;
       try {
-        writeFileSync(temporary, JSON.stringify({ checked: now, message, notified }));
+        writeFileSync(temporary, JSON.stringify({ checked: now, message }));
         renameSync(temporary, marker);
       } finally {
         rmSync(temporary, { force: true });
@@ -223,20 +200,19 @@ function checkForUpdateAndNotify(repo, marker, now = Date.now() / 1e3) {
     return "";
   }
 }
-function fetchReleaseRefsAndCheckForUpdate(repo) {
+function checkForUpdate(repo) {
   const checkout = verifiedGitDirectoryArgs(repo);
   run("git", [...checkout, "fetch", "-q", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
   const current = exactCheckoutTag(checkout);
   const latest = latestPublishedRelease(checkout)?.tag;
-  const message = latest && current !== latest && !isGitAncestor(checkout, latest, "HEAD", "Git ancestry check failed") ? `agentkit ${latest} available (running ${current ?? "an unreleased tree"}). Run: node ${shellQuote(join2(repo, "hooks", "runtime", "install.mjs"))} --update` : "";
-  return { current, latest, message };
+  return latest && current !== latest && !isGitAncestor(checkout, latest, "HEAD", "Git ancestry check failed") ? `agentkit ${latest} available (running ${current ?? "an unreleased tree"}). Run: node ${shellQuote(join2(repo, "hooks", "runtime", "install.mjs"))} --update` : "";
 }
 
 // .typescript-build/src/installer/updates/notice-entry.mjs
 function main(args) {
   const [repo, marker] = args;
   if (repo && marker) {
-    const message = checkForUpdateAndNotify(repo, marker);
+    const message = checkForCachedUpdate(repo, marker);
     if (message)
       console.log(message);
   }

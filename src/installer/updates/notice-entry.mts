@@ -1,11 +1,11 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkForUpdateAndNotify } from "./notice.mts";
+import { checkForCachedUpdate } from "./notice.mts";
 
 export function main(args: string[]): void {
   const [repo, marker] = args;
   if (repo && marker) {
-    const message = checkForUpdateAndNotify(repo, marker);
+    const message = checkForCachedUpdate(repo, marker);
     if (message) console.log(message);
   }
 }

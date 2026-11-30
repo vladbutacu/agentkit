@@ -4395,15 +4395,11 @@ function uninstallKiro(writer, paths) {
 import { join as join22 } from "node:path";
 var checkPeriod = 24 * 3600;
 function checkForUpdate(repo) {
-  return fetchReleaseRefsAndCheckForUpdate(repo).message;
-}
-function fetchReleaseRefsAndCheckForUpdate(repo) {
   const checkout2 = verifiedGitDirectoryArgs(repo);
   run("git", [...checkout2, "fetch", "-q", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
   const current = exactCheckoutTag(checkout2);
   const latest = latestPublishedRelease(checkout2)?.tag;
-  const message = latest && current !== latest && !isGitAncestor(checkout2, latest, "HEAD", "Git ancestry check failed") ? `agentkit ${latest} available (running ${current ?? "an unreleased tree"}). Run: node ${shellQuote2(join22(repo, "hooks", "runtime", "install.mjs"))} --update` : "";
-  return { current, latest, message };
+  return latest && current !== latest && !isGitAncestor(checkout2, latest, "HEAD", "Git ancestry check failed") ? `agentkit ${latest} available (running ${current ?? "an unreleased tree"}). Run: node ${shellQuote2(join22(repo, "hooks", "runtime", "install.mjs"))} --update` : "";
 }
 
 // .typescript-build/src/installer/schedule.mjs

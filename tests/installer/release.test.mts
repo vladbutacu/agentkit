@@ -8,6 +8,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const entry = fileURLToPath(new URL("../../hooks/runtime/release.mjs", import.meta.url));
 
+function stubDesktopNotifications(bin: string): string {
+  const log = join(bin, "notifications.log");
+  for (const command of ["osascript", "notify-send"]) {
+    writeFileSync(join(bin, command), '#!/bin/sh\n: > "${0%/*}/notifications.log"\n', { mode: 0o755 });
+  }
+  return log;
+}
+
 function git(cwd: string, ...args: string[]): string {
   const result = spawnSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
@@ -27,10 +35,7 @@ test("the release probe uses a checkout's own HEAD and leaves enclosing reposito
   const marker = join(root, "state", "update-check.json");
   const bin = join(root, "bin");
   mkdirSync(bin);
-  for (const command of ["osascript", "notify-send"]) {
-    const script = '#!/bin/sh\n[ "$AGENTKIT_TEST_NOTIFY_FAILURE" = "1" ] && exit 1\nexit 0\n';
-    writeFileSync(join(bin, command), script, { mode: 0o755 });
-  }
+  const notifications = stubDesktopNotifications(bin);
   mkdirSync(origin);
   git(origin, "init", "-b", "main");
   git(origin, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "first");
@@ -66,13 +71,6 @@ test("the release probe uses a checkout's own HEAD and leaves enclosing reposito
   assert.match(result.stdout, /v1\.1\.0 available/);
   assert.doesNotThrow(() => JSON.parse(readFileSync(marker, "utf8")));
 
-  rmSync(marker);
-  result = check(worktree, { AGENTKIT_TEST_NOTIFY_FAILURE: "1" });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /v1\.1\.0 available/);
-  assert.equal(result.stderr.trim(), "Agentkit could not show a desktop update notification; the release notice remains available in this session.");
-  assert.equal(JSON.parse(readFileSync(marker, "utf8")).notified, 0);
-
   const blockedParent = join(root, "blocked-cache");
   writeFileSync(blockedParent, "not a directory");
   result = spawnSync(process.execPath, [entry, worktree, join(blockedParent, "update-check.json")], {
@@ -81,9 +79,10 @@ test("the release probe uses a checkout's own HEAD and leaves enclosing reposito
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /v1\.1\.0 available/);
   assert.match(result.stderr, /could not cache the update notice/i);
+  assert.equal(existsSync(notifications), false, "A release notice must only appear in session output");
 });
 
-test("a failed Git describe probe is not cached as a completed notification check", { skip: process.platform === "win32" }, (t) => {
+test("a failed Git probe is not cached as a completed release check", { skip: process.platform === "win32" }, (t) => {
   const root = mkdtempSync(join(tmpdir(), "agentkit release probe "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const origin = join(root, "origin");
@@ -91,6 +90,7 @@ test("a failed Git describe probe is not cached as a completed notification chec
   const marker = join(root, "state", "update-check.json");
   const bin = join(root, "bin");
   mkdirSync(bin);
+  const notifications = stubDesktopNotifications(bin);
   mkdirSync(origin);
   git(origin, "init", "-b", "main");
   git(origin, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "first");
@@ -118,7 +118,7 @@ process.exit(result.status ?? 1);
   assert.equal(failed.stdout, "");
   assert.equal(existsSync(marker), false);
 
-  const retried = check(process.env.PATH ?? "");
+  const retried = check(fakePath);
   assert.equal(retried.status, 0, retried.stderr);
   assert.match(retried.stdout, /v1\.1\.0 available/);
   assert.equal(existsSync(marker), true);
@@ -128,10 +128,11 @@ process.exit(result.status ?? 1);
   assert.equal(ancestryFailure.status, 0, ancestryFailure.stderr);
   assert.equal(ancestryFailure.stdout, "");
   assert.equal(existsSync(marker), false);
-  const ancestryRetry = check(process.env.PATH ?? "");
+  const ancestryRetry = check(fakePath);
   assert.equal(ancestryRetry.status, 0, ancestryRetry.stderr);
   assert.match(ancestryRetry.stdout, /v1\.1\.0 available/);
   assert.equal(existsSync(marker), true);
+  assert.equal(existsSync(notifications), false, "Fixture releases must never produce desktop notifications");
 });
 
 test("importing the release entry does not run its CLI", () => {
