@@ -1,6 +1,6 @@
 # Working on agentkit
 
-agentkit ships skills, subagents, global rules and an installer to Claude Code, Codex, Cursor, Kiro, Kilo and OpenCode. This file is the rulebook for changing agentkit itself and is never installed. [`CONTRIBUTING.md`](CONTRIBUTING.md) owns the gate (`make test`), pull request titles, sign-off, releases and the paths the tools depend on.
+agentkit ships skills, subagents, global rules and an installer to Claude Code, Codex, Cursor, Kiro, Kilo, OpenCode and Mistral Vibe. This file is the rulebook for changing agentkit itself and is never installed. [`CONTRIBUTING.md`](CONTRIBUTING.md) owns the gate (`make test`), pull request titles, sign-off, releases and the paths the tools depend on.
 
 ## Shipped and internal
 

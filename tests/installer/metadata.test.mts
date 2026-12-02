@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const pluginManifests = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json"];
 const allowedSkillKeys = new Set(["name", "description", "metadata", "license", "allowed-tools", "disable-model-invocation"]);
 const allowedAgentKeys = new Set(["name", "description", "tools", "readonly"]);
-const readOnly = new Set(["Read", "Glob", "Grep"]);
+const readOnly = new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
 const autoinvoke = "opencode/autoinvoke: true";
 
 function frontmatter(text: string, name: string): Map<string, string> {

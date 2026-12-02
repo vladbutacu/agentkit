@@ -1301,7 +1301,7 @@ var InstallerFiles = class {
 
 // .typescript-build/src/installer/paths.mjs
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute as isAbsolute2, join as join4, parse, resolve as resolve4 } from "node:path";
+import { isAbsolute as isAbsolute2, join as join4, parse, resolve as resolve4, sep as sep2 } from "node:path";
 function customKiroProfile(home, configured) {
   if (!configured || !isAbsolute2(configured))
     return void 0;
@@ -1311,6 +1311,15 @@ function customKiroProfile(home, configured) {
   }
   return profile;
 }
+function vibeHome(home, value) {
+  if (!value)
+    return join4(home, ".vibe");
+  if (value === "~")
+    return home;
+  if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
+    return resolve4(home + value.slice(1));
+  return resolve4(value);
+}
 function installPaths(repo) {
   const home = homedir();
   const env = process.env;
@@ -1319,6 +1328,7 @@ function installPaths(repo) {
   const data = join4(resolve4(env.XDG_DATA_HOME ?? join4(home, ".local", "share")), "agentkit");
   const codex = resolve4(env.CODEX_HOME ?? join4(home, ".codex"));
   const claude = resolve4(env.CLAUDE_CONFIG_DIR ?? join4(home, ".claude"));
+  const vibe = vibeHome(home, env.VIBE_HOME);
   const tools2 = {
     codex,
     claude,
@@ -1327,12 +1337,13 @@ function installPaths(repo) {
     crew: join4(home, ".kiro", "crew"),
     cursor: join4(home, ".cursor"),
     kilo: join4(home, ".kilo"),
-    opencode: join4(config, "opencode")
+    opencode: join4(config, "opencode"),
+    vibe
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: tools2, ...kiroCliProfile ? { kiroCliProfile } : {} };
 }
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode"];
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"];
 function isTool(value) {
   return typeof value === "string" && tools.includes(value);
 }
@@ -1350,7 +1361,7 @@ function requirePermanentSource({ repo, home }) {
     }
   }
 }
-var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode"]);
+var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode", "vibe"]);
 
 // .typescript-build/src/installer/diagnostics.mjs
 function recoveryDiagnostic(error) {
@@ -3194,7 +3205,7 @@ import { existsSync as existsSync5, mkdirSync as mkdirSync4, renameSync as renam
 import { join as join11 } from "node:path";
 
 // .typescript-build/src/installer/hosts/cursor/hooks.mjs
-import { join as join10, sep as sep2 } from "node:path";
+import { join as join10, sep as sep3 } from "node:path";
 var engineeringEvents = ["sessionStart", "beforeSubmitPrompt"];
 var telemetryEvents = [...engineeringEvents, "sessionEnd", "stop", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop"];
 function syncCursorHooks(writer, paths, enabled) {
@@ -3216,7 +3227,7 @@ function syncCursorHooks(writer, paths, enabled) {
     if (!isRecord(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix))
       return false;
     const executablePath = hook.command.slice(0, -suffix.length).replace(/["']$/, "");
-    return [entry2, recorder].some((script) => executablePath.endsWith(`${sep2}${script}`));
+    return [entry2, recorder].some((script) => executablePath.endsWith(`${sep3}${script}`));
   };
   let changed = false;
   for (const event of telemetryEvents) {
@@ -3895,6 +3906,8 @@ function instructionFiles(paths, selected) {
     found.set(join14(paths.tools.codex, "AGENTS.md"), readText(rulesPath(paths)));
   if (selected.has("claude"))
     found.set(join14(paths.tools.claude, "CLAUDE.md"), "@" + portable(rulesPath(paths)).replaceAll(" ", "\\ "));
+  if (selected.has("vibe"))
+    found.set(join14(paths.tools.vibe, "AGENTS.md"), readText(rulesPath(paths)));
   return found;
 }
 function localNotes(writer, paths) {
@@ -4130,7 +4143,7 @@ import { join as join19 } from "node:path";
 import { existsSync as existsSync10, readdirSync as readdirSync7, statSync as statSync9 } from "node:fs";
 import { dirname as dirname5, join as join18 } from "node:path";
 var marker3 = "agentkit: generated from agents/";
-var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]);
+var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
 function parseAgent(path) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
   if (!match?.[1] || match[2] === void 0)
@@ -4148,6 +4161,16 @@ function renderAgent(tool, agent, codexPreferences = {}) {
   const { name, description: description2, tools: tools2, body } = agent;
   const readOnly = tools2.length > 0 && tools2.every((name2) => readTools.has(name2));
   const note = `${marker3}${name}.md; install replaces this file`;
+  if (tool === "vibe") {
+    return [
+      `# ${note}`,
+      `agent_type = "subagent"`,
+      `description = ${JSON.stringify(description2)}`,
+      `instructions = ${JSON.stringify(body)}`,
+      ...readOnly ? [`enabled_tools = ["read_file", "skill"]`] : [],
+      ""
+    ].join("\n");
+  }
   const described = [`name: ${name}`, `description: ${JSON.stringify(description2)}`];
   if (tool === "codex") {
     return [
@@ -4161,7 +4184,7 @@ function renderAgent(tool, agent, codexPreferences = {}) {
       ""
     ].join("\n");
   }
-  const head = tool === "claude" ? [...described, ...tools2.length ? [`tools: ${tools2.join(", ")}`] : []] : tool === "cursor" ? [...described, ...readOnly ? ["readonly: true"] : []] : tool === "kiro-cli" || tool === "kiro-ide" ? [...described, ...tools2.length ? [`tools: ${JSON.stringify(tools2.map((name2) => name2.toLowerCase()))}`] : []] : [`description: ${JSON.stringify(description2)}`, "mode: subagent", ...readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : []];
+  const head = tool === "claude" ? [...described, ...tools2.length ? [`tools: ${tools2.join(", ")}`] : []] : tool === "cursor" ? [...described, ...readOnly ? ["readonly: true"] : []] : tool === "kiro-cli" || tool === "kiro-ide" ? [...described, ...tools2.length ? [`tools: ${JSON.stringify(tools2.map((name2) => name2 === "WebSearch" ? "web_search" : name2 === "WebFetch" ? "web_fetch" : name2.toLowerCase()))}`] : []] : [`description: ${JSON.stringify(description2)}`, "mode: subagent", ...readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : []];
   return `---
 ${head.join("\n")}
 ---
@@ -4188,7 +4211,8 @@ function directories(paths) {
     "kiro-cli": { path: kiro, root: kiroAgentRoot(paths) },
     "kiro-ide": { path: kiro, root: kiroAgentRoot(paths) },
     opencode: { path: join18(opencode, "agents"), root: opencode },
-    kilo: { path: join18(kilo, "agents"), root: kilo }
+    kilo: { path: join18(kilo, "agents"), root: kilo },
+    vibe: { path: join18(paths.tools.vibe, "agents"), root: paths.tools.vibe }
   };
 }
 function owned(path) {
@@ -4205,15 +4229,18 @@ function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPre
     if (!destination)
       continue;
     const { path: folder } = destination;
-    const suffix = tool === "codex" ? ".toml" : ".md";
+    const suffix = tool === "codex" || tool === "vibe" ? ".toml" : ".md";
     scans.set(folder, { suffix, root: destination.root });
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin")
       continue;
-    for (const agent of agents)
+    for (const agent of agents) {
+      if (tool === "vibe" && agent.name === "scout")
+        continue;
       wanted.set(join18(folder, agent.name + suffix), {
         text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}),
         root: destination.root
       });
+    }
   }
   for (const [folder, { suffix, root: root2 }] of scans) {
     if (folder === root2)
@@ -4727,6 +4754,7 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
     PATH: searchPath({ executable: node }),
     CODEX_HOME: paths.tools.codex,
     CLAUDE_CONFIG_DIR: paths.tools.claude,
+    VIBE_HOME: paths.tools.vibe,
     XDG_CONFIG_HOME: paths.config,
     XDG_STATE_HOME: dirname7(paths.state),
     XDG_DATA_HOME: dirname7(paths.data),
@@ -5167,7 +5195,7 @@ async function update(repo, options2 = {}) {
 
 // .typescript-build/src/installer/vault-wiring.mjs
 import { existsSync as existsSync13, lstatSync as lstatSync8 } from "node:fs";
-import { basename as basename4, isAbsolute as isAbsolute4, join as join26, relative as relative2, resolve as resolve8, sep as sep3 } from "node:path";
+import { basename as basename4, isAbsolute as isAbsolute4, join as join26, relative as relative2, resolve as resolve8, sep as sep4 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
 function removeVaultHooks(files, paths) {
   const legacy = join26(paths.data, "hooks");
@@ -5186,7 +5214,7 @@ function removeVaultHooks(files, paths) {
       for (const candidate of candidates) {
         const path = resolve8(candidate);
         const offset = relative2(legacy, path);
-        if (isAbsolute4(candidate) && offset && offset !== ".." && !offset.startsWith(`..${sep3}`) && basename4(path).startsWith("vault-")) {
+        if (isAbsolute4(candidate) && offset && offset !== ".." && !offset.startsWith(`..${sep4}`) && basename4(path).startsWith("vault-")) {
           files.validateNativePath(path, legacy);
           destination.add(path);
         }
@@ -5431,6 +5459,13 @@ function rejectActionFlags(action, flags) {
   if (invalid)
     throw new Error(`${action} does not accept ${invalid[0]}`);
 }
+function instructionHostRoot(paths, path) {
+  if (path === join27(paths.tools.codex, "AGENTS.md"))
+    return paths.tools.codex;
+  if (path === join27(paths.tools.vibe, "AGENTS.md"))
+    return paths.tools.vibe;
+  return paths.tools.claude;
+}
 async function install(paths, writer, selected, answers) {
   if (!selected.size) {
     console.log("No supported tool found, so there is nothing to install. Choose tools with --tools.");
@@ -5454,7 +5489,7 @@ async function install(paths, writer, selected, answers) {
           throw new Error("Dream options require the Obsidian plugin. Include obsidian in --plugins or remove dream options.");
         }
       });
-      const modes2 = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, (path) => path === join27(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude);
+      const modes2 = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, (path) => instructionHostRoot(paths, path));
       const dream = plugins.selected.has("obsidian") ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt) : { runner: "none" };
       return { plugins, modes: modes2, dream };
     } finally {
@@ -5504,7 +5539,7 @@ async function install(paths, writer, selected, answers) {
   if (deliveryTools.has("codex"))
     syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
-    const hostRoot = path === join27(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude;
+    const hostRoot = instructionHostRoot(paths, path);
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths), hostRoot);
   }
   for (const tool of ["codex", "claude"]) {
@@ -5536,6 +5571,9 @@ async function install(paths, writer, selected, answers) {
     writer.syncManagedTargets(join27(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
+  if (deliveryTools.has("vibe")) {
+    writer.syncManagedTargets(join27(paths.tools.vibe, "skills"), { ...own, ...allPluginSkills });
+  }
   writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
     const source = sources[name];
@@ -5563,7 +5601,7 @@ async function install(paths, writer, selected, answers) {
 function uninstall(paths, writer) {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"].map((tool) => join27(paths.tools[tool], "skills"))];
+  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe"].map((tool) => join27(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync10(root, { throwIfNoEntry: false })?.isDirectory())
       continue;
@@ -5572,6 +5610,7 @@ function uninstall(paths, writer) {
   }
   removeInstructions(writer, join27(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
   removeInstructions(writer, join27(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
+  removeInstructions(writer, join27(paths.tools.vibe, "AGENTS.md"), formerRules(paths), paths.tools.vibe);
   uninstallKiro(writer, paths);
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
@@ -5709,7 +5748,7 @@ async function main(args, repo = defaultRepo) {
       validateDream(dream, {});
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter((path) => {
-        const hostRoot = path === join27(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude;
+        const hostRoot = instructionHostRoot(paths, path);
         return foreignInstructions(path, writer, hostRoot);
       });
       const step = await nextStep(paths, loadManifest(paths), {

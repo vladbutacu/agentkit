@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { test } from "node:test";
@@ -7,7 +8,7 @@ import { readJson } from "../../src/installer/files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { assertSuccess, installerFixture, put, putJson, skill, snapshot } from "./installer-fixture.mts";
 
-const allTools = "claude,codex,crew,cursor,kilo,kiro-cli,kiro-ide,opencode";
+const allTools = "claude,codex,crew,cursor,kilo,kiro-cli,kiro-ide,opencode,vibe";
 
 test("OpenCode and Kiro Crew receive the current prose rule and retain their own instructions", (t) => {
   const kit = installerFixture(t);
@@ -134,7 +135,8 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   const updateMarker = join(kit.state, "update-check.json");
   const personalSkill = join(kit.home, ".agents", "skills", "personal");
   const hostSkills = [kit.codex, kit.claude, join(kit.home, ".cursor"), join(kit.home, ".kilo"),
-    join(kit.config, "opencode"), join(kit.home, ".kiro")].map((host) => join(host, "skills", "example", "SKILL.md"));
+    join(kit.config, "opencode"), join(kit.home, ".kiro"), join(kit.home, ".vibe")]
+    .map((host) => join(host, "skills", "example", "SKILL.md"));
   const vault = join(kit.repo, "features", "obsidian");
   skill(join(vault, "vault"), "vault");
   skill(personalSkill, "personal");
@@ -241,9 +243,12 @@ test("the installer renders read-only reviewers for each host and retracts only 
     kiro: join(kit.home, ".kiro", "agents", "blind-reviewer.md"),
     opencode: join(kit.config, "opencode", "agents", "blind-reviewer.md"),
     kilo: join(kit.config, "kilo", "agents", "blind-reviewer.md"),
+    vibe: join(kit.home, ".vibe", "agents", "blind-reviewer.toml"),
   };
   const scout = (path: string) => join(dirname(path), `scout${extname(path)}`);
   const files = Object.values(hostPaths);
+  const vibeScout = scout(hostPaths.vibe);
+  put(vibeScout, "# agentkit: generated from agents/scout.md; install replaces this file\n");
   put(join(agents, "blind-reviewer.md"), '---\nname: blind-reviewer\ndescription: Reviews artifacts "blind"\ntools: Read, Glob, Grep\nreadonly: true\n---\nJudge the artifact.\n');
   put(retired, "---\nname: scout\ndescription: Finds evidence\ntools: Read, Glob, Grep\nreadonly: true\n---\nReport the evidence.\n");
   putJson(join(kit.config, "opencode", "opencode.json"), { plugin: [] });
@@ -253,7 +258,8 @@ test("the installer renders read-only reviewers for each host and retracts only 
     const text = readFileSync(path, "utf8");
     assert.match(text, /Judge the artifact/);
     assert.doesNotMatch(text, /^model\s*[:=]/m);
-    assert.match(readFileSync(scout(path), "utf8"), /Report the evidence/);
+    if (path === hostPaths.vibe) assert.equal(existsSync(vibeScout), false);
+    else assert.match(readFileSync(scout(path), "utf8"), /Report the evidence/);
   }
   const codex = parse(readFileSync(hostPaths.codex, "utf8"));
   assert.equal(codex.name, "blind-reviewer");
@@ -264,13 +270,93 @@ test("the installer renders read-only reviewers for each host and retracts only 
   assert.match(readFileSync(hostPaths.cursor, "utf8"), /readonly: true/);
   assert.match(readFileSync(hostPaths.kiro, "utf8"), /tools: \["read","glob","grep"\]/);
   for (const path of [hostPaths.opencode, hostPaths.kilo]) assert.match(readFileSync(path, "utf8"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
+  const vibe = parse(readFileSync(hostPaths.vibe, "utf8"));
+  assert.equal(vibe.agent_type, "subagent");
+  assert.equal(vibe.description, 'Reviews artifacts "blind"');
+  assert.equal(vibe.instructions, "Judge the artifact.\n");
+  assert.deepEqual(vibe.enabled_tools, ["read_file", "skill"]);
+  assert.equal(vibe.active_model, undefined);
 
+  put(vibeScout, "# Personal scout\n");
   rmSync(retired);
   put(hostPaths.opencode, "my own reviewer\n");
   assertSuccess(kit.invoke(...flags));
-  assert.ok(files.every((path) => !existsSync(scout(path))));
+  assert.ok(files.filter((path) => path !== hostPaths.vibe).every((path) => !existsSync(scout(path))));
+  assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\n");
   assert.equal(readFileSync(hostPaths.opencode, "utf8"), "my own reviewer\n");
   assertSuccess(kit.invoke("--uninstall"));
   assert.ok(files.filter((path) => path !== hostPaths.opencode).every((path) => !existsSync(path)));
+  assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\n");
   assert.equal(readFileSync(hostPaths.opencode, "utf8"), "my own reviewer\n");
+});
+
+test("Vibe receives the copied global rules and keeps personal AGENTS.md content", (t) => {
+  const kit = installerFixture(t);
+  const source = join(kit.repo, "instructions", "global.md");
+  const agents = join(kit.home, ".vibe", "AGENTS.md");
+  put(agents, "My Vibe instructions.\n");
+  put(source, "# Shared instructions\n\nWear the vest.\n");
+  const flags = ["--tools", "vibe", "--plugins", "none", "--delivery", "links"];
+
+  assertSuccess(kit.invoke(...flags, "--instructions", "append"));
+  const first = readFileSync(agents, "utf8");
+  assert.match(first, /My Vibe instructions\./);
+  assert.match(first, /Wear the vest\./);
+  assert.match(first, /agentkit:begin/);
+  assert.equal(first.match(/Wear the vest\./g)?.length, 1);
+
+  put(source, "# Shared instructions\n\nBring the map.\n");
+  assertSuccess(kit.invoke(...flags));
+  const second = readFileSync(agents, "utf8");
+  assert.match(second, /My Vibe instructions\./);
+  assert.match(second, /Bring the map\./);
+  assert.doesNotMatch(second, /Wear the vest\./);
+
+  assertSuccess(kit.invoke("--uninstall"));
+  assert.equal(readFileSync(agents, "utf8"), "My Vibe instructions.\n");
+  assert.equal(existsSync(join(kit.home, ".vibe", "skills", "example", "SKILL.md")), false);
+  assert.equal(existsSync(join(kit.home, ".vibe", "agents", "blind-reviewer.toml")), false);
+});
+
+test("installer fixtures preserve a caller's Vibe profile during install and uninstall", (t) => {
+  const outer = installerFixture(t);
+  const external = join(outer.home, "personal profile");
+  put(join(external, "AGENTS.md"), "My own rules\n");
+  const original = snapshot(external);
+  const prior = process.env.VIBE_HOME;
+  process.env.VIBE_HOME = external;
+  try {
+    const kit = installerFixture(t);
+    assertSuccess(kit.invoke("--tools", "vibe", "--plugins", "none", "--delivery", "links", "--instructions", "append"));
+    assert.deepEqual(snapshot(external), original);
+    assert.ok(existsSync(join(kit.home, ".vibe", "skills", "example")));
+    assertSuccess(kit.invoke("--uninstall"));
+    assert.deepEqual(snapshot(external), original);
+  } finally {
+    if (prior === undefined) delete process.env.VIBE_HOME;
+    else process.env.VIBE_HOME = prior;
+  }
+});
+
+test("Vibe resolves its profile relative to the invocation directory or user home", (t) => {
+  const kit = installerFixture(t);
+  const local = join(kit.home, ".vibe");
+  const absolute = join(kit.home, "absolute profile");
+  const personal = join(kit.repo, "AGENTS.md");
+  put(personal, "Project rules\n");
+  for (const [value, expected] of [
+    [undefined, local], ["", local], ["~", kit.home], ["~/custom profile", join(kit.home, "custom profile")],
+    ["relative profile", join(kit.repo, "relative profile")], [absolute, absolute],
+  ] as const) {
+    const env = { ...kit.env };
+    if (value === undefined) delete env.VIBE_HOME;
+    else env.VIBE_HOME = value;
+    const run = (...args: string[]) => spawnSync(process.execPath, [join(kit.repo, "hooks", "runtime", "install.mjs"), ...args],
+      { cwd: kit.repo, env, encoding: "utf8" });
+    assertSuccess(run("--tools", "vibe", "--plugins", "none", "--instructions", "append", "--delivery", "links"));
+    assert.match(readFileSync(join(expected, "AGENTS.md"), "utf8"), /Shared instructions/);
+    assert.equal(readFileSync(personal, "utf8"), "Project rules\n");
+    assertSuccess(run("--uninstall"));
+    assert.equal(existsSync(join(expected, "skills", "example")), false);
+  }
 });

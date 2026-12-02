@@ -3,8 +3,9 @@ import { createRequire, syncBuiltinESMExports } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { syncAgents } from "../../src/installer/subagents.mts";
+import { parseAgent, renderAgent, syncAgents } from "../../src/installer/subagents.mts";
 import { InstallerFiles } from "../../src/installer/files.mts";
 import { installPaths } from "../../src/installer/paths.mts";
 
@@ -49,4 +50,15 @@ test("agent sync rejects a host agents directory symlink before scanning outside
     /outside its configured root|escapes its configured root|Refusing to rewrite symlinked native configuration/);
   assert.equal(scannedOutside, false);
   assert.equal(existsSync(outsideAgent), true);
+});
+
+test("the scout receives host web tools and retains its read-only permissions", () => {
+  const agent = parseAgent(fileURLToPath(new URL("../../agents/scout.md", import.meta.url)));
+  assert.match(renderAgent("claude", agent), /tools: Read, Glob, Grep, WebSearch, WebFetch/);
+  assert.match(renderAgent("kiro-cli", agent), /"web_search","web_fetch"/);
+  assert.match(renderAgent("cursor", agent), /readonly: true/);
+  assert.match(renderAgent("codex", agent), /shell_tool = false/);
+  for (const host of ["opencode", "kilo"] as const) {
+    assert.match(renderAgent(host, agent), /edit: deny\n  bash: deny/);
+  }
 });

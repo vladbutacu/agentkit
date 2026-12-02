@@ -7,7 +7,7 @@ import type { CodexSubagentPreferencesInput } from "./subagent-preferences.mts";
 
 type Agent = { name: string; description: string; tools: string[]; body: string };
 const marker = "agentkit: generated from agents/";
-const readTools = new Set(["Read", "Glob", "Grep"]);
+const readTools = new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
 
 export function parseAgent(path: string): Agent {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
@@ -24,6 +24,13 @@ export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSub
   const { name, description, tools, body } = agent;
   const readOnly = tools.length > 0 && tools.every((name) => readTools.has(name));
   const note = `${marker}${name}.md; install replaces this file`;
+  if (tool === "vibe") {
+    return [
+      `# ${note}`, `agent_type = "subagent"`, `description = ${JSON.stringify(description)}`,
+      `instructions = ${JSON.stringify(body)}`,
+      ...(readOnly ? [`enabled_tools = ["read_file", "skill"]`] : []), "",
+    ].join("\n");
+  }
   const described = [`name: ${name}`, `description: ${JSON.stringify(description)}`];
   if (tool === "codex") {
     return [
@@ -37,7 +44,7 @@ export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSub
   const head = tool === "claude" ? [...described, ...(tools.length ? [`tools: ${tools.join(", ")}`] : [])]
     : tool === "cursor" ? [...described, ...(readOnly ? ["readonly: true"] : [])]
     : tool === "kiro-cli" || tool === "kiro-ide"
-      ? [...described, ...(tools.length ? [`tools: ${JSON.stringify(tools.map((name) => name.toLowerCase()))}`] : [])]
+      ? [...described, ...(tools.length ? [`tools: ${JSON.stringify(tools.map((name) => name === "WebSearch" ? "web_search" : name === "WebFetch" ? "web_fetch" : name.toLowerCase()))}`] : [])]
       : [`description: ${JSON.stringify(description)}`, "mode: subagent", ...(readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : [])];
   return `---\n${head.join("\n")}\n---\n\n<!-- ${note} -->\n\n${body}`;
 }
@@ -64,6 +71,7 @@ function directories(paths: InstallPaths): Partial<Record<Tool, AgentDirectory>>
     "kiro-cli": { path: kiro, root: kiroAgentRoot(paths) }, "kiro-ide": { path: kiro, root: kiroAgentRoot(paths) },
     opencode: { path: join(opencode, "agents"), root: opencode },
     kilo: { path: join(kilo, "agents"), root: kilo },
+    vibe: { path: join(paths.tools.vibe, "agents"), root: paths.tools.vibe },
   };
 }
 
@@ -85,12 +93,15 @@ export function syncAgents(
     const destination = places[tool];
     if (!destination) continue;
     const { path: folder } = destination;
-    const suffix = tool === "codex" ? ".toml" : ".md";
+    const suffix = tool === "codex" || tool === "vibe" ? ".toml" : ".md";
     scans.set(folder, { suffix, root: destination.root });
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin") continue;
-    for (const agent of agents) wanted.set(join(folder, agent.name + suffix), {
-      text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}), root: destination.root,
-    });
+    for (const agent of agents) {
+      if (tool === "vibe" && agent.name === "scout") continue;
+      wanted.set(join(folder, agent.name + suffix), {
+        text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}), root: destination.root,
+      });
+    }
   }
   for (const [folder, { suffix, root }] of scans) {
     if (folder === root) writer.validateNativeParent(join(folder, ".agentkit-root-boundary"), root);
