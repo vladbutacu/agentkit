@@ -281,9 +281,10 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (values["run-auto-update"]) {
       if (!updateScheduleEnabled(paths)) return 0;
       return await update(paths.repo, { automatic: true, archive: recovery !== undefined, state: paths.state,
-        loadTools: () => installedDeliveryTools(paths) });
+        vibeHome: paths.tools.vibe, loadTools: () => installedDeliveryTools(paths) });
     }
-    if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state, tools: installedDeliveryTools(paths) });
+    if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state,
+      tools: installedDeliveryTools(paths), vibeHome: paths.tools.vibe });
     if (values["check-update"]) {
       const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
       if (message) console.log(message);

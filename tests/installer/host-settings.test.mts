@@ -274,19 +274,19 @@ test("the installer renders read-only reviewers for each host and retracts only 
   assert.equal(vibe.agent_type, "subagent");
   assert.equal(vibe.description, 'Reviews artifacts "blind"');
   assert.equal(vibe.instructions, "Judge the artifact.\n");
-  assert.deepEqual(vibe.enabled_tools, ["read_file", "skill"]);
+  assert.deepEqual(vibe.enabled_tools, ["read_file", "grep", "skill"]);
   assert.equal(vibe.active_model, undefined);
 
-  put(vibeScout, "# Personal scout\n");
+  put(vibeScout, "# Personal scout\nThe marker agentkit: generated from agents/scout.md appears here as an example.\n");
   rmSync(retired);
   put(hostPaths.opencode, "my own reviewer\n");
   assertSuccess(kit.invoke(...flags));
   assert.ok(files.filter((path) => path !== hostPaths.vibe).every((path) => !existsSync(scout(path))));
-  assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\n");
+  assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\nThe marker agentkit: generated from agents/scout.md appears here as an example.\n");
   assert.equal(readFileSync(hostPaths.opencode, "utf8"), "my own reviewer\n");
   assertSuccess(kit.invoke("--uninstall"));
   assert.ok(files.filter((path) => path !== hostPaths.opencode).every((path) => !existsSync(path)));
-  assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\n");
+  assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\nThe marker agentkit: generated from agents/scout.md appears here as an example.\n");
   assert.equal(readFileSync(hostPaths.opencode, "utf8"), "my own reviewer\n");
 });
 

@@ -4141,7 +4141,7 @@ import { join as join19 } from "node:path";
 
 // .typescript-build/src/installer/subagents.mjs
 import { existsSync as existsSync10, readdirSync as readdirSync7, statSync as statSync9 } from "node:fs";
-import { dirname as dirname5, join as join18 } from "node:path";
+import { basename as basename3, dirname as dirname5, join as join18 } from "node:path";
 var marker3 = "agentkit: generated from agents/";
 var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
 function parseAgent(path) {
@@ -4167,7 +4167,7 @@ function renderAgent(tool, agent, codexPreferences = {}) {
       `agent_type = "subagent"`,
       `description = ${JSON.stringify(description2)}`,
       `instructions = ${JSON.stringify(body)}`,
-      ...readOnly ? [`enabled_tools = ["read_file", "skill"]`] : [],
+      ...readOnly ? [`enabled_tools = ["read_file", "grep", "skill"]`] : [],
       ""
     ].join("\n");
   }
@@ -4218,6 +4218,12 @@ function directories(paths) {
 function owned(path) {
   return !isLink(path) && (statSync9(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker3);
 }
+function ownedVibeAgent(path) {
+  if (isLink(path) || !statSync9(path, { throwIfNoEntry: false })?.isFile())
+    return false;
+  return readText(path).startsWith(`# ${marker3}${basename3(path, ".toml")}.md; install replaces this file
+`);
+}
 function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPreferences = {}) {
   const places = directories(paths);
   const root = join18(paths.repo, "agents");
@@ -4252,7 +4258,8 @@ function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPre
     for (const file of readdirSync7(folder).filter((name) => name.endsWith(suffix)).sort()) {
       const path = join18(folder, file);
       writer.validateNativeParent(path, root2);
-      if (!wanted.has(path) && owned(path))
+      const isOwned = root2 === paths.tools.vibe ? ownedVibeAgent(path) : owned(path);
+      if (!wanted.has(path) && isOwned)
         writer.removeFile(path, root2);
     }
   }
@@ -4827,7 +4834,7 @@ import { spawnSync as spawnSync2 } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import { lstatSync as lstatSync7, mkdirSync as mkdirSync6, mkdtempSync as mkdtempSync5, readdirSync as readdirSync8, readFileSync as readFileSync5, realpathSync as realpathSync4, renameSync as renameSync6, rmdirSync, rmSync as rmSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
-import { basename as basename3, dirname as dirname8, join as join25 } from "node:path";
+import { basename as basename4, dirname as dirname8, join as join25 } from "node:path";
 
 // .typescript-build/src/installer/updates/runtime-manifest.mjs
 var installerDependencyManifest = "hooks/runtime/install-dependencies.json";
@@ -4930,6 +4937,7 @@ function installRelease(repo, git, tag, commit, options2, lock, plan = prepareRe
   if (options2.automatic || canRefresh)
     args.push("--refresh-native");
   const result = spawnSync2(native ? process.execPath : "sh", args, {
+    ...options2.environment ? { env: options2.environment } : {},
     cwd: repo,
     stdio: options2.automatic ? ["ignore", "inherit", "inherit"] : "inherit",
     windowsHide: true
@@ -5063,7 +5071,7 @@ function tryAcquireUpdateLock(state) {
   mkdirSync6(state, { recursive: true });
   const lock = join25(state, "update.lock");
   const candidate = mkdtempSync5(join25(state, ".update-lock-"));
-  const nonce = basename3(candidate);
+  const nonce = basename4(candidate);
   const owner = `${process.pid}-${nonce}`;
   return withCleanup(`update lock candidate at ${candidate}`, () => {
     writeFileSync4(join25(candidate, owner), "");
@@ -5105,6 +5113,7 @@ function tryAcquireUpdateLock(state) {
 }
 async function update(repo, options2 = {}) {
   const { automatic, state, tools: tools2 } = options2;
+  const environment = options2.vibeHome ? { ...process.env, VIBE_HOME: options2.vibeHome } : void 0;
   if (automatic && !state)
     throw new Error("Automatic updates require installer state");
   const lock = state ? tryAcquireUpdateLock(state) : void 0;
@@ -5148,6 +5157,7 @@ async function update(repo, options2 = {}) {
           if (refreshTools2.length)
             args.push("--tools", refreshTools2.join(","));
           const result = spawnSync2(process.execPath, args, {
+            ...environment ? { env: environment } : {},
             cwd: repo,
             stdio: automatic ? ["ignore", "inherit", "inherit"] : "inherit",
             windowsHide: true
@@ -5176,7 +5186,7 @@ async function update(repo, options2 = {}) {
     const refreshTools = existing?.version === 1 ? existing.tools : tools2 ?? [];
     const plan = prepareRelease(git, target.tag, target.commit, false);
     const shouldJournal = Boolean(pending && (existing?.version === 1 || plan.canRefresh && validToolSelection(refreshTools)));
-    const status = installWithPendingUpdate(shouldJournal ? pending : void 0, shouldJournal ? { version: 1, repo: realpathSync4(repo), commit: target.commit, tools: [...refreshTools] } : void 0, () => installRelease(repo, git, target.tag, target.commit, { automatic: false, tools: refreshTools }, lock, plan));
+    const status = installWithPendingUpdate(shouldJournal ? pending : void 0, shouldJournal ? { version: 1, repo: realpathSync4(repo), commit: target.commit, tools: [...refreshTools] } : void 0, () => installRelease(repo, git, target.tag, target.commit, { automatic: false, tools: refreshTools, environment }, lock, plan));
     return rememberStatus(status);
   } catch (error) {
     updateFailure = error;
@@ -5195,7 +5205,7 @@ async function update(repo, options2 = {}) {
 
 // .typescript-build/src/installer/vault-wiring.mjs
 import { existsSync as existsSync13, lstatSync as lstatSync8 } from "node:fs";
-import { basename as basename4, isAbsolute as isAbsolute4, join as join26, relative as relative2, resolve as resolve8, sep as sep4 } from "node:path";
+import { basename as basename5, isAbsolute as isAbsolute4, join as join26, relative as relative2, resolve as resolve8, sep as sep4 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
 function removeVaultHooks(files, paths) {
   const legacy = join26(paths.data, "hooks");
@@ -5214,7 +5224,7 @@ function removeVaultHooks(files, paths) {
       for (const candidate of candidates) {
         const path = resolve8(candidate);
         const offset = relative2(legacy, path);
-        if (isAbsolute4(candidate) && offset && offset !== ".." && !offset.startsWith(`..${sep4}`) && basename4(path).startsWith("vault-")) {
+        if (isAbsolute4(candidate) && offset && offset !== ".." && !offset.startsWith(`..${sep4}`) && basename5(path).startsWith("vault-")) {
           files.validateNativePath(path, legacy);
           destination.add(path);
         }
@@ -5706,11 +5716,17 @@ async function main(args, repo = defaultRepo) {
         automatic: true,
         archive: recovery !== void 0,
         state: paths.state,
+        vibeHome: paths.tools.vibe,
         loadTools: () => installedDeliveryTools(paths)
       });
     }
     if (values.update)
-      return await update(paths.repo, { archive: recovery !== void 0, state: paths.state, tools: installedDeliveryTools(paths) });
+      return await update(paths.repo, {
+        archive: recovery !== void 0,
+        state: paths.state,
+        tools: installedDeliveryTools(paths),
+        vibeHome: paths.tools.vibe
+      });
     if (values["check-update"]) {
       const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
       if (message)

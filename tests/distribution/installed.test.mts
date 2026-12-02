@@ -36,6 +36,7 @@ test("a release extracted directly into .agentkit supplies skill links without t
     USERPROFILE: userDir,
     CODEX_HOME: codexDir,
     CLAUDE_CONFIG_DIR: join(userDir, ".claude"),
+    VIBE_HOME: join(userDir, ".vibe"),
     KIRO_AGENT_CONFIG_DIR: join(userDir, ".kiro", "agents"),
     XDG_CONFIG_HOME: join(userDir, "config"),
     XDG_DATA_HOME: join(userDir, "data"),

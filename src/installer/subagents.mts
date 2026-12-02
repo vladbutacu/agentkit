@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { isLink, readText, type InstallerFiles } from "./files.mts";
 import { type Delivery } from "./delivery.mts";
 import { type InstallPaths, type Tool } from "./paths.mts";
@@ -28,7 +28,7 @@ export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSub
     return [
       `# ${note}`, `agent_type = "subagent"`, `description = ${JSON.stringify(description)}`,
       `instructions = ${JSON.stringify(body)}`,
-      ...(readOnly ? [`enabled_tools = ["read_file", "skill"]`] : []), "",
+      ...(readOnly ? [`enabled_tools = ["read_file", "grep", "skill"]`] : []), "",
     ].join("\n");
   }
   const described = [`name: ${name}`, `description: ${JSON.stringify(description)}`];
@@ -79,6 +79,11 @@ function owned(path: string): boolean {
   return !isLink(path) && (statSync(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker);
 }
 
+function ownedVibeAgent(path: string): boolean {
+  if (isLink(path) || !statSync(path, { throwIfNoEntry: false })?.isFile()) return false;
+  return readText(path).startsWith(`# ${marker}${basename(path, ".toml")}.md; install replaces this file\n`);
+}
+
 export function syncAgents(
   writer: InstallerFiles, paths: InstallPaths, selected: ReadonlySet<Tool>,
   modes: Partial<Record<Tool, Delivery>>, uninstall = false, codexPreferences: CodexSubagentPreferencesInput = {},
@@ -110,7 +115,8 @@ export function syncAgents(
     for (const file of readdirSync(folder).filter((name) => name.endsWith(suffix)).sort()) {
       const path = join(folder, file);
       writer.validateNativeParent(path, root);
-      if (!wanted.has(path) && owned(path)) writer.removeFile(path, root);
+      const isOwned = root === paths.tools.vibe ? ownedVibeAgent(path) : owned(path);
+      if (!wanted.has(path) && isOwned) writer.removeFile(path, root);
     }
   }
   for (const [path, { text, root }] of wanted) {
