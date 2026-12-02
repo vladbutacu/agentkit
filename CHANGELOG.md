@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/vladbutacu/agentkit/compare/v0.22.2...v0.23.0) (2026-12-02)
+
+
+### Features
+
+* add Mistral Vibe installer support ([#85](https://github.com/vladbutacu/agentkit/issues/85)) ([73a5506](https://github.com/vladbutacu/agentkit/commit/73a5506225aafd2682f571832afac167eeac2228))
+
 ## [0.22.2](https://github.com/vladbutacu/agentkit/compare/v0.22.1...v0.22.2) (2026-11-30)
 
 
