@@ -20,7 +20,7 @@ test("the Node installer drives its status wizard, installs skill links and pres
   const env = {
     ...process.env, HOME: home, USERPROFILE: home,
     CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, ".claude"),
-    KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
+    VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
     XDG_CONFIG_HOME: join(home, "config"), XDG_DATA_HOME: join(home, "data"),
     XDG_STATE_HOME: join(home, "state"),
   };

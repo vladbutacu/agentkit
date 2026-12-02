@@ -125,6 +125,9 @@ if (process.env.AGENTKIT_TEST_INSTALLER_READY && process.env.AGENTKIT_TEST_INSTA
   while (!existsSync(process.env.AGENTKIT_TEST_INSTALLER_RELEASE)) await new Promise((done) => setTimeout(done, 20));
 }
 appendFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT, JSON.stringify(process.argv.slice(2)) + "\\n");
+if (process.env.AGENTKIT_TEST_VIBE_HOME_CAPTURE) {
+  writeFileSync(process.env.AGENTKIT_TEST_VIBE_HOME_CAPTURE, process.env.VIBE_HOME ?? "");
+}
 if (process.env.AGENTKIT_TEST_INSTALLER_DONE) writeFileSync(process.env.AGENTKIT_TEST_INSTALLER_DONE, "done");
 process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
 `);
@@ -146,9 +149,10 @@ process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
     repo, kit.state,
   ];
   const manualArgs = [...args];
-  manualArgs[2] = manualArgs[2]!.replace("automatic: true", "automatic: false");
+  manualArgs[2] = manualArgs[2]!.replace("automatic: true", "automatic: false, vibeHome: process.env.AGENTKIT_TEST_VIBE_HOME");
   const options = (extraEnv: NodeJS.ProcessEnv) => ({
-    env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: receipt, AGENTKIT_TEST_HOSTS: JSON.stringify(selectedHosts), ...extraEnv }, cwd: repo, encoding: "utf8" as const,
+    env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: receipt, AGENTKIT_TEST_HOSTS: JSON.stringify(selectedHosts),
+      AGENTKIT_TEST_VIBE_HOME_CAPTURE: join(kit.root, "vibe-home.txt"), ...extraEnv }, cwd: repo, encoding: "utf8" as const,
   });
   const start = (extraEnv: NodeJS.ProcessEnv = {}) => spawn(process.execPath, args, {
     cwd: repo, env: { ...kit.env, AGENTKIT_TEST_UPDATE_RECEIPT: receipt, AGENTKIT_TEST_HOSTS: JSON.stringify(selectedHosts), ...extraEnv }, stdio: ["ignore", "pipe", "pipe"],
@@ -187,6 +191,18 @@ test("manual update selects the same stable release as scheduled updates", (t) =
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
+});
+
+test("manual update refreshes the resolved Vibe profile", (t) => {
+  const kit = automaticUpdateFixture(t);
+  const resolvedVibeHome = join(kit.home, "custom Vibe profile");
+  kit.env.VIBE_HOME = "relative profile";
+  kit.env.AGENTKIT_TEST_VIBE_HOME = resolvedVibeHome;
+
+  const result = kit.invokeManual();
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(readFileSync(join(kit.root, "vibe-home.txt"), "utf8"), resolvedVibeHome);
 });
 
 test("manual Git update retries the failed release with its original hosts", (t) => {

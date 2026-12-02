@@ -86,7 +86,7 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
   const kiroAgents = process.env.KIRO_AGENT_CONFIG_DIR;
   const environment = {
     PATH: searchPath({ executable: node }),
-    CODEX_HOME: paths.tools.codex, CLAUDE_CONFIG_DIR: paths.tools.claude,
+    CODEX_HOME: paths.tools.codex, CLAUDE_CONFIG_DIR: paths.tools.claude, VIBE_HOME: paths.tools.vibe,
     XDG_CONFIG_HOME: paths.config, XDG_STATE_HOME: dirname(paths.state), XDG_DATA_HOME: dirname(paths.data),
     ...(paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {}),
     ...(kiroAgents !== undefined ? { KIRO_AGENT_CONFIG_DIR: resolve(kiroAgents) } : {}),

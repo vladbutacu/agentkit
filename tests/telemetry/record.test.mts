@@ -214,12 +214,14 @@ test("records Cursor responses with reported timing and attributes Agentkit suba
   report({ hook_event_name: "postToolUse", tool_name: "Read", tool_use_id: "tool-1", tool_input: { path: skill }, duration: 17 }, 30);
   report({ hook_event_name: "postToolUseFailure", tool_name: "Shell", tool_use_id: "tool-2", duration: 4, failure_type: "timeout" }, 35);
   report({ hook_event_name: "subagentStop", subagent_id: "subagent-1", subagent_type: "agentkit:scout", status: "completed", duration_ms: 24 }, 40);
+  report({ hook_event_name: "subagentStart", subagent_id: "subagent-2", subagent_type: "agentkit:web-researcher" }, 41);
   report({ hook_event_name: "stop", status: "completed" }, 45);
   report({ hook_event_name: "stop", status: "error", generation_id: "two" }, 55);
   const events = readEvents({}, stateDirectory);
   assert.equal(new Set(events.map(({ session }) => session)).size, 1);
   assert.deepEqual(events.filter(({ kind }) => kind === "subagent" || kind === "skill-access").map(({ kind, name, phase, durationMs }) => [kind, name, phase, durationMs]), [
     ["subagent", "scout", "start", undefined], ["skill-access", "engineering", undefined, undefined], ["subagent", "scout", "end", 24],
+    ["subagent", "web-researcher", "start", undefined],
   ]);
   assert.deepEqual(events.filter(({ kind }) => kind === "tool").map(({ outcome, durationMs }) => [outcome, durationMs]), [["success", 17], ["failure", 4]]);
   assert.deepEqual(events.filter(({ kind, phase }) => kind === "turn" && phase === "end").map(({ outcome }) => outcome),

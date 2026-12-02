@@ -54,6 +54,12 @@ function rejectActionFlags(action: string, flags: readonly (readonly [string, un
   if (invalid) throw new Error(`${action} does not accept ${invalid[0]}`);
 }
 
+function instructionHostRoot(paths: InstallPaths, path: string): string {
+  if (path === join(paths.tools.codex, "AGENTS.md")) return paths.tools.codex;
+  if (path === join(paths.tools.vibe, "AGENTS.md")) return paths.tools.vibe;
+  return paths.tools.claude;
+}
+
 async function install(
   paths: InstallPaths, writer: InstallerFiles, selected: Set<Tool>,
   answers: { plugins?: string; mode?: InstructionMode; dream?: DreamAnswer; delivery?: Preference; refreshNative?: boolean; autoUpdate?: boolean;
@@ -83,7 +89,7 @@ async function install(
           }
         });
       const modes = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt,
-        (path) => path === join(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude);
+        (path) => instructionHostRoot(paths, path));
       const dream = plugins.selected.has("obsidian")
         ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt)
         : { runner: "none" as const };
@@ -130,7 +136,7 @@ async function install(
   if (selected.has("claude")) syncClaudeSettings(writer, paths, own, true, modes.claude === "links", Boolean(answers.refreshNative));
   if (deliveryTools.has("codex")) syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
-    const hostRoot = path === join(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude;
+    const hostRoot = instructionHostRoot(paths, path);
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths), hostRoot);
   }
   for (const tool of ["codex", "claude"] as const) {
@@ -162,6 +168,9 @@ async function install(
     writer.syncManagedTargets(join(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
+  if (deliveryTools.has("vibe")) {
+    writer.syncManagedTargets(join(paths.tools.vibe, "skills"), { ...own, ...allPluginSkills });
+  }
   writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
     const source = sources[name];
@@ -186,7 +195,7 @@ async function install(
 function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode"] as const)
+  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe"] as const)
     .map((tool) => join(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
@@ -194,6 +203,7 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   }
   removeInstructions(writer, join(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
   removeInstructions(writer, join(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
+  removeInstructions(writer, join(paths.tools.vibe, "AGENTS.md"), formerRules(paths), paths.tools.vibe);
   uninstallKiro(writer, paths);
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
@@ -271,9 +281,10 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (values["run-auto-update"]) {
       if (!updateScheduleEnabled(paths)) return 0;
       return await update(paths.repo, { automatic: true, archive: recovery !== undefined, state: paths.state,
-        loadTools: () => installedDeliveryTools(paths) });
+        vibeHome: paths.tools.vibe, loadTools: () => installedDeliveryTools(paths) });
     }
-    if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state, tools: installedDeliveryTools(paths) });
+    if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state,
+      tools: installedDeliveryTools(paths), vibeHome: paths.tools.vibe });
     if (values["check-update"]) {
       const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
       if (message) console.log(message);
@@ -305,7 +316,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (dream?.runner === "none") validateDream(dream, {});
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter((path) => {
-        const hostRoot = path === join(paths.tools.codex, "AGENTS.md") ? paths.tools.codex : paths.tools.claude;
+        const hostRoot = instructionHostRoot(paths, path);
         return foreignInstructions(path, writer, hostRoot);
       });
       const step = await nextStep(paths, loadManifest(paths), {

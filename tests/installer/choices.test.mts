@@ -226,6 +226,7 @@ test("tool detection distinguishes existing Codex folders, Kiro variants, and in
   const tools = Object.fromEntries(Object.keys(paths.tools).map((tool) => [tool, join(home, tool)])) as typeof paths.tools;
   mkdirSync(tools.codex);
   mkdirSync(tools["kiro-cli"]);
+  mkdirSync(tools.vibe);
   mkdirSync(join(home, ".vscode", "extensions", "kilocode.kilo-code-1"), { recursive: true });
-  assert.deepEqual(detectTools({ ...paths, tools, config: join(home, "config") }, []), new Set(["codex", "kilo"]));
+  assert.deepEqual(detectTools({ ...paths, tools, config: join(home, "config") }, []), new Set(["codex", "kilo", "vibe"]));
 });

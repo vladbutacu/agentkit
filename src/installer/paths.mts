@@ -1,5 +1,5 @@
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, parse, resolve } from "node:path";
+import { isAbsolute, join, parse, resolve, sep } from "node:path";
 import { resolved, within } from "./files.mts";
 
 function customKiroProfile(home: string, configured: string | undefined): string | undefined {
@@ -11,6 +11,13 @@ function customKiroProfile(home: string, configured: string | undefined): string
   return profile;
 }
 
+function vibeHome(home: string, value: string | undefined): string {
+  if (!value) return join(home, ".vibe");
+  if (value === "~") return home;
+  if (value.startsWith("~/") || value.startsWith(`~${sep}`)) return resolve(home + value.slice(1));
+  return resolve(value);
+}
+
 export function installPaths(repo: string) {
   const home = homedir();
   const env = process.env;
@@ -19,6 +26,7 @@ export function installPaths(repo: string) {
   const data = join(resolve(env.XDG_DATA_HOME ?? join(home, ".local", "share")), "agentkit");
   const codex = resolve(env.CODEX_HOME ?? join(home, ".codex"));
   const claude = resolve(env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"));
+  const vibe = vibeHome(home, env.VIBE_HOME);
   const tools = {
     codex, claude,
     "kiro-ide": join(home, ".kiro"),
@@ -27,12 +35,13 @@ export function installPaths(repo: string) {
     cursor: join(home, ".cursor"),
     kilo: join(home, ".kilo"),
     opencode: join(config, "opencode"),
+    vibe,
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools, ...(kiroCliProfile ? { kiroCliProfile } : {}) };
 }
 
-export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode"] as const;
+export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"] as const;
 export type Tool = typeof tools[number];
 export type InstallPaths = ReturnType<typeof installPaths>;
 
@@ -56,4 +65,4 @@ export function requirePermanentSource({ repo, home }: InstallPaths): void {
   }
 }
 
-export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode"]);
+export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe"]);

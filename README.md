@@ -109,15 +109,16 @@ All listed tools receive skills. Native delivery depends on the installer settin
 | <img src="assets/logos/kiro.svg" width="24" height="24" alt=""> **Kiro IDE** | Skill links | Subagents |
 | <img src="assets/logos/kiro.svg" width="24" height="24" alt=""> **Kiro CLI** | Skill links | Instruction file, subagents, custom agent |
 | <img src="assets/logos/kiro-crew.svg" width="24" height="24" alt=""> **Kiro Crew** | Extra skill paths |  |
+| **Mistral Vibe** | Skill links | Instruction file, blind-reviewer and implementer subagents |
 
 <details>
 <summary>Files, settings, and backups created by the installer</summary>
 
 | Item | Where |
 | --- | --- |
-| Skills | Native plugin paths, host-specific skill directories such as `~/.codex/skills` and `~/.config/opencode/skills`, and Kiro Crew's `extra_paths`. |
-| Subagents | Host formats in `~/.codex/agents`, `~/.kiro/agents`, `~/.config/opencode/agents`, and `~/.config/kilo/agents`. Claude Code and Cursor use their native plugin or their own `agents` directory. Each runs on the caller's model. |
-| Instructions | Marked import in `~/.claude/CLAUDE.md`, copy in `~/.codex/AGENTS.md`, and a `file://` resource in Kiro CLI's agent spec. |
+| Skills | Native plugin paths, host-specific skill directories such as `~/.codex/skills`, `~/.config/opencode/skills`, and `~/.vibe/skills`, and Kiro Crew's `extra_paths`. |
+| Subagents | Host formats in `~/.codex/agents`, `~/.kiro/agents`, `~/.config/opencode/agents`, `~/.config/kilo/agents`, and `~/.vibe/agents`. Claude Code and Cursor use their native plugin or their own `agents` directory. Each runs on the caller's model. |
+| Instructions | Marked import in `~/.claude/CLAUDE.md`, copies in `~/.codex/AGENTS.md` and `~/.vibe/AGENTS.md`, and a `file://` resource in Kiro CLI's agent spec. |
 | Plugins | Native in Claude Code and Codex. Cursor uses a managed local plugin. OpenCode and Kilo Code use their own plugin adapters. Third-party checkouts live in `~/.local/share/agentkit/plugins/`. |
 | Installer state | `delivery.json`, `checkouts.json`, and `backups/` under `~/.local/state/agentkit/`. |
 | Hooks and settings | Git installs use a daily Claude Code update check from the install directory. Disable it in `~/.claude/settings.json`. The installer also clears Claude skill overrides that hide agentkit skills. |
@@ -144,7 +145,9 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | [Capabilities](skills/capabilities/SKILL.md) | Finding, testing, and maintaining reusable commands |
 | [Repo ops](skills/repo-ops/SKILL.md) | Shipping, repository setup, and configuration generators |
 
-[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads large sources and returns a cited summary. Both run read-only on the caller's model. In Codex, they inherit the caller's filesystem sandbox. For an enforced read-only invocation, follow [Independent review](skills/engineering/references/verification.md#independent-review).
+[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads local files and cites paths and lines. [Web researcher](agents/web-researcher.md) searches public sources and cites URLs. Both research roles run in the selected host, including Codex and Cursor. Vibe installs only the blind reviewer and implementer.
+
+Native roles may inherit workspace context or additional tools. See the [research workflow and isolation limits](skills/inquiry/references/research.md) before researching from a private workspace. For an enforced read-only review in Codex, follow [Independent review](skills/engineering/references/verification.md#independent-review).
 
 ## Runtime and optional features
 
