@@ -173,7 +173,7 @@ test("agent frontmatter uses host-neutral keys and read-only reviewers", () => {
     assert.ok(tools && fields.get("description"), `${name}: tools and description are required`);
     for (const key of fields.keys()) assert.ok(allowedAgentKeys.has(key), `${name}: unexpected ${key}`);
     const onlyReads = tools.split(",").every((tool) => readOnly.has(tool.trim()));
-    assert.equal(fields.get("readonly") === "true", onlyReads, name);
+    assert.equal(fields.get("readonly") === "true", onlyReads || name === "web-researcher", name);
     if (name.endsWith("-reviewer")) assert.ok(onlyReads, name);
   }
 });

@@ -14,10 +14,10 @@ import type { Tool } from "../paths.mts";
 import { withCleanup } from "../../../hooks/runtime/value.mts";
 import { installerDependencyManifest, parseInstallerDependencies } from "./runtime-manifest.mts";
 type UpdateOptions = {
-  state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource;
+  state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource; vibeHome?: string;
 } & ({ automatic: true; state: string; loadTools: () => readonly Tool[]; archive?: boolean }
   | { automatic?: false; archive?: boolean; loadTools?: never });
-type ReleaseInstallOptions = { automatic: boolean; tools?: readonly Tool[] };
+type ReleaseInstallOptions = { automatic: boolean; tools?: readonly Tool[]; environment?: NodeJS.ProcessEnv };
 type UpdateLock = { release: () => void; preload: string; path: string };
 type ReleasePlan = { native: boolean; canRefresh: boolean };
 
@@ -98,6 +98,7 @@ function installRelease(repo: string, git: string[], tag: string, commit: string
   if (native && options.tools?.length) args.push("--tools", options.tools.join(","));
   if (options.automatic || canRefresh) args.push("--refresh-native");
   const result = spawnSync(native ? process.execPath : "sh", args, {
+    ...(options.environment ? { env: options.environment } : {}),
     cwd: repo, stdio: options.automatic ? ["ignore", "inherit", "inherit"] : "inherit", windowsHide: true,
   });
   if (result.error) throw result.error;
@@ -274,6 +275,7 @@ function tryAcquireUpdateLock(state: string): UpdateLock | undefined {
 
 export async function update(repo: string, options: UpdateOptions = {}): Promise<number> {
   const { automatic, state, tools } = options;
+  const environment = options.vibeHome ? { ...process.env, VIBE_HOME: options.vibeHome } : undefined;
   if (automatic && !state) throw new Error("Automatic updates require installer state");
   const lock = state ? tryAcquireUpdateLock(state) : undefined;
   if (state && !lock) {
@@ -311,6 +313,7 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
           const args = ["--import", lock.preload, join(repo, entry), "--refresh-native"];
           if (refreshTools.length) args.push("--tools", refreshTools.join(","));
           const result = spawnSync(process.execPath, args, {
+            ...(environment ? { env: environment } : {}),
             cwd: repo, stdio: automatic ? ["ignore", "inherit", "inherit"] : "inherit", windowsHide: true,
           });
           if (result.error) throw result.error;
@@ -334,7 +337,7 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     const shouldJournal = Boolean(pending && (existing?.version === 1 || plan.canRefresh && validToolSelection(refreshTools)));
     const status = installWithPendingUpdate(shouldJournal ? pending : undefined,
       shouldJournal ? { version: 1, repo: realpathSync(repo), commit: target.commit, tools: [...refreshTools] } : undefined,
-      () => installRelease(repo, git, target.tag, target.commit, { automatic: false, tools: refreshTools }, lock, plan));
+      () => installRelease(repo, git, target.tag, target.commit, { automatic: false, tools: refreshTools, environment }, lock, plan));
     return rememberStatus(status);
   } catch (error) {
     updateFailure = error;
