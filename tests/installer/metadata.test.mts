@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const pluginManifests = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json"];
 const allowedSkillKeys = new Set(["name", "description", "metadata", "license", "allowed-tools", "disable-model-invocation"]);
 const allowedAgentKeys = new Set(["name", "description", "tools", "readonly"]);
-const readOnly = new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
+const readOnly = new Set(["Read", "Glob", "Grep"]);
 const autoinvoke = "opencode/autoinvoke: true";
 
 function frontmatter(text: string, name: string): Map<string, string> {
@@ -173,7 +173,7 @@ test("agent frontmatter uses host-neutral keys and read-only reviewers", () => {
     assert.ok(tools && fields.get("description"), `${name}: tools and description are required`);
     for (const key of fields.keys()) assert.ok(allowedAgentKeys.has(key), `${name}: unexpected ${key}`);
     const onlyReads = tools.split(",").every((tool) => readOnly.has(tool.trim()));
-    assert.equal(fields.get("readonly") === "true", onlyReads, name);
+    assert.equal(fields.get("readonly") === "true", onlyReads || name === "web-researcher", name);
     if (name.endsWith("-reviewer")) assert.ok(onlyReads, name);
   }
 });

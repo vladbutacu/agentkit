@@ -54,13 +54,12 @@ Claude Code's own `/code-review`, `/simplify` and `deep-research` run only when 
 | Subagent | Dispatched by | What the separate context buys |
 | --- | --- | --- |
 | `blind-reviewer` | `prose` for its final review, `desloppify` for blind scoring, `vault-lint` for its judgement checks, `brainstorming` for a cold read of a design, `executing-plans` for each task, `verification` for the integrated review before a done claim | A judgement of the artifact against a rubric, made without the author's conversation and with read-only tools |
-| `scout` | `retro` for session logs, `to-tickets` for the current state of the code, `vault-recall` for a wide search, `vault-prune` for claim checks across many notes, `vault-dream` for a long digest | Raw reads stay out of the caller's context, and only a cited summary returns |
+| `scout` | `research` for repository evidence, `retro` for session logs, `to-tickets` for the current state of the code, `vault-recall` for a wide search, `vault-prune` for claim checks across many notes, `vault-dream` for a long digest | Raw reads stay out of the caller's context, and only a cited summary returns |
+| `web-researcher` | `research` for public sources | A standalone public question returns findings with source URLs |
 
-`research` and `codebase-design` dispatch their own agents, so they keep each tool's general-purpose agent.
+`codebase-design` uses the host’s general-purpose agent.
 
-Both subagents reach every supported tool. Their model inherits from the session unless the host applies a role-specific override:
-- **Claude Code:** under its native plugin they are named `agentkit:blind-reviewer` and `agentkit:scout`.
-- **Codex:** they have no shell, but Codex cannot narrow its parent's sandbox, so they stay read-only only through their instructions.
+Vibe installs the blind reviewer and implementer. Claude Code, Codex, Cursor, Kiro CLI and IDE, Kilo and OpenCode also receive both research roles. Claude Code’s plugin prefixes each name with `agentkit:`. The research workflow explains [how to scope the handoff and what the host may inherit](../skills/inquiry/references/research.md).
 
 When dispatching an Agentkit role in Codex, set `agent_type` to its role name, such as `blind-reviewer` or `scout`. The installed role file supplies the configured model and reasoning effort. Explicit per-run settings follow Codex's precedence rules.
 

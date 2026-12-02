@@ -52,13 +52,38 @@ test("agent sync rejects a host agents directory symlink before scanning outside
   assert.equal(existsSync(outsideAgent), true);
 });
 
-test("the scout receives host web tools and retains its read-only permissions", () => {
+test("the scout is restricted to local discovery tools on hosts with enforceable allowlists", () => {
   const agent = parseAgent(fileURLToPath(new URL("../../agents/scout.md", import.meta.url)));
-  assert.match(renderAgent("claude", agent), /tools: Read, Glob, Grep, WebSearch, WebFetch/);
-  assert.match(renderAgent("kiro-cli", agent), /"web_search","web_fetch"/);
+  assert.deepEqual(agent.tools, ["Read", "Glob", "Grep"]);
+  assert.match(renderAgent("claude", agent), /tools: Read, Glob, Grep/);
+  assert.match(renderAgent("kiro-cli", agent), /tools: \["read","glob","grep"\]/);
+  assert.doesNotMatch(renderAgent("claude", agent), /WebSearch|WebFetch/);
+  assert.doesNotMatch(renderAgent("kiro-cli", agent), /web_search|web_fetch/);
   assert.match(renderAgent("cursor", agent), /readonly: true/);
-  assert.match(renderAgent("codex", agent), /shell_tool = false/);
+  assert.doesNotMatch(renderAgent("codex", agent), /shell_tool\s*=\s*false/);
+  assert.match(renderAgent("opencode", agent), /permission:\n  "\*": deny\n  read: allow\n  glob: allow\n  grep: allow/);
+  assert.match(renderAgent("kilo", agent), /"\*": deny/);
+  assert.match(renderAgent("kilo", agent), /  read: allow\n  glob: allow\n  grep: allow/);
+  const reviewer = parseAgent(fileURLToPath(new URL("../../agents/blind-reviewer.md", import.meta.url)));
   for (const host of ["opencode", "kilo"] as const) {
-    assert.match(renderAgent(host, agent), /edit: deny\n  bash: deny/);
+    assert.match(renderAgent(host, reviewer), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
+    assert.doesNotMatch(renderAgent(host, reviewer), /permissions:\n|"\*": deny/);
   }
+});
+
+test("the web researcher has web tools without local repository tools", () => {
+  const agent = parseAgent(fileURLToPath(new URL("../../agents/web-researcher.md", import.meta.url)));
+  assert.deepEqual(agent.tools, ["WebSearch", "WebFetch"]);
+  assert.match(renderAgent("claude", agent), /tools: WebSearch, WebFetch/);
+  assert.match(renderAgent("kiro-cli", agent), /tools: \["web"\]/);
+  assert.match(renderAgent("cursor", agent), /readonly: true/);
+  assert.match(renderAgent("opencode", agent), /permission:\n  "\*": deny\n  websearch: allow\n  webfetch: allow/);
+  assert.match(renderAgent("kilo", agent), /"\*": deny\n  websearch: allow\n  webfetch: allow/);
+  assert.match(renderAgent("codex", agent), /shell_tool = false/);
+  assert.doesNotMatch(renderAgent("codex", agent), /sandbox_mode\s*=\s*"danger-full-access"/);
+  for (const host of ["claude", "cursor", "kiro-cli", "opencode", "kilo", "codex"] as const) {
+    assert.doesNotMatch(renderAgent(host, agent), /\b(Read|Glob|Grep)\b/);
+  }
+  const scout = parseAgent(fileURLToPath(new URL("../../agents/scout.md", import.meta.url)));
+  assert.doesNotMatch(renderAgent("codex", scout), /shell_tool\s*=\s*false/);
 });

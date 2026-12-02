@@ -4143,7 +4143,7 @@ import { join as join19 } from "node:path";
 import { existsSync as existsSync10, readdirSync as readdirSync7, statSync as statSync9 } from "node:fs";
 import { basename as basename3, dirname as dirname5, join as join18 } from "node:path";
 var marker3 = "agentkit: generated from agents/";
-var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
+var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]);
 function parseAgent(path) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
   if (!match?.[1] || match[2] === void 0)
@@ -4154,12 +4154,12 @@ function parseAgent(path) {
   if (!name || !/^[a-z][a-z0-9-]*$/.test(name) || !description2)
     throw new Error(`Invalid agent name or description: ${path}`);
   const tools2 = (field("tools") ?? "").split(",").map((tool) => tool.trim()).filter(Boolean);
-  return { name, description: description2, tools: tools2, body: `${match[2].trim()}
+  return { name, description: description2, tools: tools2, readonly: field("readonly") === "true", body: `${match[2].trim()}
 ` };
 }
 function renderAgent(tool, agent, codexPreferences = {}) {
   const { name, description: description2, tools: tools2, body } = agent;
-  const readOnly = tools2.length > 0 && tools2.every((name2) => readTools.has(name2));
+  const readOnly = agent.readonly || tools2.length > 0 && tools2.every((name2) => readTools.has(name2));
   const note = `${marker3}${name}.md; install replaces this file`;
   if (tool === "vibe") {
     return [
@@ -4180,11 +4180,17 @@ function renderAgent(tool, agent, codexPreferences = {}) {
       ...codexPreferences.model ? [`model = ${JSON.stringify(codexPreferences.model)}`] : [],
       ...codexPreferences.reasoningEffort ? [`model_reasoning_effort = ${JSON.stringify(codexPreferences.reasoningEffort)}`] : [],
       `developer_instructions = ${JSON.stringify(body)}`,
-      ...readOnly ? ["", "[features]", "shell_tool = false"] : [],
+      ...name === "web-researcher" ? ["", "[features]", "shell_tool = false", "apps = false", "plugins = false", "memories = false"] : readOnly && name !== "scout" ? ["", "[features]", "shell_tool = false"] : [],
       ""
     ].join("\n");
   }
-  const head = tool === "claude" ? [...described, ...tools2.length ? [`tools: ${tools2.join(", ")}`] : []] : tool === "cursor" ? [...described, ...readOnly ? ["readonly: true"] : []] : tool === "kiro-cli" || tool === "kiro-ide" ? [...described, ...tools2.length ? [`tools: ${JSON.stringify(tools2.map((name2) => name2 === "WebSearch" ? "web_search" : name2 === "WebFetch" ? "web_fetch" : name2.toLowerCase()))}`] : []] : [`description: ${JSON.stringify(description2)}`, "mode: subagent", ...readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : []];
+  const head = tool === "claude" ? [...described, ...tools2.length ? [`tools: ${tools2.join(", ")}`] : []] : tool === "cursor" ? [...described, ...readOnly ? ["readonly: true"] : []] : tool === "kiro-cli" || tool === "kiro-ide" ? [...described, ...tools2.length ? [`tools: ${JSON.stringify([...new Set(tools2.map((name2) => name2 === "WebSearch" || name2 === "WebFetch" ? "web" : name2.toLowerCase()))])}`] : []] : (tool === "opencode" || tool === "kilo") && ["scout", "web-researcher"].includes(name) ? [
+    `description: ${JSON.stringify(description2)}`,
+    "mode: subagent",
+    "permission:",
+    '  "*": deny',
+    ...tools2.map((name2) => `  ${name2.toLowerCase()}: allow`)
+  ] : [`description: ${JSON.stringify(description2)}`, "mode: subagent", ...readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : []];
   return `---
 ${head.join("\n")}
 ---
@@ -4240,7 +4246,7 @@ function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPre
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin")
       continue;
     for (const agent of agents) {
-      if (tool === "vibe" && agent.name === "scout")
+      if (tool === "vibe" && ["scout", "web-researcher"].includes(agent.name))
         continue;
       wanted.set(join18(folder, agent.name + suffix), {
         text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}),

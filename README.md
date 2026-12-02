@@ -145,7 +145,9 @@ Each skill opens the reference that fits the request. Name **repo-ops** explicit
 | [Capabilities](skills/capabilities/SKILL.md) | Finding, testing, and maintaining reusable commands |
 | [Repo ops](skills/repo-ops/SKILL.md) | Shipping, repository setup, and configuration generators |
 
-[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads large sources and returns a cited summary. Both run read-only on the caller's model. In Codex, they inherit the caller's filesystem sandbox. For an enforced read-only invocation, follow [Independent review](skills/engineering/references/verification.md#independent-review).
+[Blind reviewer](agents/blind-reviewer.md) judges an artifact against a rubric. [Scout](agents/scout.md) reads local files and cites paths and lines. [Web researcher](agents/web-researcher.md) searches public sources and cites URLs. Both research roles run in the selected host, including Codex and Cursor. Vibe installs only the blind reviewer and implementer.
+
+Native roles may inherit workspace context or additional tools. See the [research workflow and isolation limits](skills/inquiry/references/research.md) before researching from a private workspace. For an enforced read-only review in Codex, follow [Independent review](skills/engineering/references/verification.md#independent-review).
 
 ## Runtime and optional features
 

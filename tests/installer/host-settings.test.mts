@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "smol-toml";
@@ -246,11 +246,14 @@ test("the installer renders read-only reviewers for each host and retracts only 
     vibe: join(kit.home, ".vibe", "agents", "blind-reviewer.toml"),
   };
   const scout = (path: string) => join(dirname(path), `scout${extname(path)}`);
+  const researcher = (path: string) => join(dirname(path), `web-researcher${extname(path)}`);
   const files = Object.values(hostPaths);
   const vibeScout = scout(hostPaths.vibe);
   put(vibeScout, "# agentkit: generated from agents/scout.md; install replaces this file\n");
+  put(researcher(hostPaths.vibe), "# agentkit: generated from agents/web-researcher.md; install replaces this file\n");
   put(join(agents, "blind-reviewer.md"), '---\nname: blind-reviewer\ndescription: Reviews artifacts "blind"\ntools: Read, Glob, Grep\nreadonly: true\n---\nJudge the artifact.\n');
   put(retired, "---\nname: scout\ndescription: Finds evidence\ntools: Read, Glob, Grep\nreadonly: true\n---\nReport the evidence.\n");
+  put(join(agents, "web-researcher.md"), readFileSync(new URL("../../agents/web-researcher.md", import.meta.url), "utf8"));
   putJson(join(kit.config, "opencode", "opencode.json"), { plugin: [] });
   const flags = ["--tools", allTools, "--plugins", "none", "--delivery", "links"];
   assertSuccess(kit.invoke(...flags));
@@ -258,8 +261,13 @@ test("the installer renders read-only reviewers for each host and retracts only 
     const text = readFileSync(path, "utf8");
     assert.match(text, /Judge the artifact/);
     assert.doesNotMatch(text, /^model\s*[:=]/m);
-    if (path === hostPaths.vibe) assert.equal(existsSync(vibeScout), false);
-    else assert.match(readFileSync(scout(path), "utf8"), /Report the evidence/);
+    if (path === hostPaths.vibe) {
+      assert.equal(existsSync(vibeScout), false);
+      assert.equal(existsSync(researcher(path)), false);
+    } else {
+      assert.match(readFileSync(scout(path), "utf8"), /Report the evidence/);
+      assert.equal(existsSync(researcher(path)), true);
+    }
   }
   const codex = parse(readFileSync(hostPaths.codex, "utf8"));
   assert.equal(codex.name, "blind-reviewer");
@@ -269,7 +277,20 @@ test("the installer renders read-only reviewers for each host and retracts only 
   assert.match(readFileSync(hostPaths.claude, "utf8"), /tools: Read, Glob, Grep/);
   assert.match(readFileSync(hostPaths.cursor, "utf8"), /readonly: true/);
   assert.match(readFileSync(hostPaths.kiro, "utf8"), /tools: \["read","glob","grep"\]/);
-  for (const path of [hostPaths.opencode, hostPaths.kilo]) assert.match(readFileSync(path, "utf8"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
+  for (const path of [hostPaths.opencode, hostPaths.kilo]) {
+    assert.match(readFileSync(path, "utf8"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
+    assert.doesNotMatch(readFileSync(path, "utf8"), /permissions:\n|"\*": deny/);
+  }
+  assert.match(readFileSync(scout(hostPaths.opencode), "utf8"), /permission:\n  "\*": deny\n  read: allow\n  glob: allow\n  grep: allow/);
+  assert.match(readFileSync(scout(hostPaths.kilo), "utf8"), /"\*": deny\n  read: allow\n  glob: allow\n  grep: allow/);
+  assert.match(readFileSync(researcher(hostPaths.opencode), "utf8"), /permission:\n  "\*": deny\n  websearch: allow\n  webfetch: allow/);
+  assert.match(readFileSync(researcher(hostPaths.kilo), "utf8"), /"\*": deny\n  websearch: allow\n  webfetch: allow/);
+  const codexResearcher = parse(readFileSync(researcher(hostPaths.codex), "utf8"));
+  assert.ok(isRecord(codexResearcher.features));
+  assert.equal(codexResearcher.features.shell_tool, false);
+  assert.equal(codexResearcher.features.apps, false);
+  assert.equal(codexResearcher.features.plugins, false);
+  assert.equal(codexResearcher.features.memories, false);
   const vibe = parse(readFileSync(hostPaths.vibe, "utf8"));
   assert.equal(vibe.agent_type, "subagent");
   assert.equal(vibe.description, 'Reviews artifacts "blind"');
@@ -278,15 +299,20 @@ test("the installer renders read-only reviewers for each host and retracts only 
   assert.equal(vibe.active_model, undefined);
 
   put(vibeScout, "# Personal scout\nThe marker agentkit: generated from agents/scout.md appears here as an example.\n");
+  put(researcher(hostPaths.vibe), "# Personal web researcher\n");
   rmSync(retired);
   put(hostPaths.opencode, "my own reviewer\n");
   assertSuccess(kit.invoke(...flags));
   assert.ok(files.filter((path) => path !== hostPaths.vibe).every((path) => !existsSync(scout(path))));
+  assert.ok(files.filter((path) => path !== hostPaths.vibe).every((path) => existsSync(researcher(path))));
   assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\nThe marker agentkit: generated from agents/scout.md appears here as an example.\n");
   assert.equal(readFileSync(hostPaths.opencode, "utf8"), "my own reviewer\n");
   assertSuccess(kit.invoke("--uninstall"));
   assert.ok(files.filter((path) => path !== hostPaths.opencode).every((path) => !existsSync(path)));
+  assert.ok(files.filter((path) => path !== hostPaths.opencode && path !== hostPaths.vibe)
+    .every((path) => !existsSync(researcher(path))));
   assert.equal(readFileSync(vibeScout, "utf8"), "# Personal scout\nThe marker agentkit: generated from agents/scout.md appears here as an example.\n");
+  assert.equal(readFileSync(researcher(hostPaths.vibe), "utf8"), "# Personal web researcher\n");
   assert.equal(readFileSync(hostPaths.opencode, "utf8"), "my own reviewer\n");
 });
 

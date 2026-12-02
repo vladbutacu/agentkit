@@ -5,9 +5,9 @@ import { type Delivery } from "./delivery.mts";
 import { type InstallPaths, type Tool } from "./paths.mts";
 import type { CodexSubagentPreferencesInput } from "./subagent-preferences.mts";
 
-type Agent = { name: string; description: string; tools: string[]; body: string };
+type Agent = { name: string; description: string; tools: string[]; readonly: boolean; body: string };
 const marker = "agentkit: generated from agents/";
-const readTools = new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
+const readTools = new Set(["Read", "Glob", "Grep"]);
 
 export function parseAgent(path: string): Agent {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
@@ -17,12 +17,12 @@ export function parseAgent(path: string): Agent {
   const description = field("description");
   if (!name || !/^[a-z][a-z0-9-]*$/.test(name) || !description) throw new Error(`Invalid agent name or description: ${path}`);
   const tools = (field("tools") ?? "").split(",").map((tool) => tool.trim()).filter(Boolean);
-  return { name, description, tools, body: `${match[2].trim()}\n` };
+  return { name, description, tools, readonly: field("readonly") === "true", body: `${match[2].trim()}\n` };
 }
 
 export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSubagentPreferencesInput = {}): string {
   const { name, description, tools, body } = agent;
-  const readOnly = tools.length > 0 && tools.every((name) => readTools.has(name));
+  const readOnly = agent.readonly || (tools.length > 0 && tools.every((name) => readTools.has(name)));
   const note = `${marker}${name}.md; install replaces this file`;
   if (tool === "vibe") {
     return [
@@ -38,13 +38,18 @@ export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSub
       ...(codexPreferences.model ? [`model = ${JSON.stringify(codexPreferences.model)}`] : []),
       ...(codexPreferences.reasoningEffort ? [`model_reasoning_effort = ${JSON.stringify(codexPreferences.reasoningEffort)}`] : []),
       `developer_instructions = ${JSON.stringify(body)}`,
-      ...(readOnly ? ["", "[features]", "shell_tool = false"] : []), "",
+      ...(name === "web-researcher" ? ["", "[features]", "shell_tool = false", "apps = false", "plugins = false", "memories = false"]
+        : readOnly && name !== "scout" ? ["", "[features]", "shell_tool = false"] : []), "",
     ].join("\n");
   }
   const head = tool === "claude" ? [...described, ...(tools.length ? [`tools: ${tools.join(", ")}`] : [])]
     : tool === "cursor" ? [...described, ...(readOnly ? ["readonly: true"] : [])]
     : tool === "kiro-cli" || tool === "kiro-ide"
-      ? [...described, ...(tools.length ? [`tools: ${JSON.stringify(tools.map((name) => name === "WebSearch" ? "web_search" : name === "WebFetch" ? "web_fetch" : name.toLowerCase()))}`] : [])]
+      ? [...described, ...(tools.length ? [`tools: ${JSON.stringify([...new Set(tools.map((name) => name === "WebSearch" || name === "WebFetch" ? "web" : name.toLowerCase()))])}`] : [])]
+      : (tool === "opencode" || tool === "kilo") && ["scout", "web-researcher"].includes(name) ? [
+        `description: ${JSON.stringify(description)}`, "mode: subagent", "permission:",
+        '  "*": deny', ...tools.map((name) => `  ${name.toLowerCase()}: allow`),
+      ]
       : [`description: ${JSON.stringify(description)}`, "mode: subagent", ...(readOnly ? ["permission:", "  edit: deny", "  bash: deny"] : [])];
   return `---\n${head.join("\n")}\n---\n\n<!-- ${note} -->\n\n${body}`;
 }
@@ -102,7 +107,7 @@ export function syncAgents(
     scans.set(folder, { suffix, root: destination.root });
     if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin") continue;
     for (const agent of agents) {
-      if (tool === "vibe" && agent.name === "scout") continue;
+      if (tool === "vibe" && ["scout", "web-researcher"].includes(agent.name)) continue;
       wanted.set(join(folder, agent.name + suffix), {
         text: renderAgent(tool, agent, tool === "codex" ? codexPreferences : {}), root: destination.root,
       });

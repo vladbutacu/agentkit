@@ -15,7 +15,7 @@ type Outcome = NonNullable<TelemetryEvent["outcome"]>;
 
 const skills = new Set(["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "repo-ops", "vault", "writing"]);
 const commands = new Set(["engineering-mode", "telemetry", "dashboard"]);
-const subagents = new Set(["blind-reviewer", "implementer", "scout"]);
+const subagents = new Set(["blind-reviewer", "implementer", "scout", "web-researcher"]);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const tools = new Map([
   ["bash", "shell"], ["powershell", "shell"], ["shell", "shell"], ["exec_command", "shell"],

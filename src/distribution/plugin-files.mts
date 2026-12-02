@@ -35,6 +35,7 @@ export const pluginFiles = [
   "agents/blind-reviewer.md",
   "agents/implementer.md",
   "agents/scout.md",
+  "agents/web-researcher.md",
   "commands/audit.md",
   "commands/engineering-mode.md",
   "instructions/global.md",
