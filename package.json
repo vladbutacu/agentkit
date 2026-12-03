@@ -19,10 +19,16 @@
     "@opentui/solid": "0.9.9",
     "@types/cross-spawn": "6.0.6",
     "@types/node": "26.6.11",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "esbuild": "0.28.2",
     "smol-toml": "1.9.1",
     "solid-js": "1.9.20",
     "typescript": "7.0.2"
+  },
+  "overrides": {
+    "tar": "8.1.0",
+    "glob": "14.0.7",
+    "minimatch": "11.0.10",
+    "cross-spawn": "$cross-spawn"
   }
 }
