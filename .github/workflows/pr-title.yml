@@ -1,9 +1,8 @@
 # release-please reads Conventional Commit messages, and squash merges use the PR title.
-# pull_request_target runs with the base branch's workflow and never checks out PR code.
 name: pr-title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, synchronize]
 
 permissions: {}
