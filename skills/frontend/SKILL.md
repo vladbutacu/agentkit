@@ -1,7 +1,7 @@
 ---
 name: frontend
 description: >-
-  Use for user-facing UI builds, redesigns, polish, reviews, or pinned frontend specialist setup. Lead UI work below the feature-work trigger. In complex features, provide UI guidance in the current stage.
+  Use for user-facing UI builds, redesigns, polish, reviews, search indexing and SEO, or pinned frontend specialist setup. Lead UI work below the feature-work trigger. In complex features, provide UI guidance in the current stage.
 metadata:
   opencode/autoinvoke: true
 ---
@@ -18,6 +18,7 @@ Inspect the repository before asking technical questions. The pipeline, its mode
 
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
+| Checking page discovery, indexability and search metadata | `references/search-discovery.md` |
 | Build, redesign, improve or polish a frontend end to end, or review one without editing | `references/workflow.md` |
 | Choose, fetch or repair a pinned third-party specialist | `references/specialist-map.md` |
 | Final functional, responsive, accessibility, visual, performance and motion gates | `references/qa-gates.md` |

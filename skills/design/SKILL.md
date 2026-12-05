@@ -1,7 +1,7 @@
 ---
 name: design
 description: >-
-  Use to coordinate complex features, resolve scope or architecture, write plans or tickets, design interfaces or test seams, or define domain terms. Use frontend to lead UI work below the feature-work trigger.
+  Use to coordinate complex features, define product needs and success criteria, resolve scope or architecture, write plans or tickets, design interfaces or test seams, or define domain terms. Use frontend to lead UI work below the feature-work trigger.
 metadata:
   opencode/autoinvoke: true
 ---
@@ -16,6 +16,7 @@ corresponding file(s)** before taking action.
 
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
+| Scoping a product need, audience and success criteria | `references/product-discovery.md` |
 | Complex feature work that meets the global rules' trigger, or resuming that work | `references/feature-work.md` |
 | New or unclear work, before any code exists: agree the design first | `references/brainstorming.md` |
 | An approved design needs a plan for an implementer | `references/writing-plans.md` |

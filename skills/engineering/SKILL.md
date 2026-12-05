@@ -1,7 +1,7 @@
 ---
 name: engineering
 description: >-
-  Use when implementing or changing code, debugging a failure, about to claim work is done, handling review feedback, running an approved plan or its published tickets, or starting or finishing a branch.
+  Use to implement or review code, verify changes and release readiness, plan infrastructure changes, respond to incidents, debug failures, handle review feedback, execute plans, and start or finish a branch.
 metadata:
   opencode/autoinvoke: true
 ---
@@ -16,7 +16,11 @@ corresponding file(s)** before taking action.
 
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
+| Assessing release blockers, rollout and rollback | `references/release-readiness.md` |
+| Planning and verifying an infrastructure or deployment change | `references/infrastructure-change.md` |
+| Triaging an ongoing incident and verifying recovery | `references/incident-response.md` |
 | Implementing or changing behavior, fixing a bug with a test, or any code change that alters behavior | `references/tdd.md` |
+| Reviewing code in a pull request, merge request, commit or local diff | `references/code-review.md` |
 | Engineering work when the host has supplied no Agentkit mode context | `references/engineering-mode.md` |
 | Asking for Agentkit session stats | `references/session-stats.md` |
 | A bug, test failure or unexpected behavior, before proposing a fix | `references/debugging.md` |
