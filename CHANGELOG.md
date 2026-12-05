@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/vladbutacu/agentkit/compare/v0.24.0...v0.25.0) (2026-12-05)
+
+
+### Features
+
+* add portable workflow-specific references ([#91](https://github.com/vladbutacu/agentkit/issues/91)) ([3692fa3](https://github.com/vladbutacu/agentkit/commit/3692fa3d34de862bcdf40e4ca941042ca55664c7))
+
 ## [0.24.0](https://github.com/vladbutacu/agentkit/compare/v0.23.1...v0.24.0) (2026-12-05)
 
 
