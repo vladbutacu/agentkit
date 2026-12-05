@@ -63,6 +63,7 @@ test('high-risk routers map every routed reference and nested resource to a name
     readManifest('./cases/audit/cases.json'),
     readManifest('./cases/design/cases.json'),
     readManifest('./cases/design/coverage-cases.json'),
+    readManifest('./cases/reference-coverage.json'),
     ...['design', 'engineering', 'repo-ops'].map((router) =>
       readManifest(`./cases/${router}/cases.json`)),
   ];
