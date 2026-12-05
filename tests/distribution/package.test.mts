@@ -64,6 +64,8 @@ test("the staged plugin runs outside the development checkout with only operatio
     "hooks/telemetry/dashboard.html",
     "hooks/telemetry/dashboard.css",
     "hooks/telemetry/dashboard-client.js",
+    "hooks/telemetry/dashboard-start.js",
+    "hooks/telemetry/skill-insights.js",
     "hooks/telemetry/record.mjs",
     "hooks/telemetry/store.mjs",
     "hooks/opencode/tui.tsx",
@@ -163,8 +165,8 @@ test("the staged plugin runs outside the development checkout with only operatio
   const { readEvents } = await import(pathToFileURL(join(destination, "hooks", "telemetry", "store.mjs")).href) as
     typeof import("../../hooks/telemetry/store.mts");
   const savedEvents = readEvents({ host: "cursor" }, join(env.XDG_STATE_HOME, "agentkit", "telemetry"));
-  assert.equal(savedEvents.length, 1);
-  assert.equal(savedEvents[0]?.kind, "session");
+  const manifest = JSON.parse(readFileSync(join(destination, ".cursor-plugin", "plugin.json"), "utf8"));
+  assert.deepEqual(savedEvents.map(({ kind, name }) => [kind, name]), [["session", undefined], ["plugin-version", manifest.version]]);
   assert.notEqual(savedEvents[0]?.session, "private-staged-session");
   const dashboard = spawnSync(process.execPath, ["hooks/telemetry/dashboard.mjs", "--status"], { cwd: destination, encoding: "utf8", env });
   assert.equal(dashboard.status, 0, dashboard.stderr);

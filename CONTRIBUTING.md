@@ -22,7 +22,7 @@ The operational package preserves the repository's plugin discovery paths. Check
 | --- | --- |
 | `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json` | Claude Code (`claude plugin marketplace add <package-dir>`). `plugin.json` carries the version that pins updates |
 | `.agents/plugins/marketplace.json` | Codex (`codex plugin marketplace add`) |
-| `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json` | Codex and Cursor plugin metadata when the repository is loaded as a plugin; nothing in this repository reads them, and release-please bumps their version with every release |
+| `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json` | Codex and Cursor plugin metadata. The local telemetry recorder reads the version, and release-please updates it with each release. |
 
 ## Pull request titles
 

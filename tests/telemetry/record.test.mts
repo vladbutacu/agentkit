@@ -433,3 +433,41 @@ test("malformed events and storage errors do not fail the hook or emit a decisio
     assert.equal(result.stderr, "");
   }
 });
+
+test("Codex router activation counts each skill once per turn and preserves manual attribution", async t => {
+  const state = directory(t);
+  const stateDirectory = join(state, "agentkit", "telemetry");
+  const env = { ...process.env, XDG_STATE_HOME: state, CODEX_THREAD_ID: "activation-chat" };
+  async function submit(turn: string, prompt: string) {
+    const result = spawnSync(process.execPath, [entry, "codex"], { env, encoding: "utf8", input: JSON.stringify({
+      hook_event_name: "UserPromptSubmit", session_id: env.CODEX_THREAD_ID, turn_id: turn, prompt,
+    }) });
+    const text = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+    const token = /--activate ([0-9a-f]{64})/.exec(text)?.[1];
+    assert.ok(token);
+    return token;
+  }
+  const first = await submit("one", "$agentkit:engineering");
+  async function activate(turn: string, name: string) {
+    const { stdout } = await run(process.execPath, [entry, "--activate", turn, name], { env });
+    assert.match(stdout, new RegExp("name: " + name));
+  }
+  await Promise.all([activate(first, "frontend"), activate(first, "frontend"), activate(first, "engineering"), activate(first, "writing")]);
+  await activate(await submit("two", "continue"), "frontend");
+  const calls = readEvents({}, stateDirectory).filter(e => e.kind === "skill");
+  assert.deepEqual(calls.map(e => [e.name, e.origin]).sort(), [
+    ["engineering", "manual"], ["frontend", "agent"], ["frontend", "agent"], ["writing", "agent"],
+  ]);
+});
+
+test("projects a successful reference read and its subagent to local catalog identifiers", t => {
+  const stateDirectory = directory(t);
+  const reference = fileURLToPath(new URL("../../skills/frontend/references/workflow.md", import.meta.url));
+  const read = { hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: reference },
+    session_id: "private-chat", agent_type: "agentkit:scout", agent_id: "private-agent", tool_use_id: "reference-read" };
+  recordHook("claude", read, { stateDirectory });
+  recordHook("claude", read, { stateDirectory });
+  recordHook("claude", { ...read, hook_event_name: "PostToolUseFailure", tool_use_id: "failed" }, { stateDirectory });
+  const evidence = readEvents({}, stateDirectory).filter(event => event.kind === "reference-read" || event.kind === "subagent-reference");
+  assert.deepEqual(evidence.map(({ kind, name }) => [kind, name]), [["reference-read", "frontend/workflow"], ["subagent-reference", "frontend/scout"]]);
+});

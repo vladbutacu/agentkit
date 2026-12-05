@@ -56,7 +56,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { cleanupAfterFailure, isRecord } from "../runtime/value.mjs";
-import { hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryTimestamp } from "./contracts.mjs";
+import { isSessionReview, hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
 const day = 86_400_000;
 const sqliteBusy = 5;
 const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
@@ -264,10 +264,35 @@ export function writeEvents(events, stateDirectory) {
         __disposeResources(env_1);
     }
 }
-export function* iterateEvents(filters = {}, stateDirectory) {
+export function recordCodexActivation(session, turnKey, name, at, version) {
     const env_2 = { stack: [], error: void 0, hasError: false };
     try {
-        const db = __addDisposableResource(env_2, openExistingStore(stateDirectory), false);
+        const db = __addDisposableResource(env_2, openStore(), false);
+        transaction(db, () => {
+            prune(db);
+            const activation = db.prepare(`INSERT INTO events (at, host, session, kind, name, key, origin, phase)
+      SELECT ?, 'codex', ?, 'skill', ?, ?, 'agent', 'start'
+      WHERE EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='turn' AND phase='start' AND key=?)
+      AND NOT EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='skill' AND key=? AND name=?)
+      ON CONFLICT DO NOTHING`).run(at, session, name, turnKey + ":" + name, session, turnKey, session, turnKey, name);
+            if (version && activation.changes) {
+                db.prepare(`INSERT INTO events(at, host, session, kind, name) VALUES (?, 'codex', ?, 'plugin-version', ?)`)
+                    .run(at, session, version);
+            }
+        });
+    }
+    catch (e_2) {
+        env_2.error = e_2;
+        env_2.hasError = true;
+    }
+    finally {
+        __disposeResources(env_2);
+    }
+}
+export function* iterateEvents(filters = {}, stateDirectory) {
+    const env_3 = { stack: [], error: void 0, hasError: false };
+    try {
+        const db = __addDisposableResource(env_3, openExistingStore(stateDirectory), false);
         if (!db)
             return;
         const retention = retentionDays(db);
@@ -291,7 +316,8 @@ export function* iterateEvents(filters = {}, stateDirectory) {
     event.origin, event.tokens, coalesce(event.duration_ms, CASE WHEN event.phase = 'end' AND event.key IS NOT NULL THEN (
       SELECT CASE WHEN event.at - start.at <= 9007199254740991 THEN event.at - start.at END
       FROM events AS start WHERE start.host = event.host AND start.session = event.session
-        AND start.kind = event.kind AND start.key = event.key AND start.phase = 'start' AND start.at <= event.at
+        AND start.kind = event.kind AND start.key = event.key AND start.key IS NOT NULL
+        AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`)
             .iterate(...values);
         for (const row of rows) {
@@ -329,25 +355,6 @@ export function* iterateEvents(filters = {}, stateDirectory) {
             };
         }
     }
-    catch (e_2) {
-        env_2.error = e_2;
-        env_2.hasError = true;
-    }
-    finally {
-        __disposeResources(env_2);
-    }
-}
-export function readEvents(filters = {}, stateDirectory) {
-    return [...iterateEvents(filters, stateDirectory)];
-}
-export function readRetention(stateDirectory) {
-    const env_3 = { stack: [], error: void 0, hasError: false };
-    try {
-        const db = __addDisposableResource(env_3, openExistingStore(stateDirectory), false);
-        if (!db)
-            return null;
-        return retentionDays(db);
-    }
     catch (e_3) {
         env_3.error = e_3;
         env_3.hasError = true;
@@ -356,16 +363,19 @@ export function readRetention(stateDirectory) {
         __disposeResources(env_3);
     }
 }
-export function setRetention(days, stateDirectory) {
+export function readEvents(filters = {}, stateDirectory) {
+    return [...iterateEvents(filters, stateDirectory)];
+}
+export function readClients(stateDirectory) {
     const env_4 = { stack: [], error: void 0, hasError: false };
     try {
-        if (!isRetentionDays(days))
-            throw new RangeError("Retention must be a positive whole number of days");
-        const db = __addDisposableResource(env_4, openStore(stateDirectory), false);
-        transaction(db, () => {
-            db.prepare("UPDATE settings SET retention_days = ? WHERE id = 1").run(days);
-            prune(db);
-        });
+        const db = __addDisposableResource(env_4, openExistingStore(stateDirectory), false);
+        if (!db)
+            return [];
+        const retention = retentionDays(db);
+        const cutoff = retention === null ? 0 : Math.max(0, Date.now() - retention * day);
+        return db.prepare("SELECT DISTINCT host FROM events WHERE at >= ? ORDER BY host").all(cutoff)
+            .map(row => row.host).filter(isTelemetryHost);
     }
     catch (e_4) {
         env_4.error = e_4;
@@ -374,4 +384,85 @@ export function setRetention(days, stateDirectory) {
     finally {
         __disposeResources(env_4);
     }
+}
+export function readRetention(stateDirectory) {
+    const env_5 = { stack: [], error: void 0, hasError: false };
+    try {
+        const db = __addDisposableResource(env_5, openExistingStore(stateDirectory), false);
+        if (!db)
+            return null;
+        return retentionDays(db);
+    }
+    catch (e_5) {
+        env_5.error = e_5;
+        env_5.hasError = true;
+    }
+    finally {
+        __disposeResources(env_5);
+    }
+}
+export function setRetention(days, stateDirectory) {
+    const env_6 = { stack: [], error: void 0, hasError: false };
+    try {
+        if (!isRetentionDays(days))
+            throw new RangeError("Retention must be a positive whole number of days");
+        const db = __addDisposableResource(env_6, openStore(stateDirectory), false);
+        transaction(db, () => {
+            db.prepare("UPDATE settings SET retention_days = ? WHERE id = 1").run(days);
+            prune(db);
+        });
+    }
+    catch (e_6) {
+        env_6.error = e_6;
+        env_6.hasError = true;
+    }
+    finally {
+        __disposeResources(env_6);
+    }
+}
+export function readReviews(directory) {
+    const env_7 = { stack: [], error: void 0, hasError: false };
+    try {
+        const reviews = new Map();
+        const db = __addDisposableResource(env_7, openExistingStore(directory), false);
+        if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'skill_reviews'").get())
+            return reviews;
+        for (const row of db.prepare("SELECT host, session, reason, skill FROM skill_reviews").iterate()) {
+            const key = `${row.host}:${row.session}`;
+            if (isSessionReview(row))
+                reviews.set(key, { reason: row.reason, skill: row.skill });
+        }
+        return reviews;
+    }
+    catch (e_7) {
+        env_7.error = e_7;
+        env_7.hasError = true;
+    }
+    finally {
+        __disposeResources(env_7);
+    }
+}
+export function saveReview(host, session, review, directory) {
+    const db = openStore(directory);
+    let saved = false;
+    try {
+        transaction(db, () => {
+            prune(db);
+            if (!db.prepare("SELECT 1 FROM events WHERE host = ? AND session = ? LIMIT 1").get(host, session))
+                return;
+            db.exec(`CREATE TABLE IF NOT EXISTS skill_reviews (host TEXT, session TEXT, reason TEXT NOT NULL, skill TEXT,
+        PRIMARY KEY (host, session)) STRICT;
+        CREATE TRIGGER IF NOT EXISTS expire_skill_review AFTER DELETE ON events
+        WHEN EXISTS (SELECT 1 FROM skill_reviews WHERE host=OLD.host AND session=OLD.session)
+        AND NOT EXISTS (SELECT 1 FROM events WHERE host=OLD.host AND session=OLD.session)
+        BEGIN DELETE FROM skill_reviews WHERE host=OLD.host AND session=OLD.session; END;`);
+            db.prepare(`INSERT INTO skill_reviews VALUES (?, ?, ?, ?) ON CONFLICT(host, session)
+        DO UPDATE SET reason=excluded.reason, skill=excluded.skill`).run(host, session, review.reason, review.skill);
+            saved = true;
+        });
+    }
+    finally {
+        db.close();
+    }
+    return saved;
 }

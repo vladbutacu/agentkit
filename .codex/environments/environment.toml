@@ -1,0 +1,10 @@
+version = 1
+name = "Agentkit"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "Open Agentkit dashboard"
+icon = "run"
+command = "node hooks/telemetry/dashboard.mjs --open"

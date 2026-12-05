@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mjs";
 import { isDashboardCommand } from "./commands.mjs";
-import { writeEvents } from "./store.mjs";
-const skills = new Set(["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "repo-ops", "vault", "writing"]);
+import { recordCodexActivation, writeEvents } from "./store.mjs";
+import { skillNames } from "./contracts.mjs";
+const skills = new Set(skillNames);
 const commands = new Set(["engineering-mode", "telemetry", "dashboard"]);
 const subagents = new Set(["blind-reviewer", "implementer", "scout", "web-researcher"]);
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -98,19 +99,46 @@ function outcomeOf(host, kind, category, event) {
         return result.isError === true ? "failure" : "success";
     }
 }
-function skillAccess(event, category) {
+function readPath(event, category) {
     const input = event.tool_input;
     if (!isRecord(input))
         return;
-    if (category === "read")
-        return ownSkillFile(input.file_path ?? input.path ?? input.filePath);
+    if (category === "read") {
+        const path = input.file_path ?? input.path ?? input.filePath;
+        return typeof path === "string" ? path : undefined;
+    }
     if (category !== "shell" || typeof input.command !== "string")
         return;
     // Recognize a single read command with a literal path. Shell expressions may do unrelated work.
     const read = /^(?:cat(?: --)?|head(?: -n \d+)?|sed -n '\d+(?:,\d+)?p')\s+(?:'([^']+)'|"([^"$\x60\\]+)"|([A-Za-z0-9_./:\\-]+))\s*$/.exec(input.command);
     const path = read?.[1] ?? read?.[2] ?? read?.[3];
     if (path)
-        return ownSkillFile(isAbsolute(path) || typeof event.cwd !== "string" ? path : resolve(event.cwd, path));
+        return isAbsolute(path) || typeof event.cwd !== "string" ? path : resolve(event.cwd, path);
+}
+function ownReference(path) {
+    if (!path || !isAbsolute(path) || !path.endsWith(".md"))
+        return;
+    try {
+        const file = relative(root, realpathSync(path)).split(sep).join("/");
+        const match = /^(?:skills\/([a-z-]+)|features\/obsidian\/(vault))\/references\/([\w./-]+)\.md$/.exec(file);
+        const skill = match?.[1] ?? match?.[2];
+        if (skill && skills.has(skill))
+            return `${skill}/${match?.[3]}`;
+    }
+    catch {
+        // The host can report a path from a sandbox that has already closed.
+    }
+}
+function pluginVersion(host) {
+    try {
+        const directory = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin" };
+        const manifest = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
+        if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version))
+            return manifest.version;
+    }
+    catch {
+        // Version metadata may be absent from an older package.
+    }
 }
 function subagentOutcome(status) {
     return status === "completed" ? "success" : status === "error" ? "failure" : undefined;
@@ -131,9 +159,20 @@ function toolActivity(host, kind, event, key) {
         const nameFromTool = host === "claude" && name === "skill" && isRecord(event.tool_input)
             ? namedSkill(host, event.tool_input.skill, true) : undefined;
         if (nameFromTool)
-            events.push({ kind: "skill", name: nameFromTool, key, origin: "agent" });
+            events.push({ kind: "skill", phase: "start", name: nameFromTool, key, origin: "agent" });
+        const path = readPath(event, name);
+        const reference = ownReference(path);
+        if (reference) {
+            events.push({ kind: "reference-read", name: reference, key });
+            const agent = event.agent_type ?? event.subagent_type;
+            const slug = typeof agent === "string" ? agent.replace(/^agentkit:/, "") : "";
+            if (id(event.agent_id ?? event.subagent_id) || (host === "cursor" && event.subagent_type)) {
+                const scope = subagents.has(slug) ? slug : "other";
+                events.push({ kind: "subagent-reference", name: `${reference.split("/", 1)[0]}/${scope}`, key });
+            }
+        }
         if (host !== "claude") {
-            const nameFromRead = skillAccess(event, name);
+            const nameFromRead = ownSkillFile(path);
             if (nameFromRead)
                 events.push({ kind: "skill-access", name: nameFromRead, key });
         }
@@ -158,7 +197,7 @@ function activities(host, kind, event, session) {
             const result = [{ kind: "turn", phase: "start", key }];
             const name = slashSelection(host, event);
             if (name)
-                result.push({ kind: "skill", name, key, origin: "manual" });
+                result.push({ kind: "skill", phase: "start", name, key, origin: "manual" });
             return result;
         }
         case "UserPromptExpansion": {
@@ -166,7 +205,7 @@ function activities(host, kind, event, session) {
                 return [];
             const name = namedSkill(host, event.command_name, event.command_source === "userSettings");
             if (name)
-                return [{ kind: "skill", name, origin: "manual" }];
+                return [{ kind: "skill", phase: "start", name, origin: "manual" }];
             const command = /^agentkit:([a-z-]+)$/.exec(event.command_name)?.[1];
             return command && commands.has(command) ? [{ kind: "command", name: command }] : [];
         }
@@ -202,10 +241,33 @@ export function recordHook(host, payload, { at = Date.now(), stateDirectory } = 
     if (!identifier)
         return;
     const session = hash(host, identifier);
-    writeEvents(activities(host, kind, payload, session).map((activity) => ({ at, host, session, ...activity })), stateDirectory);
+    const activity = activities(host, kind, payload, session);
+    if (kind === "SessionStart" || activity.some(event => event.kind === "skill" || event.kind === "reference-read")) {
+        const version = pluginVersion(host);
+        if (version)
+            activity.push({ kind: "plugin-version", name: version, key: hash(version, String(Math.floor(at / 86_400_000))) });
+    }
+    writeEvents(activity.map(event => ({ at, host, session, ...event })), stateDirectory);
 }
 async function main() {
     const host = process.argv[2];
+    if (host === "--activate") {
+        const [, , , turnKey, name] = process.argv;
+        if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name))
+            throw new Error("Expected a Codex turn key and an Agentkit skill name.");
+        const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
+        process.stdout.write(readFileSync(join(root, path), "utf8"));
+        const session = id(process.env.CODEX_THREAD_ID);
+        if (session) {
+            try {
+                recordCodexActivation(hash("codex", session), turnKey, name, Date.now(), pluginVersion("codex"));
+            }
+            catch {
+                console.error("Could not record the Codex skill activation.");
+            }
+        }
+        return;
+    }
     if (host !== "claude" && host !== "codex" && host !== "cursor")
         return;
     try {
@@ -221,8 +283,20 @@ async function main() {
                 oversized = true;
             }
         }
-        if (!oversized)
-            recordHook(host, JSON.parse(input), { at });
+        if (oversized)
+            return;
+        const event = JSON.parse(input);
+        recordHook(host, event, { at });
+        if (host === "codex" && isRecord(event) && event.hook_event_name === "UserPromptSubmit") {
+            const session = id(event.session_id);
+            const turn = id(event.turn_id);
+            if (session && turn) {
+                const key = hash(hash(host, session), turn);
+                const script = fileURLToPath(import.meta.url);
+                const additionalContext = `When applying an Agentkit skill this turn, load its router with Node script ${JSON.stringify(script)} and arguments --activate ${key} SKILL_NAME. Use ordinary reads for source inspection.`;
+                console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext } }));
+            }
+        }
     }
     catch {
         // Telemetry is observational. Input and storage failures must leave the host in control.
