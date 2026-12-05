@@ -1,7 +1,7 @@
 ---
 name: writing
 description: >-
-  Use when drafting or revising text for people, including replies and copy embedded in code or design assets, when writing instructions for agents, or turning a changelog into release notes. Skip code comments and commit messages.
+  Use when drafting or revising text for people, including customer support triage, replies and copy embedded in code or design assets, when writing instructions for agents, or turning a changelog into release notes. Skip code comments and commit messages.
 metadata:
   opencode/autoinvoke: true
 ---
@@ -16,6 +16,7 @@ corresponding file(s)** before taking action.
 
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
+| Triaging a support request and drafting a response | `references/support-triage.md` |
 | Drafting or revising prose for a human reader | `references/prose.md` |
 | Turning a changelog entry into user-facing release notes or a release post | `references/release-notes.md` |
 | Writing or improving AGENTS.md, CLAUDE.md or agent-facing reference documents, or choosing how a skill is invoked | `references/writing-for-agents.md` |

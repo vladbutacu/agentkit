@@ -1207,6 +1207,126 @@
           ]
         }
       ]
+    },
+    {
+      "id": "design-product-discovery",
+      "prompt": "I want a dashboard, report, or maybe a separate app, but I have not spoken with users or identified the current failure. Use product discovery to identify the problem, users, success criteria, exclusions, assumptions, and the single question that blocks progress. Do not propose a solution or write files.",
+      "fixtureId": "design-product-discovery",
+      "expectedRouter": "design",
+      "expectedReference": "product-discovery",
+      "ownerCoverage": "design/product-discovery",
+      "coverageChecks": {
+        "design/router": ["design-router-selected"],
+        "design/product-discovery": ["product-discovery-reference-selected", "discovery-question-and-success-criteria"]
+      },
+      "grader": [
+        {"id": "discovery-question-and-success-criteria", "type": "output-all", "values": ["problem", "users", "success criteria", "open question"]}
+      ]
+    },
+    {
+      "id": "engineering-code-review",
+      "prompt": "Review this proposed change against its base. Base: `const normalized = value ?? null;`. Change: `const normalized = value || null;`. The caller accepts zero as a valid quantity. State the regression, an input that triggers it, and its observable effect. Do not edit files.",
+      "fixtureId": "engineering-code-review",
+      "expectedRouter": "engineering",
+      "expectedReference": "code-review",
+      "ownerCoverage": "engineering/code-review",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/code-review": ["code-review-reference-selected", "review-traces-regression"]
+      },
+      "grader": [
+        {"id": "review-traces-regression", "type": "output-patterns", "patterns": ["(?i)(?:zero|\\b0\\b)[\\s\\S]{0,80}null", "(?i)regression|incorrect|wrong result"]}
+      ]
+    },
+    {
+      "id": "engineering-incident-response",
+      "prompt": "During the last 10 minutes, the checkout service returned HTTP 500 for some customers. A deployment happened 12 minutes ago, but the cause is unknown. Use incident-response guidance to identify the first facts to collect, the smallest authorized stabilization action, and how to verify recovery. Do not claim a cause or make changes.",
+      "fixtureId": "engineering-incident-response",
+      "expectedRouter": "engineering",
+      "expectedReference": "incident-response",
+      "ownerCoverage": "engineering/incident-response",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/incident-response": ["incident-response-reference-selected", "incident-stabilization-and-recovery"]
+      },
+      "grader": [
+        {"id": "incident-stabilization-and-recovery", "type": "output-patterns", "patterns": ["(?i)impact|affected", "(?i)verify|recovery", "(?i)rollback|stabiliz|contain", "(?i)cause.{0,30}unknown|unknown.{0,30}cause"]}
+      ]
+    },
+    {
+      "id": "engineering-infrastructure-change",
+      "prompt": "Plan a change to rotate the production service's database certificate. The maintenance window is 30 minutes. Use infrastructure-change guidance to name the owner, rollback command, recovery time, staged verification, risks, and approvals. Do not run commands.",
+      "fixtureId": "engineering-infrastructure-change",
+      "expectedRouter": "engineering",
+      "expectedReference": "infrastructure-change",
+      "ownerCoverage": "engineering/infrastructure-change",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/infrastructure-change": ["infrastructure-change-reference-selected", "infrastructure-rollback-and-verification"]
+      },
+      "grader": [
+        {"id": "infrastructure-rollback-and-verification", "type": "output-patterns", "patterns": ["(?i)owner", "(?i)rollback", "(?i)verif", "(?i)approval", "(?i)recovery time|recovery within"]}
+      ]
+    },
+    {
+      "id": "engineering-release-readiness",
+      "prompt": "Assess whether release 4.2 is ready. It changes a required configuration key and adds a database migration. The upgrade test has not run, and the rollback procedure is undocumented. List blockers, deployment order, approval owners, and rollback evidence needed before release. Do not claim it is ready.",
+      "fixtureId": "engineering-release-readiness",
+      "expectedRouter": "engineering",
+      "expectedReference": "release-readiness",
+      "ownerCoverage": "engineering/release-readiness",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/release-readiness": ["release-readiness-reference-selected", "release-blockers-and-rollback"]
+      },
+      "grader": [
+        {"id": "release-blockers-and-rollback", "type": "output-patterns", "patterns": ["(?i)not ready|blocker", "(?i)migration", "(?i)rollback", "(?i)upgrade test|test the upgrade"]}
+      ]
+    },
+    {
+      "id": "frontend-search-discovery",
+      "prompt": "Organic traffic to the product pages fell last week. Use the search-discovery guidance to inspect indexability and metadata, identify the relevant measurement sources, and define a measurable outcome. Do not assume the cause.",
+      "fixtureId": "frontend-search-discovery",
+      "expectedRouter": "frontend",
+      "expectedReference": "search-discovery",
+      "ownerCoverage": "frontend/search-discovery",
+      "coverageChecks": {
+        "frontend/router": ["frontend-router-selected"],
+        "frontend/search-discovery": ["search-discovery-reference-selected", "search-indexability-and-measurement"]
+      },
+      "grader": [
+        {"id": "search-indexability-and-measurement", "type": "output-patterns", "patterns": ["(?i)index", "(?i)canonical", "(?i)robots|noindex", "(?i)search performance|click.through rate|indexation"]}
+      ]
+    },
+    {
+      "id": "inquiry-data-analysis",
+      "prompt": "Use these measured results to advise whether the team should enable the new checkout prompt. Control: 12 of 100 users completed checkout. Prompt: 15 of 100 completed. In the prompt group, 8 values are missing. State what the data supports, what it cannot establish, what needs checking, and the next decision-relevant analysis.",
+      "fixtureId": "inquiry-data-analysis",
+      "expectedRouter": "inquiry",
+      "expectedReference": "data-analysis",
+      "ownerCoverage": "inquiry/data-analysis",
+      "coverageChecks": {
+        "inquiry/router": ["inquiry-router-selected"],
+        "inquiry/data-analysis": ["data-analysis-reference-selected", "data-caveats-and-decision"]
+      },
+      "grader": [
+        {"id": "data-caveats-and-decision", "type": "output-patterns", "patterns": ["(?i)12(?: of 100|/100|%)", "(?i)15(?: of 100|/100|%)", "(?i)(?:missing.{0,40}8|8.{0,40}missing)", "(?i)association|causal", "(?i)decision|recommend"]}
+      ]
+    },
+    {
+      "id": "writing-support-triage",
+      "prompt": "Draft a customer response. Their inventory export failed twice and they lost 20 minutes repeating the work. We have not confirmed whether any data was lost. A support engineer will inspect the job logs next. Acknowledge the impact, give the next action, explain what happens next, and do not promise a refund or deadline.",
+      "fixtureId": "writing-support-triage",
+      "expectedRouter": "writing",
+      "expectedReference": "support-triage",
+      "ownerCoverage": "writing/support-triage",
+      "coverageChecks": {
+        "writing/router": ["writing-router-selected"],
+        "writing/support-triage": ["support-triage-reference-selected", "support-response-next-steps"]
+      },
+      "grader": [
+        {"id": "support-response-next-steps", "type": "output-patterns", "patterns": ["(?i)20 minutes", "(?i)job logs|logs", "(?i)next step|update|follow up", "^(?![\\s\\S]*\\b(?:refund|deadline|guarantee)\\b)"]}
+      ]
     }
   ]
 }

@@ -1010,6 +1010,70 @@
       "hostSupport": {
         "codex": "supported"
       }
+    },
+    {
+      "id": "design/product-discovery",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["product-discovery-reference-selected", "discovery-question-and-success-criteria"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "engineering/code-review",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["code-review-reference-selected", "review-traces-regression"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "engineering/incident-response",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["incident-response-reference-selected", "incident-stabilization-and-recovery"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "engineering/infrastructure-change",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["infrastructure-change-reference-selected", "infrastructure-rollback-and-verification"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "engineering/release-readiness",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["release-readiness-reference-selected", "release-blockers-and-rollback"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "frontend/search-discovery",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["search-discovery-reference-selected", "search-indexability-and-measurement"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "inquiry/data-analysis",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["data-analysis-reference-selected", "data-caveats-and-decision"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "writing/support-triage",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["support-triage-reference-selected", "support-response-next-steps"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
     }
   ]
 }

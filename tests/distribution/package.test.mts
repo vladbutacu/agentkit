@@ -13,6 +13,23 @@ function stage(destination: string, source = root) {
   return spawnSync(process.execPath, [stageEntry, destination], { cwd: source, encoding: "utf8" });
 }
 
+test("the staged release provides portable practices without a host contract", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "agentkit practices "));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const release = join(temp, "release");
+  const staged = stage(release);
+  assert.equal(staged.status, 0, staged.stderr);
+  assert.ok(!existsSync(join(release, "features/mission-control")));
+  for (const leaf of [
+    "writing/references/support-triage", "inquiry/references/data-analysis", "engineering/references/incident-response",
+    "engineering/references/code-review", "engineering/references/infrastructure-change", "design/references/product-discovery",
+    "engineering/references/release-readiness", "frontend/references/search-discovery"
+  ]) {
+    const content = readFileSync(join(release, "skills", leaf + ".md"), "utf8");
+    assert.doesNotMatch(content, /Mission Control|gbrain_|read_skill|read_task|propose_rule|<proposed_plan>|tech_debt_capture/i);
+  }
+});
+
 test("the staged plugin runs outside the development checkout with only operational files", async (t) => {
   const temp = mkdtempSync(join(tmpdir(), "agentkit distribution "));
   let dashboardPid: number | undefined;
