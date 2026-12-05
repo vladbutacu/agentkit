@@ -10,12 +10,17 @@ import { writeEvents } from "../../hooks/telemetry/store.mts";
 
 test("overview response rejects invalid counters", () => {
   const valid = {
+    assessments: { reviewed: 0, expected: {}, unnecessary: 0, unobservable: 0, uncertain: 0 },
+    availableClients: ["claude"],
+    sessionHosts: { codex: 1, claude: 0, cursor: 0 }, routing: [], references: [], versions: [], subagentReads: [],
+    workEvidence: { readsOnly: 0, noEvidence: 0 },
     counts: { sessions: 1, skills: 2, commands: 3, subagents: 4 },
     skillOrigins: { manual: 1, agent: 1, unknown: 0 },
-    agentSkillHost: null,
+    reportsAgentSelections: false,
     performance: { turns: 1, timedTurns: 1, tools: 1, failures: 0, knownToolOutcomes: 1, tokens: 5, tokenSamples: 1, medianTurnMs: 2.5 },
-    series: [{ at: 0, count: 1 }], intervalDays: 1, page: 0, pageSize: 12, hasOlder: false, hasNewer: false,
-    sessions: [{ host: "claude", session: "session", first: 0, last: 1, turns: 1, actions: 1 }],
+    invokingSessions: 1, series: [{ at: 0, count: 1, sessions: 1, invokingSessions: 1, calls: 1, reads: 0, hostSessions: {codex: 1, claude: 0, cursor: 0}, routeStarts: 0, routed: 0 }], heatmap: [{ at: 0, bands: [0, 0, 0, 0, 0, 1] }], heatmapIntervalMs: 21_600_000,
+    intervalDays: 1, page: 0, pageSize: 12, hasOlder: false, hasNewer: false,
+    sessions: [{ calls: 0, reads: 0, tools: 0, host: "claude", session: "session", first: 0, last: 1, turns: 1, actions: 1, medianTurnMs: 2 }],
     actions: [{ kind: "skill", name: "example", count: 1, origins: { manual: 1, agent: 0, unknown: 0 } }],
   };
   assert.equal(isOverviewResponse(valid), true);
@@ -23,6 +28,10 @@ test("overview response rejects invalid counters", () => {
   assert.equal(isOverviewResponse({ ...valid, performance: { ...valid.performance, tokens: 1.5 } }), false);
   assert.equal(isOverviewResponse({ ...valid, performance: { ...valid.performance, tokens: null } }), true);
   assert.equal(isOverviewResponse({ ...valid, series: [{ at: 8_640_000_000_000_001, count: 1 }] }), false);
+  assert.equal(isOverviewResponse({ ...valid, heatmap: [{ at: 0, bands: [0, 0, 0, 0, 0] }] }), false);
+  assert.equal(isOverviewResponse({ ...valid, heatmap: [{ at: 0, bands: [0, 0, 0, 0, 0, -1] }] }), false);
+  assert.equal(isOverviewResponse({ ...valid, heatmap: [{ at: 1, bands: [0, 0, 0, 0, 0, 1] }] }), false);
+  assert.equal(isOverviewResponse({ ...valid, heatmap: [valid.heatmap[0], { at: 21_600_001, bands: [0, 0, 0, 0, 0, 1] }] }), false);
   assert.equal(isOverviewResponse({ ...valid, sessions: [{ ...valid.sessions[0], last: 8_640_000_000_000_001 }] }), false);
   assert.equal(isOverviewResponse({ ...valid, actions: [{ ...valid.actions[0], count: -1 }] }), false);
   const session = { events: [{ at: 0, kind: "turn" }], page: 0, pageSize: 1, hasOlder: false, hasNewer: false };
@@ -286,6 +295,7 @@ test("repeated timeline navigation during a pending request stays on a valid pag
     activeElement: null,
     getElementById: get,
     createElement: () => new Element(),
+    createElementNS: () => new Element(),
     createDocumentFragment: () => new Element(),
     addEventListener() {},
   };

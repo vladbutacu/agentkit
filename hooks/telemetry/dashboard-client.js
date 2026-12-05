@@ -1,5 +1,7 @@
 // @ts-check
-import { isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
+import { drawSkillInsights, drawAdoptionTrend, drawReferences, loadEvaluation } from "./skill-insights.js";
+import { drawHeatmap, heatLabel } from "./heatmap.js";
+import { skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
 
 /** @typedef {import("./contracts.mjs").OverviewResponse} OverviewResponse */
 /** @typedef {import("./contracts.mjs").SessionSummary} SessionSummary */
@@ -43,14 +45,12 @@ const button = (id) => /** @type {HTMLButtonElement} */ (byId(id));
 /** @type {Record<Host, string>} */
 const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor" };
 /** @type {Partial<Record<DashboardEvent["kind"], string>>} */
-const kinds = { skill: "Skill use", "skill-access": "Skill file read", command: "Command", subagent: "Subagent start" };
+const kinds = { skill: "Skill use", "skill-access": "Skill file read", command: "Command", subagent: "Subagent start", "reference-read": "Reference read", "subagent-reference": "Subagent reference read", "plugin-version": "Plugin version" };
 /** @type {Record<string, string>} */
 const tools = { shell: "Shell", read: "Read", write: "Write", search: "Search", network: "Network",
   mcp: "MCP", subagent: "Subagent", skill: "Skill", other: "Other" };
 const formatNumber = new Intl.NumberFormat();
 const formatDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const chartDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
-const chartDateFull = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const localTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const day = 86_400_000;
@@ -61,6 +61,9 @@ const detail = dialog("session-detail");
 /** @type {OverviewResponse | undefined} */
 let overview;
 let snapshot = "";
+/** @type {{at:number,band:number}|null} */
+let selectedCell = null;
+let heatSnapshot = "";
 let page = 0;
 /** @type {AbortController | undefined} */
 let overviewRequest;
@@ -97,10 +100,10 @@ function plural(count, label, pluralLabel = `${label}s`) {
   return `${formatNumber.format(count)} ${count === 1 ? label : pluralLabel}`;
 }
 
-/** @param {SkillOrigins} origins @param {Host | null} agentSkillHost */
-function originsText(origins, agentSkillHost) {
-  const agent = agentSkillHost
-    ? `${formatNumber.format(origins.agent)} agent-selected (${hostNames[agentSkillHost]})`
+/** @param {SkillOrigins} origins @param {boolean} reportsAgentSelections */
+function originsText(origins, reportsAgentSelections) {
+  const agent = reportsAgentSelections
+    ? `${formatNumber.format(origins.agent)} agent-selected`
     : "Agent selection unavailable";
   let text = `${formatNumber.format(origins.manual)} manual · ${agent}`;
   if (origins.unknown) text += ` · ${formatNumber.format(origins.unknown)} unknown`;
@@ -130,91 +133,32 @@ function showNotice(id, message = "", error = false) {
   notice.classList.toggle("error", error);
 }
 
-/** @param {OverviewResponse} data */
-function drawTrend(data) {
-  const chart = byId("chart");
-  const series = data.series;
-  const total = series.reduce((count, point) => count + point.count, 0);
-  write("trend-total", total ? formatNumber.format(total) : "");
-  byId("trend-total").setAttribute("aria-label", plural(total, "observation"));
-  chart.replaceChildren();
-  byId("chart-details").hidden = !total;
-  if (!total) {
-    chart.append(element("p", "Recorded Agentkit activity will appear here.", "empty"));
-    return;
-  }
-
-  const plot = element("div", "", "plot");
-  const yAxis = element("div", "", "y-axis");
-  const bars = element("div", "", "bars");
-  bars.style.setProperty("--buckets", String(series.length));
-  const step = Math.ceil(Math.max(...series.map((point) => point.count)) / 4);
-  const max = step * 4;
-  for (let value = max; value >= 0; value -= step) yAxis.append(element("span", formatNumber.format(value)));
-  const xAxis = element("div", "", "x-axis");
-  const table = document.createDocumentFragment();
-  const labels = new Set([0, Math.round((series.length - 1) / 2), series.length - 1]);
-  series.forEach(({ at, count }, index) => {
-    const bar = element("div", "", "bar");
-    bar.style.setProperty("--bar", `${100 * count / max}%`);
-    bar.title = `${chartDateFull.format(at)} (UTC) · ${plural(count, "observation")}`;
-    if (!count) bar.dataset.empty = "";
-    bars.append(bar);
-    if (labels.has(index)) xAxis.append(element("span", chartDate.format(at)));
-    const row = document.createElement("tr");
-    row.append(element("td", chartDateFull.format(at)), element("td", formatNumber.format(count)));
-    table.append(row);
-  });
-  if (data.intervalDays > 1) xAxis.append(element("span", `${data.intervalDays}-day groups`));
-  plot.append(yAxis, bars, xAxis);
-  chart.append(plot);
-  byId("chart-table").replaceChildren(table);
-}
-
-/** @param {OverviewResponse["performance"]} stats */
-function drawPerformance(stats) {
-  const knownRate = stats.knownToolOutcomes ? formatDecimal.format(stats.failures / stats.knownToolOutcomes * 100) : null;
-  const rows = [
-    ["Turn endings", formatNumber.format(stats.turns), "Observed response ends and interruptions"],
-    ["Median turn time", stats.medianTurnMs === null ? "Unavailable" : formatDuration(stats.medianTurnMs),
-      `${plural(stats.timedTurns, "timed turn")} out of ${formatNumber.format(stats.turns)}`],
-    ["Tool failures", knownRate === null ? "Unavailable" : `${knownRate}%`,
-      `${plural(stats.failures, "failure")} in ${plural(stats.knownToolOutcomes, "known outcome")} · ${plural(stats.tools, "completed call")}`],
-    ["Reported tokens", stats.tokens === null || !stats.tokenSamples ? "Unavailable" : formatNumber.format(stats.tokens),
-      `${plural(stats.tokenSamples, "turn")} with token counts`],
-  ];
-  byId("performance").replaceChildren(...rows.map(([label, value, note]) => {
-    const group = document.createElement("div");
-    const term = element("dt", label);
-    const definition = element("dd", value);
-    const description = element("dd", note, "performance-note");
-    group.append(term, definition, description);
-    return group;
-  }));
-}
-
-/** @param {Pick<OverviewResponse, "actions" | "agentSkillHost">} data */
-function drawActions({ actions, agentSkillHost }) {
+/** @param {Pick<OverviewResponse, "actions" | "reportsAgentSelections">} data */
+function drawActions({ actions, reportsAgentSelections }) {
   const filter = select("action-kind");
   const agentOption = filter.querySelector('[value="agent"]');
   if (!agentOption) throw new Error("Dashboard is missing the agent action filter.");
-  /** @type {HTMLOptionElement} */ (agentOption).disabled = !agentSkillHost;
-  if (!agentSkillHost && filter.value === "agent") filter.value = "skill";
+  /** @type {HTMLOptionElement} */ (agentOption).disabled = !reportsAgentSelections;
+  if (!reportsAgentSelections && filter.value === "agent") filter.value = "skill";
   const kind = filter.value;
   const origin = kind === "manual" || kind === "agent" ? kind : "";
   const matches = actions.filter((action) => !kind || action.kind === kind || (origin && action.origins?.[origin]))
     .map((action) => ({ ...action, shownCount: origin ? action.origins?.[origin] ?? 0 : action.count }))
     .sort((left, right) => right.shownCount - left.shownCount || left.name.localeCompare(right.name));
   const max = matches[0]?.shownCount || 1;
+  const total = matches.reduce((sum, action) => sum + action.shownCount, 0);
   const visible = matches.map(({ name, kind, origins, shownCount }) => {
     const row = element("li", "", "action-row");
     const details = element("div");
-    const meta = origins ? `${kinds[kind]} · ${originsText(origins, agentSkillHost)}` : kinds[kind];
+    const meta = origins ? `${kinds[kind]} · ${originsText(origins, reportsAgentSelections)}` : kinds[kind];
     details.append(element("span", name, "item-label"), element("span", meta, "item-meta"));
     const rail = element("span", "", "rail");
     rail.setAttribute("aria-hidden", "true");
     rail.style.setProperty("--share", `${100 * shownCount / max}%`);
     rail.append(element("span"));
+    row.tabIndex = 0;
+    row.dataset.tip = `${formatDecimal.format(shownCount * 100 / total)}% of the ${plural(total, "observation")} in this view`;
+    row.setAttribute("aria-label", `${name}, ${meta}, ${shownCount}. ${row.dataset.tip}`);
     row.append(details, rail, element("strong", formatNumber.format(shownCount)));
     return row;
   });
@@ -229,11 +173,14 @@ function drawSessions(data) {
     const button = element("button", "", "session-button");
     button.type = "button";
     const label = element("span");
-    label.append(element("span", `${hostNames[session.host]} · ${session.session.slice(0, 8)}`, "item-label"));
-    label.append(element("span", localDate.format(session.last), "item-meta"));
-    const stats = element("span", `${plural(session.actions, "action")} · ${plural(session.turns, "turn")}`, "session-count");
-    button.append(label, stats);
-    button.addEventListener("click", () => openSession(session));
+    label.append(element("span", hostNames[session.host], "host-label"), element("span", session.session.slice(0, 8), "session-id"));
+    if (select("work-filter").value) label.append(element("span", session.review ? reviewLabel(session.review) : session.reads ? "Skill file read" : "No skill evidence", "item-meta"));
+    button.append(label, element("span", localDate.format(session.last), "session-time"),
+      element("span", formatNumber.format(session.turns)), element("span", session.medianTurnMs == null ? "—" : formatDuration(session.medianTurnMs)));
+    button.addEventListener("click", () => {
+      button.dataset.selected = "true";
+      openSession(session);
+    });
     row.append(button);
     return row;
   });
@@ -243,13 +190,83 @@ function drawSessions(data) {
   byId("session-controls").hidden = !data.hasOlder && !data.hasNewer;
   button("session-previous").disabled = !data.hasNewer;
   button("session-next").disabled = !data.hasOlder;
-  write("session-page", pages ? `Page ${data.page + 1} of ${pages}` : "");
+  write("session-page", selectedCell || select("work-filter").value ? `Page ${data.page + 1}` : pages ? `Page ${data.page + 1} of ${pages}` : "");
+}
+
+/** @type {{from:number,to:number} | undefined} */
+let dateWindow;
+/** @type {"name"|"skill"|"count"} */
+let referenceSort = "count";
+let referenceDirection = -1;
+const recentDay = () => Math.floor(Date.now() / day) * day;
+/** @param {number} at */
+const isoDay = at => new Date(at).toISOString().slice(0, 10);
+const ranges = { "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days", all: "All time" };
+
+/** @type {Host[]} */
+let clientOptions = [];
+
+/** @param {Host[]} clients */
+function updateClientOptions(clients) {
+  if (clients.length === clientOptions.length && clients.every((client, i) => client === clientOptions[i])) return;
+  const control = select("host");
+  const current = control.value;
+  clientOptions = clients;
+  const all = element("option", "All clients");
+  all.value = "";
+  control.replaceChildren(all, ...clients.map(client => {
+    const option = element("option", hostNames[client]);
+    option.value = client;
+    return option;
+  }));
+  control.value = clients.some(client => client === current) ? current : "";
+  if (current && !control.value) void refresh(0);
+}
+
+function syncFilters() {
+  const span = select("range").value;
+  write("range-label", dateWindow ? `${isoDay(dateWindow.from)} to ${isoDay(dateWindow.to)}` : ranges[/** @type {keyof typeof ranges} */ (span)] ?? "Last 30 days");
+  button("range-back").disabled = !dateWindow && span === "all";
+  button("range-forward").disabled = !dateWindow || dateWindow.to >= recentDay();
+  button("range-zoom").disabled = !dateWindow && span === "all";
+}
+
+/** @param {number} from @param {number} to */
+function chooseDates(from, to) {
+  to = Math.min(to, recentDay());
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || from > to || to - from > 3659 * day) {
+    write("range-error", "Choose a range of up to 10 years ending today or earlier.");
+    return;
+  }
+  dateWindow = { from, to };
+  input("range-from").value = isoDay(from);
+  input("range-to").value = isoDay(to);
+  write("range-error", "");
+  /** @type {HTMLDetailsElement} */ (byId("range-picker")).open = false;
+  syncFilters();
+  selectedCell = null;
+  void refresh(0);
+}
+
+/** @param {string} skill */
+function chooseSkill(skill) {
+  const filter = select("skill-filter");
+  filter.value = filter.value === skill ? "" : skill;
+  filter.focus();
+  selectedCell = null;
+  void refresh(0);
 }
 
 function filterParams() {
   const params = new URLSearchParams({ range: select("range").value });
   const host = select("host").value;
   if (host) params.set("host", host);
+  const skill = select("skill-filter").value;
+  if (skill) params.set("skill", skill);
+  if (dateWindow) {
+    params.set("from", isoDay(dateWindow.from));
+    params.set("to", isoDay(dateWindow.to));
+  }
   return params;
 }
 
@@ -258,8 +275,15 @@ async function refresh(requestedPage = page) {
   overviewRequest?.abort();
   overviewRequest = new AbortController();
   const { signal } = overviewRequest;
+  byId("session-panel").setAttribute("aria-busy", "true");
   const params = filterParams();
   params.set("page", String(requestedPage));
+  const work = select("work-filter").value;
+  if (work) params.set("work", work);
+  if (selectedCell) {
+    params.set("bucket", String(selectedCell.at));
+    params.set("band", String(selectedCell.band));
+  }
   try {
     const data = await api(`/api/overview?${params}`, isOverviewResponse, { signal });
     if (signal.aborted) return;
@@ -267,21 +291,50 @@ async function refresh(requestedPage = page) {
     showNotice("notice", "");
     byId("overview").hidden = false;
     write("updated", `Updated at ${localTime.format(Date.now())}`);
-    const next = JSON.stringify(data);
+    const next = JSON.stringify([data, selectedCell, params.toString()]);
     if (next === snapshot) return;
     snapshot = next;
     overview = data;
-    write("session-count", formatNumber.format(data.counts.sessions));
+    updateClientOptions(data.availableClients);
+    write("session-count", formatNumber.format(Object.values(data.sessionHosts).reduce((sum, count) => sum + count, 0)));
     write("skill-count", formatNumber.format(data.counts.skills));
-    write("skill-origins", originsText(data.skillOrigins, data.agentSkillHost));
+    drawSkillInsights(document, data, chooseSkill);
+    drawReferences(document, data.references, referenceSort, referenceDirection);
     write("command-count", formatNumber.format(data.counts.commands));
     write("subagent-count", formatNumber.format(data.counts.subagents));
-    drawTrend(data);
-    drawPerformance(data.performance);
+    write("turn-count", formatNumber.format(data.performance.turns));
+    write("turn-median", data.performance.medianTurnMs === null ? "—" : formatDuration(data.performance.medianTurnMs));
+    write("timing-coverage", `${formatNumber.format(data.performance.timedTurns)} of ${plural(data.performance.turns, "turn")} timed`);
+    write("failure-count", data.performance.knownToolOutcomes ? `${formatNumber.format(data.performance.failures)} / ${formatNumber.format(data.performance.knownToolOutcomes)}` : "—");
+    const nextHeat = JSON.stringify([data.heatmap, data.heatmapIntervalMs, selectedCell]);
+    if (heatSnapshot !== nextHeat) {
+      heatSnapshot = nextHeat;
+      drawHeatmap(document, byId("heat-chart"), byId("heat-readout"), data, selectedCell, (at, band) => {
+        select("work-filter").value = "";
+        selectedCell = { at, band };
+        write("session-filter", "Loading matching sessions…");
+        button("clear-cell").hidden = false;
+        void refresh(0).then(() => { if (selectedCell?.at === at && selectedCell.band === band) button("clear-cell").focus(); });
+      });
+    }
+    button("clear-cell").hidden = !selectedCell;
+    write("session-filter", selectedCell ? heatLabel(selectedCell.at, data.heatmapIntervalMs, selectedCell.band) : "");
+    const { reviewed, expected, unnecessary, unobservable, uncertain } = data.assessments;
+    write("review-summary", reviewed ? `${reviewed} reviewed · ${unnecessary} unnecessary · ${unobservable} visibility limited · ${uncertain} unclear` : "");
+    byId("expected-skills").replaceChildren(...Object.entries(expected).sort((a,b) => b[1] - a[1]).map(([skill,count]) => element("li", `${skill} expected in ${plural(count, "reviewed session")}`)));
+    write("reads-only", formatNumber.format(data.workEvidence.readsOnly));
+    write("no-evidence", formatNumber.format(data.workEvidence.noEvidence));
+    drawAdoptionTrend(document, data, select("host").value, chooseDates);
+    write("tool-count", formatNumber.format(data.performance.tools));
+    const tokensAvailable = data.performance.tokens !== null && data.performance.tokenSamples > 0;
+    write("token-count", tokensAvailable ? formatNumber.format(data.performance.tokens ?? 0) : "Unavailable");
+    write("token-coverage", tokensAvailable ? plural(data.performance.tokenSamples, "sampled turn") : "");
     drawActions(data);
     drawSessions(data);
   } catch (error) {
     if (!signal.aborted) showNotice("notice", error instanceof Error ? error.message : "Could not load the dashboard.", true);
+  } finally {
+    if (!signal.aborted) byId("session-panel").setAttribute("aria-busy", "false");
   }
 }
 
@@ -344,10 +397,42 @@ function openSession(session) {
   write("detail-session", `${hostNames[session.host]} · ${session.session.slice(0, 8)}`);
   byId("event-list").replaceChildren();
   byId("event-controls").hidden = true;
+  byId("review-form").hidden = Boolean(session.calls || !(session.turns || session.tools || session.actions > session.reads));
+  select("review-reason").value = session.review?.reason ?? "";
+  select("review-skill").replaceChildren(...skillNames.map(name => { const opt = element("option", name); opt.value = name; return opt; }));
+  select("review-skill").value = session.review?.skill ?? skillNames[0];
+  byId("review-skill-label").hidden = session.review?.reason !== "skill-expected";
+  write("review-status", session.review ? reviewLabel(session.review) : "");
+  write("review-evidence", `${plural(session.turns, "completed turn")} · ${plural(session.tools, "completed tool call")} · ${plural(session.reads, "skill file read")}. No confirmed skill invocation in this period.`);
   detail.showModal();
   void loadSession();
 }
 
+/** @param {import("./contracts.mjs").SessionReview} review */
+function reviewLabel(review) {
+  return review.reason === "skill-expected" ? `Expected skill: ${review.skill}` : { unnecessary: "No skill needed", unobservable: "Insufficient host visibility", uncertain: "Reason unclear" }[review.reason];
+}
+
+listen(byId("review-reason"), "change", () => { byId("review-skill-label").hidden = select("review-reason").value !== "skill-expected"; });
+let savingReview = false;
+listen(byId("review-form"), "submit", async event => {
+  event.preventDefault();
+  const session = currentSession;
+  if (!session || savingReview) return;
+  const reason = select("review-reason").value;
+  const review = { reason, skill: reason === "skill-expected" ? select("review-skill").value : null };
+  if (!isSessionReview(review)) return;
+  savingReview = true;
+  try {
+    const params = new URLSearchParams({host: session.host, session: session.session});
+    await api(`/api/review?${params}`, isSessionReview, {method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify(review)});
+    session.review = review;
+    if (currentSession === session) write("review-status", "Assessment saved.");
+    void refresh();
+  } catch (error) {
+    if (currentSession === session) write("review-status", error instanceof Error ? error.message : "Could not save your assessment.");
+  } finally { savingReview = false; }
+});
 function previewCutoff() {
   const limited = select("retention-mode").value === "limited";
   const days = input("retention-days");
@@ -360,14 +445,61 @@ function previewCutoff() {
   write("cutoff", cutoff ? `Saving this limit permanently deletes events recorded before ${cutoff}.` : "");
 }
 
-listen(byId("filters"), "change", () => { page = 0; void refresh(); });
+listen(button("refresh"), "click", () => { void refresh(); });
+listen(button("clear-cell"), "click", () => { selectedCell = null; void refresh(0); });
+listen(byId("work-filter"), "change", () => { selectedCell = null; void refresh(0); });
+for (const [id, filter] of /** @type {const} */ ([["open-reads", "reads-only"], ["open-neither", "no-evidence"]])) {
+  listen(byId(id), "click", event => {
+    event.preventDefault();
+    select("work-filter").value = filter;
+    selectedCell = null;
+    byId("session-panel").focus();
+    void refresh(0);
+  });
+}
+listen(byId("filters"), "change", event => {
+  const target = /** @type {HTMLElement|null} */ (event.target);
+  if (target?.id === "range-from" || target?.id === "range-to") return;
+  if (target?.id === "range") {
+    dateWindow = undefined;
+    /** @type {HTMLDetailsElement} */ (byId("range-picker")).open = false;
+  }
+  syncFilters();
+  selectedCell = null;
+  void refresh(0);
+});
+listen(button("range-apply"), "click", () => chooseDates(Date.parse(input("range-from").value), Date.parse(input("range-to").value)));
+for (const [id, delta] of /** @type {const} */ ([["back",-1],["forward",1],["zoom",0]])) {
+  listen(button(`range-${id}`), "click", () => {
+    const right = dateWindow?.to ?? recentDay();
+    const left = dateWindow?.from ?? right - (Number(select("range").value) - 1) * day;
+    const width = right - left + day;
+    if (delta === 0) chooseDates(Math.max(0, right - Math.min(3660 * day, width * 2) + day), right);
+    else {
+      const shifted = Math.min(right + delta * width, recentDay());
+      chooseDates(Math.max(0, shifted - width + day), shifted);
+    }
+  });
+}
+for (const key of /** @type {const} */ (["name", "skill", "count"])) {
+  listen(button(`ref-${key}-sort`), "click", () => {
+    referenceDirection = key === referenceSort ? -referenceDirection : key === "count" ? -1 : 1;
+    referenceSort = key;
+    if (overview) drawReferences(document, overview.references, referenceSort, referenceDirection);
+  });
+}
 listen(byId("filters"), "submit", (event) => event.preventDefault());
+listen(byId("eval-file"), "change", () => loadEvaluation(document));
 listen(byId("action-kind"), "change", () => { if (overview) drawActions(overview); });
 listen(button("session-previous"), "click", () => { void refresh(Math.max(0, page - 1)); });
 listen(button("session-next"), "click", () => { void refresh(page + 1); });
 listen(button("event-previous"), "click", () => { void loadSession((eventPage ?? 0) + 1); });
 listen(button("event-next"), "click", () => { void loadSession(Math.max(0, (eventPage ?? 0) - 1)); });
-listen(detail, "close", () => detailRequest?.abort());
+listen(detail, "close", () => {
+  detailRequest?.abort();
+  const selected = byId("sessions").querySelectorAll?.("[data-selected]");
+  selected?.forEach(node => node.removeAttribute("data-selected"));
+});
 listen(settings, "close", () => settingsRequest?.abort());
 
 for (const dialog of [settings, detail]) {

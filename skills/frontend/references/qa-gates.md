@@ -31,6 +31,12 @@ Apply the gates relevant to the task. In CREATE and IMPROVE modes, material find
 - When identity matters, at least one visual decision is specific to the product/subject.
 - Empty/loading/error states look deliberate.
 
+## Interface copy
+
+Hide section introductions and helper paragraphs on the rendered screen. Delete copy that adds no information the user needs. If the task becomes unclear, first fix the heading, control label, unit, or placement. A button labeled “Import results.json” gives the action and file format together.
+
+Inspect the full rendered page, including text generated from data, below-the-fold sections, disclosures, and dialogs. Give each metric one home across the overview and its disclosures. Use distinct states for zero and unavailable, and attach denominators or scope to the value when they change its meaning. Keep validation errors, irreversible consequences, and instructions necessary to act or use assistive technology.
+
 ## Performance/engineering
 
 For React/Next.js, apply relevant Vercel React rules rather than rewriting indiscriminately. Avoid obvious waterfalls, unnecessary client code/oversized imports, needless rerenders, and layout-shifting/unnecessarily heavy assets introduced by the change.

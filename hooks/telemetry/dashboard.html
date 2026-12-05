@@ -4,92 +4,202 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Agentkit activity</title>
+  <title>Agentkit skill adoption</title>
   <link rel="stylesheet" href="/dashboard.css">
-  <script type="module">
-    import { startDashboardClient } from "/dashboard-client.js";
-    startDashboardClient();
-  </script>
+  <script type="module" src="/dashboard-start.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="layout topbar-inner">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">A</span> Agentkit</div>
-      <div class="topbar-actions">
-        <span class="local-label">On this device</span>
+  <main class="layout" id="main">
+    <header class="board-top">
+      <div><span class="crumb">Local telemetry</span><h1>Agentkit Skill Adoption</h1></div>
+      <div class="top-actions">
+        <select id="theme" aria-label="Color theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
         <button id="settings-open" type="button">Settings</button>
       </div>
-    </div>
-  </header>
-
-  <main class="layout" id="main">
-    <header class="page-header">
-      <div>
-        <h1>Agentkit activity</h1>
-        <p>See which skills and commands you use and how your coding sessions run.</p>
-      </div>
-      <form id="filters" class="filters">
-        <label>Host
-          <select name="host" id="host">
-            <option value="">All hosts</option>
-            <option value="codex">Codex</option>
-            <option value="claude">Claude Code</option>
-            <option value="cursor">Cursor</option>
-          </select>
+    </header>
+    <div class="controls">
+      <form id="filters" aria-label="Dashboard filters">
+        <label class="ctl" for="host">Client
+          <select id="host"><option value="">All clients</option></select>
         </label>
-        <label>Period
-          <select name="range" id="range">
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-            <option value="all">All time</option>
+        <div class="seg date-controls">
+          <button type="button" id="range-back" aria-label="Move time range back">‹</button>
+          <details id="range-picker">
+            <summary><span aria-hidden="true">◷</span> <span id="range-label">Last 30 days</span></summary>
+            <div class="date-pop">
+              <div class="absolute-range">
+                <label>From <input id="range-from" type="date"></label>
+                <label>To <input id="range-to" type="date"></label>
+                <button type="button" id="range-apply">Apply time range</button>
+                <p id="range-error" role="alert"></p>
+              </div>
+              <label>Quick ranges
+                <select id="range">
+                  <option value="7">Last 7 days</option>
+                  <option value="30" selected>Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                  <option value="all">All time</option>
+                </select>
+              </label>
+            </div>
+          </details>
+          <button type="button" id="range-forward" aria-label="Move time range forward" disabled>›</button>
+          <button type="button" id="range-zoom" aria-label="Zoom out">−</button>
+        </div>
+        <label class="ctl">Skill
+          <select id="skill-filter">
+            <option value="">All skills</option>
+            <option>audit</option><option>capabilities</option><option>design</option>
+            <option>engineering</option><option>frontend</option><option>inquiry</option>
+            <option>repo-ops</option><option>vault</option><option>writing</option>
           </select>
         </label>
       </form>
-    </header>
+      <div class="ctl status-controls"><span id="updated" class="last-refresh"></span><button id="refresh" type="button" aria-label="Refresh dashboard" title="Refresh dashboard">↻</button></div>
+    </div>
 
     <p id="notice" class="notice" role="status">Loading local activity…</p>
     <div id="overview" hidden>
-      <dl class="scorecard" aria-label="Activity totals">
-        <div><dt>Sessions</dt><dd id="session-count">—</dd><dd class="scorecard-note">With recorded activity</dd></div>
-        <div><dt>Confirmed skill uses</dt><dd id="skill-count">—</dd><dd class="scorecard-note" id="skill-origins"></dd></div>
-        <div><dt>Agentkit commands</dt><dd id="command-count">—</dd><dd class="scorecard-note">Named command events</dd></div>
-        <div><dt>Subagent starts</dt><dd id="subagent-count">—</dd><dd class="scorecard-note">Including host subagents</dd></div>
-      </dl>
+      <details class="board-row" open>
+        <summary>Overview</summary>
+        <div class="board-grid">
+          <section class="panel stat s4" data-accent="teal" aria-labelledby="sessions-kpi">
+            <div class="panel-title"><h2 id="sessions-kpi">Active sessions</h2><button class="info" type="button" title="Sessions with at least one skill invocation, skill file read, or reference read." aria-label="Active sessions: sessions with at least one skill invocation, skill file read, or reference read">i</button></div>
+            <div class="panel-body"><strong id="session-count"></strong><p id="session-breakdown" class="kpi-meta"></p><div id="sessions-spark" class="spark" aria-hidden="true"></div></div>
+          </section>
+          <section class="panel stat s4" data-accent="blue" aria-labelledby="invocations-kpi">
+            <div class="panel-title"><h2 id="invocations-kpi">Skill invocations</h2><button class="info" type="button" title="Confirmed user and agent skill invocations." aria-label="Skill invocations: confirmed user and agent skill invocations">i</button></div>
+            <div class="panel-body"><strong id="skill-count"></strong><p id="read-count" class="kpi-meta"></p><div id="calls-spark" class="spark" aria-hidden="true"></div></div>
+          </section>
+          <section class="panel stat s4" data-accent="green" aria-labelledby="routing-kpi">
+            <div class="panel-title"><h2 id="routing-kpi">Routing rate</h2><button class="info" type="button" title="Tracked invocations with a reference read for the same skill in the same session and time range." aria-label="Routing rate: tracked invocations with a reference read for the same skill in the same session and time range">i</button></div>
+            <div class="panel-body"><div class="stat-value"><strong id="routing-rate"></strong><span id="routing-level" class="badge" hidden></span></div><p id="routing-count" class="kpi-meta"></p><div id="routing-spark" class="spark" aria-hidden="true"></div></div>
+          </section>
+          <section class="panel sessions-trend" aria-labelledby="session-trend-title">
+            <div class="panel-title"><h2 id="session-trend-title">Active sessions by client</h2><div id="session-legend" class="trend-legend"></div></div>
+            <div class="panel-body"><div id="session-chart" class="chart" role="group" aria-labelledby="session-trend-title"></div></div>
+          </section>
+        </div>
+      </details>
 
+      <details class="board-row" open>
+        <summary>Usage</summary>
+        <div class="board-grid">
+          <section class="panel s8" aria-labelledby="trend-title">
+            <h2 class="panel-title" id="trend-title">Skill invocations per day</h2>
+            <div class="panel-body">
+              <div id="chart" class="chart" role="group" aria-labelledby="trend-title"></div>
+              <details id="chart-details"><summary>Chart data</summary>
+                <div class="chart-data"><table><caption class="visually-hidden">Skill activity by period</caption>
+                  <thead><tr><th scope="col">Period start (UTC)</th><th scope="col">Invocations</th><th scope="col">File reads</th></tr></thead>
+                  <tbody id="chart-table"></tbody>
+                </table></div>
+              </details>
+            </div>
+          </section>
+          <section class="panel s4" aria-labelledby="subagent-title">
+            <h2 class="panel-title" id="subagent-title">Subagent reference reads</h2>
+            <div id="subagent-reads" class="panel-body gauges"></div>
+          </section>
+          <section class="panel s6" aria-labelledby="rank-title">
+            <h2 class="panel-title" id="rank-title">Invocations by skill</h2>
+            <div id="skill-ranking" class="panel-body gauges"></div>
+          </section>
+          <section class="panel s6" aria-labelledby="rates-title">
+            <h2 class="panel-title" id="rates-title">Routing rate by skill</h2>
+            <div class="panel-body"><div id="skill-routing" class="gauges"></div>
+              <div class="thresholds"><span>80% and up</span><span>60 to 79%</span><span>Below 60%</span></div>
+            </div>
+          </section>
+          <section class="panel s8" aria-labelledby="references-title">
+            <div class="panel-title"><h2 id="references-title">References</h2><span id="ref-summary"></span></div>
+            <div class="panel-body tablebox"><table>
+              <thead><tr>
+                <th scope="col" id="ref-name-heading"><button id="ref-name-sort" type="button">Reference</button></th>
+                <th scope="col" id="ref-skill-heading"><button id="ref-skill-sort" type="button">Skill</button></th>
+                <th scope="col" id="ref-count-heading" aria-sort="descending"><button id="ref-count-sort" type="button">Reads</button></th>
+              </tr></thead>
+              <tbody id="reference-rows"></tbody>
+            </table></div>
+          </section>
+          <section class="panel s4" aria-labelledby="versions-title">
+            <div class="panel-title"><h2 id="versions-title">Plugin versions</h2><span>Sessions</span></div>
+            <div id="version-counts" class="panel-body gauges"></div>
+          </section>
+        </div>
+      </details>
+
+      <details class="board-row" open>
+        <summary>How skills are triggered</summary>
+        <div class="board-grid">
+          <section class="panel" aria-labelledby="origin-title">
+            <div class="panel-title"><h2 id="origin-title">Typed or picked by the model</h2>
+              <div class="trend-legend"><span>Typed</span><span>Picked by model</span><span>Unknown</span></div>
+            </div>
+            <div id="trigger-counts" class="panel-body gauges"></div>
+          </section>
+        </div>
+      </details>
+
+      <details class="board-row" id="diagnostics">
+        <summary>Session diagnostics</summary>
+        <div class="panels">
+          <section class="work-inbox panel"><h3>Work without a skill call</h3>
+            <a href="#session-panel" id="open-reads">Review sessions with a file read <strong id="reads-only"></strong></a>
+            <a href="#session-panel" id="open-neither">Review sessions with no skill evidence <strong id="no-evidence"></strong></a>
+            <p id="review-summary"></p><ul id="expected-skills"></ul>
+          </section>
+          <section class="evaluation panel" aria-labelledby="eval-title"><h3 id="eval-title">Routing evaluations</h3>
+            <label class="report-picker">Open results.json<input type="file" id="eval-file" accept=".json,application/json"></label>
+            <p id="eval-status" role="status"></p>
+            <table id="eval-summary" hidden>
+              <caption class="visually-hidden">Imported routing checks by skill</caption>
+              <thead><tr><th scope="col">Skill</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead>
+              <tbody id="eval-skills"></tbody>
+            </table>
+            <div id="eval-results"></div>
+          </section>
+        </div>
+      <details class="session-metrics">
+        <summary>Session metrics</summary>
+        <dl class="secondary-readings">
+          <div><dt>Turn endings</dt><dd id="turn-count"></dd></div>
+          <div><dt>Median turn</dt><dd id="turn-median"></dd><dd id="timing-coverage"></dd></div>
+          <div><dt>Subagent starts</dt><dd id="subagent-count"></dd></div>
+          <div><dt>Completed tool calls</dt><dd id="tool-count"></dd></div>
+          <div><dt>Failures / known outcomes</dt><dd id="failure-count"></dd></div>
+          <div><dt>Reported tokens</dt><dd id="token-count"></dd><dd id="token-coverage"></dd></div>
+        </dl>
+      </details>
+      <section class="recording" aria-labelledby="heat-title">
+        <div class="panel-heading"><h2 id="heat-title">Turn recording</h2><div class="key"><span>Turn density · low to high</span></div></div>
+        <div class="instrument">
+          <div class="rail-heading"><b>Turn duration</b><span>UTC</span></div>
+          <div id="heat-chart"></div>
+          <p id="heat-readout" class="heat-readout" aria-live="polite"></p>
+        </div>
+      </section>
       <div class="panels">
-        <section class="panel" aria-labelledby="trend-title">
+        <section id="session-panel" tabindex="-1" class="panel" aria-labelledby="sessions-title">
           <div class="panel-heading">
-            <div>
-              <h2 id="trend-title">Agentkit activity over time</h2>
-              <p id="trend-description">Skill uses, skill reads, commands, and Agentkit subagent starts</p>
-            </div>
-            <span id="trend-total" class="figure"></span>
+            <div><h2 id="sessions-title">Sessions</h2><p id="session-filter"></p></div>
+          <div class="session-controls"><select aria-label="Session evidence" id="work-filter"><option value="">All sessions</option><option value="no-call">All work without a skill call</option><option value="reads-only">Skill file read only</option><option value="no-evidence">No skill evidence</option></select><button id="clear-cell" hidden>Clear selection</button></div></div>
+          <div class="session-columns"><span>Session</span><span>Last active</span><span>Turns</span><span>Median</span></div>
+          <ul id="sessions" class="collection"></ul>
+          <p id="sessions-empty" class="empty">No sessions in this view.</p>
+          <div class="page-controls" id="session-controls" hidden>
+            <button type="button" id="session-previous">Newer</button>
+            <span id="session-page" aria-live="polite"></span>
+            <button type="button" id="session-next">Older</button>
           </div>
-          <div id="chart" class="chart" aria-hidden="true"></div>
-          <details id="chart-details">
-            <summary>View chart data</summary>
-            <div class="chart-data">
-              <table>
-                <caption class="visually-hidden">Agentkit activity counts by period</caption>
-                <thead><tr><th scope="col">Period starting (UTC)</th><th scope="col">Activity</th></tr></thead>
-                <tbody id="chart-table"></tbody>
-              </table>
-            </div>
-          </details>
         </section>
-
-        <section class="panel" aria-labelledby="performance-title">
-          <div class="panel-heading"><div>
-            <h2 id="performance-title">Session performance</h2>
-            <p>Where the host provides measurements</p>
-          </div></div>
-          <dl id="performance" class="performance"></dl>
-        </section>
-
-        <section class="panel" aria-labelledby="actions-title">
+        <section class="panel" id="usage-panel" aria-labelledby="actions-title">
           <div class="panel-heading">
-            <div><h2 id="actions-title">Agentkit activity by name</h2></div>
+            <div><h2 id="actions-title">Activity breakdown</h2></div>
             <select id="action-kind" aria-label="Activity type">
               <option value="">All activity</option>
               <option value="skill">Skill uses</option>
@@ -100,39 +210,29 @@
               <option value="subagent">Subagents</option>
             </select>
           </div>
-          <ol id="actions" class="collection"></ol>
+          <p class="usage-summary"><b id="command-count"></b> commands</p><ol id="actions" class="collection"></ol>
           <p id="actions-empty" class="empty">No Agentkit activity in this view.</p>
         </section>
 
-        <section class="panel" aria-labelledby="sessions-title">
-          <div class="panel-heading">
-            <div><h2 id="sessions-title">Sessions</h2><p>Open a session to view its activity.</p></div>
-          </div>
-          <ul id="sessions" class="collection"></ul>
-          <p id="sessions-empty" class="empty">No sessions in this view.</p>
-          <div class="page-controls" id="session-controls" hidden>
-            <button type="button" id="session-previous">Newer</button>
-            <span id="session-page" aria-live="polite"></span>
-            <button type="button" id="session-next">Older</button>
-          </div>
-        </section>
+
       </div>
+      </details>
     </div>
 
     <details class="coverage">
       <summary>What each host reports</summary>
       <dl>
-        <div><dt>Codex</dt><dd>Reports some explicit skill selections and observes Agentkit skill-file reads. Automatic skill picks, some tool outcomes, and some timings are unavailable.</dd></div>
+        <div><dt>Codex</dt><dd>Reports explicit selections, Agentkit router activations, and identifiable skill-file reads.</dd></div>
         <div><dt>Claude Code</dt><dd>Reports direct Agentkit skill invocations and supported slash commands, plus tool and subagent events.</dd></div>
         <div><dt>Cursor</dt><dd>Reports some explicit skill selections and observes Agentkit skill-file reads. Automatic skill picks are unavailable. Tool durations, failures, and subagent events depend on the host.</dd></div>
       </dl>
     </details>
-    <footer class="page-footer" id="updated"></footer>
+
   </main>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="dialog-heading">
-      <div><h2 id="settings-title">History retention</h2><p>Choose how long Agentkit keeps activity on this device.</p></div>
+      <div><h2 id="settings-title">History retention</h2></div>
       <button type="button" data-close>Close</button>
     </div>
     <form id="settings-form">
@@ -157,6 +257,12 @@
       <button type="button" data-close autofocus>Close</button>
     </div>
     <p id="detail-status" class="notice" role="status"></p>
+    <form id="review-form" hidden>
+      <h3>Session assessment</h3><p id="review-evidence"></p>
+      <label>Your assessment <select id="review-reason" required><option value="">Choose a reason</option><option value="unnecessary">No skill was needed</option><option value="skill-expected">A skill was expected</option><option value="unobservable">Host visibility was insufficient</option><option value="uncertain">Reason remains unclear</option></select></label>
+      <label id="review-skill-label" hidden>Expected skill <select id="review-skill"></select></label>
+      <button type="submit">Save assessment</button><p id="review-status" role="status"></p>
+    </form>
     <ol id="event-list" class="collection timeline"></ol>
     <div class="page-controls" id="event-controls" hidden>
       <button type="button" id="event-previous">Earlier</button>

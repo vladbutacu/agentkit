@@ -67,11 +67,13 @@ Read `specialist-map.md`. Bootstrap and read only the needed upstream `SKILL.md`
 
 Internally capture mode, surface class, stack, brand constraints, behavior/content to preserve, target files, and visual tooling.
 
+When the user asks to match a supplied reference, inspect it before choosing the layout or loading a visual specialist. Use its composition, panel order, controls, typography, and colors as the target wherever the request covers them. Record the requested adaptations and any required differences. If a panel is out of scope, fit the remaining panels to the reference grid. For a live reference, exercise its key controls so the brief includes what they do. When the user supplies a reference for inspiration, carry over the qualities they asked for.
+
 ### 2. Choose the primary visual authority
 
-Per the selection matrix in `specialist-map.md`, choose the authority for the classified surface.
+When the surface needs new art direction, choose the visual authority from the selection matrix in `specialist-map.md`.
 
-For a tiny mechanical change with an already-established visual solution, skip art direction and follow the system.
+For a reference match or a tiny mechanical change, skip new art direction. Use specialists for specific implementation or review questions.
 
 ### 3. Add bounded specialists
 
@@ -79,7 +81,7 @@ Add only the bounded supporting specialists the selection matrix allows for the 
 
 ### 4. Build the static interface before decorative motion
 
-The UI must look complete with non-essential motion off. Fix composition, hierarchy, typography, density, spacing, responsive structure, imagery, color, and states first.
+Apply the [interface copy check](qa-gates.md#interface-copy) to the first render, including text generated from data. The UI must look complete with non-essential motion off. Fix composition, hierarchy, typography, density, spacing, responsive structure, imagery, color, and states first.
 
 ### 5. Add purposeful motion
 
@@ -88,6 +90,8 @@ Use Transitions.dev (`transitions-dev`) when interaction motion genuinely commun
 ### 6. Visual QA
 
 Inspect the interface in a browser against [the frontend quality gates](qa-gates.md). For CREATE/IMPROVE, fix material problems and inspect again.
+
+For a reference match, compare both renders at the same viewport and theme with comparable content. Check the first screen and the sections below it. Verify the matched controls with realistic populated and empty states. Resolve unintended differences before handoff.
 
 If visual tooling is unavailable, perform the strongest code-level review possible and explicitly state that pixel-level inspection was unavailable.
 

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { cleanupAfterFailure, isRecord } from "../runtime/value.mjs";
-import { hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp, type Host, type TelemetryEvent } from "./contracts.mts";
+import { isSessionReview, type SessionReview, hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp, type Host, type TelemetryEvent } from "./contracts.mts";
 
 type Filters = { since?: number; until?: number; host?: Host; session?: string; descending?: boolean };
 type EventRow = Pick<TelemetryEvent, "at" | "host" | "session" | "kind"> & {
@@ -200,6 +200,22 @@ export function writeEvents(events: readonly TelemetryEvent[], stateDirectory?: 
   });
 }
 
+export function recordCodexActivation(session: string, turnKey: string, name: string, at: number, version?: string): void {
+  using db = openStore();
+  transaction(db, () => {
+    prune(db);
+    const activation = db.prepare(`INSERT INTO events (at, host, session, kind, name, key, origin, phase)
+      SELECT ?, 'codex', ?, 'skill', ?, ?, 'agent', 'start'
+      WHERE EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='turn' AND phase='start' AND key=?)
+      AND NOT EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='skill' AND key=? AND name=?)
+      ON CONFLICT DO NOTHING`).run(at, session, name, turnKey + ":" + name, session, turnKey, session, turnKey, name);
+    if (version && activation.changes) {
+      db.prepare(`INSERT INTO events(at, host, session, kind, name) VALUES (?, 'codex', ?, 'plugin-version', ?)`)
+        .run(at, session, version);
+    }
+  });
+}
+
 export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): Generator<TelemetryEvent> {
   using db = openExistingStore(stateDirectory);
   if (!db) return;
@@ -223,7 +239,8 @@ export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): 
     event.origin, event.tokens, coalesce(event.duration_ms, CASE WHEN event.phase = 'end' AND event.key IS NOT NULL THEN (
       SELECT CASE WHEN event.at - start.at <= 9007199254740991 THEN event.at - start.at END
       FROM events AS start WHERE start.host = event.host AND start.session = event.session
-        AND start.kind = event.kind AND start.key = event.key AND start.phase = 'start' AND start.at <= event.at
+        AND start.kind = event.kind AND start.key = event.key AND start.key IS NOT NULL
+        AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`)
     .iterate(...values) as IterableIterator<Record<string, unknown>>;
   for (const row of rows) {
@@ -262,6 +279,15 @@ export function readEvents(filters: Filters = {}, stateDirectory?: string): Tele
   return [...iterateEvents(filters, stateDirectory)];
 }
 
+export function readClients(stateDirectory?: string): Host[] {
+  using db = openExistingStore(stateDirectory);
+  if (!db) return [];
+  const retention = retentionDays(db);
+  const cutoff = retention === null ? 0 : Math.max(0, Date.now() - retention * day);
+  return db.prepare("SELECT DISTINCT host FROM events WHERE at >= ? ORDER BY host").all(cutoff)
+    .map(row => row.host).filter(isTelemetryHost);
+}
+
 export function readRetention(stateDirectory?: string): number | null {
   using db = openExistingStore(stateDirectory);
   if (!db) return null;
@@ -275,4 +301,36 @@ export function setRetention(days: number | null, stateDirectory?: string): void
     db.prepare("UPDATE settings SET retention_days = ? WHERE id = 1").run(days);
     prune(db);
   });
+}
+
+export function readReviews(directory?: string): Map<string, SessionReview> {
+  const reviews = new Map<string, SessionReview>();
+  using db = openExistingStore(directory);
+  if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'skill_reviews'").get()) return reviews;
+  for (const row of db.prepare("SELECT host, session, reason, skill FROM skill_reviews").iterate()) {
+    const key = `${row.host}:${row.session}`;
+    if (isSessionReview(row)) reviews.set(key, { reason: row.reason, skill: row.skill });
+  }
+  return reviews;
+}
+
+export function saveReview(host: Host, session: string, review: SessionReview, directory?: string): boolean {
+  const db = openStore(directory);
+  let saved = false;
+  try {
+    transaction(db, () => {
+      prune(db);
+      if (!db.prepare("SELECT 1 FROM events WHERE host = ? AND session = ? LIMIT 1").get(host, session)) return;
+      db.exec(`CREATE TABLE IF NOT EXISTS skill_reviews (host TEXT, session TEXT, reason TEXT NOT NULL, skill TEXT,
+        PRIMARY KEY (host, session)) STRICT;
+        CREATE TRIGGER IF NOT EXISTS expire_skill_review AFTER DELETE ON events
+        WHEN EXISTS (SELECT 1 FROM skill_reviews WHERE host=OLD.host AND session=OLD.session)
+        AND NOT EXISTS (SELECT 1 FROM events WHERE host=OLD.host AND session=OLD.session)
+        BEGIN DELETE FROM skill_reviews WHERE host=OLD.host AND session=OLD.session; END;`);
+      db.prepare(`INSERT INTO skill_reviews VALUES (?, ?, ?, ?) ON CONFLICT(host, session)
+        DO UPDATE SET reason=excluded.reason, skill=excluded.skill`).run(host, session, review.reason, review.skill);
+      saved = true;
+    });
+  } finally { db.close(); }
+  return saved;
 }

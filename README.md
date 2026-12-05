@@ -165,12 +165,12 @@ Native roles may inherit workspace context or additional tools. See the [researc
 
 - **Claude Code:** Select **Dashboard** in the Agentkit band. The band is available with the native plugin.
 - **Cursor:** Select **Agentkit** in the editor status bar or run **Agentkit: Open Dashboard** from the Command Palette. The installer adds the companion extension. Reload Cursor after installing.
-- **Codex:** Enter `open Agentkit dashboard` in a chat with the Agentkit hooks trusted.
+- **Codex:** In the Agentkit project, choose **Open Agentkit dashboard** from the top bar’s actions menu. In another project, add a local environment action that runs `node "$HOME/.agentkit/hooks/telemetry/dashboard.mjs" --open` if Agentkit is installed there.
 - **Terminal:** From the Agentkit package, run `node hooks/telemetry/dashboard.mjs --open`. Run it without flags to keep the dashboard running in the terminal and print its address.
 
 Collection starts automatically when the host runs Agentkit's hooks. Events stay in `~/.local/state/agentkit/telemetry/` or under `$XDG_STATE_HOME` when set. History is kept indefinitely by default and survives uninstall. Open the dashboard's **Settings** to set or remove a day limit. Saving a limit removes older activity.
 
-Claude Code reports manual and agent-selected skill use through its invocation hooks. Codex and Cursor report identifiable manual selections and some skill-file reads. The dashboard displays skill reads separately and explains which measurements each host supplies. Events contain counts, timing, and operation metadata. Prompts, command arguments, full shell commands, tool input and output, and filesystem paths stay out of the store.
+Claude Code reports manual and agent-selected skill use through its invocation hooks. Codex records deliberate router activations once per skill per turn. Codex and Cursor also report identifiable manual selections and some skill-file reads. The dashboard separates skill-file reads, reference reads, and confirmed invocations. Routing rate uses invocations recorded with reference tracking enabled and matches reads of the same skill’s references in the same session and date range. Plugin versions are grouped by local session. Events contain counts, timing, and operation metadata. Prompts, command arguments, full shell commands, tool input and output, and filesystem paths stay out of the store.
 
 </details>
 
