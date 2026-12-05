@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/vladbutacu/agentkit/compare/v0.23.1...v0.24.0) (2026-12-05)
+
+
+### Features
+
+* improve local telemetry dashboard insights ([#89](https://github.com/vladbutacu/agentkit/issues/89)) ([8a9c0b1](https://github.com/vladbutacu/agentkit/commit/8a9c0b1164a39d8866d9155e55e81af9f05a8b01))
+
 ## [0.23.1](https://github.com/vladbutacu/agentkit/compare/v0.23.0...v0.23.1) (2026-12-03)
 
 
