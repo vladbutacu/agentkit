@@ -42,6 +42,8 @@ body { background:var(--control-canvas) }
 .control-table-wrap thead { background:var(--control-canvas);color:var(--control-muted);font-size:12px }
 .control-table-wrap td { height:64px;font-size:13px }
 .control-table-wrap a,.control-card a { color:var(--control-link);font-weight:650 }
+.control-table-wrap [data-state="not-detected"],.control-tool-health { color:var(--control-muted) }
+.control-tool-health { display:block;font-size:12px }
 .control-table-wrap [data-state="current"] { color:var(--good) }
 .control-table-wrap [data-state="reload"] { color:var(--warn) }
 .control-update-notice { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;margin-block-end:16px;border:1px solid var(--control-rule);border-radius:8px;background:var(--control-surface) }

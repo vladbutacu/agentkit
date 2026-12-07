@@ -24,8 +24,7 @@ function controlLink(label, screen, tool) {
   return link;
 }
 
-function statusFor(tool) {
-  if (!tool.enrolled) return tool.detected ? ["Detected", "detected"] : ["Not detected", "unknown"];
+function agentkitStatusFor(tool) {
   if (tool.status === "current" && tool.runningVersion && tool.version && tool.runningVersion.value !== tool.version.value) {
     return ["Reload needed", "reload"];
   }
@@ -48,9 +47,15 @@ function toolInventoryNode(tool, selected) {
     toolLabelNode.prepend(icon);
   }
   toolCell.append(toolLabelNode);
-  const [label, state] = statusFor(tool);
-  const status = node("td", label);
-  status.dataset.state = state;
+  const status = node("td", tool.detected ? "Installed" : "Not detected");
+  if (!tool.detected) status.dataset.state = "not-detected";
+  const version = node("td", tool.version?.value ?? "—");
+  if (tool.enrolled) {
+    const [label, state] = agentkitStatusFor(tool);
+    const health = node("span", label, "control-tool-health");
+    health.dataset.state = state;
+    version.append(health);
+  }
   const vault = vaultFor(tool);
   const vaultState = vault?.status === "enabled" ? "On" : !tool.enrolled ? "—" : vault?.status === "missing" ? "Off" : "Unknown";
   const action = node("td");
@@ -64,7 +69,7 @@ function toolInventoryNode(tool, selected) {
     if (selected) manage.setAttribute("aria-controls", "inventory-tools");
     action.append(manage);
   }
-  row.append(toolCell, status, node("td", tool.version?.value ?? "—"), node("td", deliveryLabels[tool.delivery] ?? "—"), node("td", vaultState), action);
+  row.append(toolCell, status, version, node("td", deliveryLabels[tool.delivery] ?? "—"), node("td", vaultState), action);
   return row;
 }
 
@@ -183,10 +188,8 @@ export function startControlUi(token, defaultView) {
 
   function drawInventory() {
     if (!inventory) return;
-    const tools = inventory.tools.filter(tool => tool.enrolled || tool.detected || tool.status === "unmanaged");
-    byId("control-tool-table").hidden = !tools.length;
-    show("control-overview-notice", tools.length ? "" : "No coding tools detected.");
-    byId("control-inventory-rows").replaceChildren(...tools.flatMap(tool => {
+    byId("control-tool-table").hidden = !inventory.tools.length;
+    byId("control-inventory-rows").replaceChildren(...inventory.tools.flatMap(tool => {
       const selected = currentView === "overview" && tool.id === currentTool && tool.enrolled;
       const row = toolInventoryNode(tool, selected);
       if (!selected) return [row];
