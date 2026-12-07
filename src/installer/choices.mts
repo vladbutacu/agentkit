@@ -1,11 +1,12 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Dependency } from "./dependencies.mts";
 import { InvalidJsonContentError, readJson, type InstallerFiles } from "./files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { foreignInstructions, type InstructionMode } from "./instructions.mts";
 import { executable } from "../../hooks/runtime/process.mts";
-import type { InstallPaths, Tool } from "./paths.mts";
+import { detectTools, type InstallPaths, type Tool } from "./paths.mts";
+export { detectTools };
 
 export const manifestFields: ReadonlySet<string> = new Set(["repository", "marketplace", "skills", "opencode", "cli", "description", "ref"]);
 const instructionModes: InstructionMode[] = ["keep", "append", "replace"];
@@ -69,18 +70,23 @@ function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : undefined;
 }
 
-export function storedSelection(state: string): { selected: Set<string>; offered: Set<string> } | undefined {
+export function storedSelection(state: string, strict = false): { selected: Set<string>; offered: Set<string> } | undefined {
   const path = join(state, "plugins.json");
-  if (!existsSync(path)) return undefined;
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file) return undefined;
+  if (strict && !file.isFile()) throw new Error(`Invalid saved plugin selection: ${path}`);
   let saved;
   try { saved = readJson(path); }
   catch (error) {
-    if (error instanceof InvalidJsonContentError) return undefined;
+    if (!strict && error instanceof InvalidJsonContentError) return undefined;
     throw error;
   }
-  const selected = strings(saved.selected) ?? [];
-  const offered = strings(saved.offered) ?? selected;
-  return { selected: new Set(selected), offered: new Set(offered) };
+  const selected = strings(saved.selected);
+  const offered = strings(saved.offered);
+  if (strict && (!selected || (saved.offered !== undefined && !offered))) {
+    throw new Error(`Invalid saved plugin selection: ${path}`);
+  }
+  return { selected: new Set(selected), offered: new Set(offered ?? selected) };
 }
 
 function catalog(manifest: Manifest, names: Iterable<string>): string {
@@ -101,7 +107,7 @@ export type PluginPreference = { selected: string[]; offered: string[] };
 export type PluginSelection = { selected: Set<string>; preference?: PluginPreference };
 
 export async function selectPlugins(
-  manifest: Manifest, requested: string | undefined, files: InstallerFiles, prompt?: Prompt, useSaved = false,
+  manifest: Manifest, requested: string | undefined, files: InstallerFiles, prompt?: Prompt, defaults?: "saved" | "core",
   validate?: (plugins: ReadonlySet<string>) => void,
 ): Promise<PluginSelection> {
   const names = new Set(Object.keys(manifest));
@@ -110,11 +116,12 @@ export async function selectPlugins(
     return { selected: plugins, preference: { selected: [...plugins].sort(), offered: [...offered].sort() } };
   };
   if (requested) return decided(requestedPlugins(manifest, requested), names);
-  const saved = storedSelection(files.state);
+  const saved = storedSelection(files.state, defaults === "core");
   const selected = new Set([...(saved?.selected ?? [])].filter((name) => names.has(name)));
   const offered = saved?.offered ?? new Set<string>();
+  if (defaults === "core" && !saved) return decided(selected, offered);
   const unasked = [...names].filter((name) => !offered.has(name)).sort();
-  if (!unasked.length || (useSaved && saved)) {
+  if (!unasked.length || (defaults && saved)) {
     validate?.(selected);
     return { selected };
   }
@@ -134,34 +141,12 @@ export async function selectPlugins(
   throw new Error(`New plugins to choose: ${catalog(manifest, unasked)}. Ask the user, then rerun with --plugins ${add} to add them, or --plugins ${keep} to skip them.`);
 }
 
-export function persistPluginSelection(files: InstallerFiles, manifest: Manifest, selected: ReadonlySet<string>): void {
-  const names = new Set(Object.keys(manifest));
+export function persistPluginSelection(files: InstallerFiles, manifest: Manifest, selected: ReadonlySet<string>,
+  offered: readonly string[] = Object.keys(manifest)): void {
   const previous = storedSelection(files.state);
   files.writeStateJson("plugins.json", {
-    selected: [...selected].sort(), offered: [...new Set([...(previous?.offered ?? []), ...names])].sort(),
+    selected: [...selected].sort(), offered: [...new Set([...(previous?.offered ?? []), ...offered])].sort(),
   });
-}
-
-export function detectTools(paths: InstallPaths, kiroApps = ["/Applications/Kiro.app", join(paths.home, "Applications", "Kiro.app")]): Set<Tool> {
-  const selected = new Set<Tool>();
-  for (const tool of Object.keys(paths.tools) as Tool[]) {
-    if (tool === "kilo") {
-      const editors = [".vscode", ".vscode-insiders", ".cursor", ".windsurf"];
-      const extensions = editors.some((editor) => {
-        const folder = join(paths.home, editor, "extensions");
-        return statSync(folder, { throwIfNoEntry: false })?.isDirectory() &&
-          readdirSync(folder).some((name) => name.startsWith("kilocode.kilo-code-"));
-      });
-      if (executable("kilo") || existsSync(join(paths.home, ".kilo")) || existsSync(join(paths.config, "kilo")) || extensions) selected.add(tool);
-    } else if (tool === "kiro-ide") {
-      if (executable("kiro") || kiroApps.some(existsSync)) selected.add(tool);
-    } else if (tool === "kiro-cli") {
-      if (executable(tool)) selected.add(tool);
-    } else if (executable(tool === "crew" ? "kirocrew" : tool) || existsSync(paths.tools[tool])) {
-      selected.add(tool);
-    }
-  }
-  return selected;
 }
 
 export function keptInstructionFiles(state: string): Set<string> {

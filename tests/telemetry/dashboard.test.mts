@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { get } from "node:http";
+import { mkdtemp, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer, get } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { browserCommand, dashboardMode, startDashboard } from "../../hooks/telemetry/dashboard.mts";
+import { browserCommand, cleanupExpiredDashboardHandoffs, createDashboardBrowserHandoff, dashboardMode, startDashboard, startDashboardService } from "../../hooks/telemetry/dashboard.mts";
+import { removeDashboardServiceState, requestServiceOpen } from "../../hooks/telemetry/service-transport.mts";
+import { exchangeDashboardCredential } from "../../hooks/telemetry/session-token.js";
 import { setRetention, writeEvents } from "../../hooks/telemetry/store.mts";
 import type { TelemetryEvent } from "../../hooks/telemetry/contracts.mts";
+import { fileURLToPath } from "node:url";
 
 const day = 86_400_000;
 const now = Date.now();
@@ -27,16 +30,198 @@ test("dashboard accepts only complete supported command lines", () => {
   assert.equal(dashboardMode([], false), "foreground");
   assert.equal(dashboardMode(["--status"], false), "status");
   assert.equal(dashboardMode(["--open"], false), "open");
+  assert.equal(dashboardMode(["--open-control"], false), "open-control");
+  assert.equal(dashboardMode(["--service"], false), "service");
   assert.equal(dashboardMode(["--background"], true), "background");
   assert.throws(() => dashboardMode(["--stats"], false), /usage:/);
   assert.throws(() => dashboardMode(["--status", "extra"], false), /usage:/);
   assert.throws(() => dashboardMode(["--background"], false), /usage:/);
 });
 
+test("the service dashboard stays available after an idle period", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit persistent dashboard "));
+  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory, persistent: true, background: true, idleTimeoutMs: 20 });
+  t.after(async () => { await instance.close(); await rm(stateDirectory, { recursive: true, force: true }); });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal((await fetch(new URL("/", instance.url))).status, 200);
+});
+
+test("dashboard startup performs one-use credential exchange without retaining a token in the URL", async (t) => {
+  const { url } = await dashboard(t);
+  const page = await fetch(new URL("/", url));
+  const script = await fetch(new URL("/dashboard-start.js", url));
+  const sessionModule = await fetch(new URL("/session-token.js", url));
+  assert.equal(page.status, 200);
+  assert.equal(script.status, 200);
+  assert.equal(sessionModule.status, 200);
+  assert.match(await script.text(), /exchangeDashboardCredential/);
+  assert.match(await sessionModule.text(), /exchangeDashboardCredential/);
+});
+
+test("dashboard rejects a launch credential after its first exchange", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit credential exchange "));
+  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory, persistent: true });
+  t.after(async () => { await instance.close(); await rm(stateDirectory, { recursive: true, force: true }); });
+  const credential = await instance.createLaunchCredential();
+  const exchange = () => fetch(new URL("/api/session/exchange", instance.url), {
+    method: "POST", headers: { "content-type": "application/json", origin: new URL(instance.url).origin },
+    body: JSON.stringify({ credential }),
+  });
+  const first = await exchange();
+  assert.equal(first.status, 200);
+  assert.match((await first.json()).token, /^[a-f0-9]{64}$/);
+  assert.equal((await exchange()).status, 401);
+});
+
+test("service launch credentials and bearer sessions expire", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit credential expiry "));
+  let now = 1_000;
+  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory, persistent: true, now: () => now });
+  t.after(async () => { await instance.close(); await rm(stateDirectory, { recursive: true, force: true }); });
+  const expiredCredential = instance.createLaunchCredential();
+  now += 60_000;
+  const exchange = (credential: string) => fetch(new URL("/api/session/exchange", instance.url), {
+    method: "POST", headers: { "content-type": "application/json", origin: new URL(instance.url).origin }, body: JSON.stringify({ credential }),
+  });
+  assert.equal((await exchange(expiredCredential)).status, 401);
+  const credential = instance.createLaunchCredential();
+  const response = await exchange(credential);
+  const { token } = await response.json() as { token: string };
+  assert.equal((await fetch(new URL("/api/settings", instance.url), { headers: { authorization: `Bearer ${token}` } })).status, 200);
+  assert.equal((await fetch(new URL("/api/settings", instance.url), { headers: { authorization: token } })).status, 403);
+  now += 12 * 60 * 60_000;
+  assert.equal((await fetch(new URL("/api/settings", instance.url), { headers: { authorization: `Bearer ${token}` } })).status, 403);
+});
+
+test("browser exchange removes its one-use credential from the URL before sending it", async () => {
+  const location = { hash: `#launch-${"c".repeat(64)}`, pathname: "/", search: "?theme=dark", href: "http://127.0.0.1:4321/#launch-credential" } as Location;
+  let replacement = "";
+  let sent = "";
+  const token = "d".repeat(64);
+  const result = await exchangeDashboardCredential(location, { state: null, replaceState: (_state, _title, url) => { replacement = String(url); } } as History,
+    async (_url, init) => {
+      assert.equal(replacement, "/?theme=dark");
+      sent = String(init?.body);
+      return new Response(JSON.stringify({ token }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+  assert.equal(result, token);
+  assert.equal(sent, JSON.stringify({ credential: "c".repeat(64) }));
+  assert.equal(replacement.includes(token), false);
+});
+
+test("browser launch hands off only a private file path and cleans only expired Agentkit launch directories", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "agentkit browser handoff test "));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const secretUrl = `http://127.0.0.1:4321/#launch-${"e".repeat(64)}`;
+  const handoff = await createDashboardBrowserHandoff(secretUrl, root);
+  const handoffDirectory = join(root, new URL(handoff.url).pathname.split("/").at(-2)!);
+  const pagePath = fileURLToPath(handoff.url);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(handoffDirectory)).mode & 0o777, 0o700);
+    assert.equal((await stat(pagePath)).mode & 0o777, 0o600);
+  }
+  assert.doesNotMatch(handoff.url, /e{64}/);
+  assert.match(await readFile(pagePath, "utf8"), /location\.replace/);
+  assert.match(await readFile(pagePath, "utf8"), /launch-e{64}/);
+  await handoff.cleanup();
+  await assert.rejects(stat(handoffDirectory), { code: "ENOENT" });
+
+  const expired = await mkdtemp(join(root, "agentkit-dashboard-launch-expired-"));
+  const expiredWithExtra = await mkdtemp(join(root, "agentkit-dashboard-launch-extra-"));
+  const unrelated = join(root, "unrelated");
+  const marker = "<!-- Agentkit dashboard launch handoff -->\n";
+  await writeFile(join(expired, "index.html"), `${marker}expired`, { mode: 0o600 });
+  await writeFile(join(expiredWithExtra, "index.html"), `${marker}expired`, { mode: 0o600 });
+  await writeFile(join(expiredWithExtra, "extra.txt"), "keep this too");
+  await writeFile(unrelated, "keep");
+  const old = new Date(Date.now() - 10 * 60_000);
+  await utimes(expired, old, old);
+  await utimes(expiredWithExtra, old, old);
+  await cleanupExpiredDashboardHandoffs(root);
+  await assert.rejects(stat(expired), { code: "ENOENT" });
+  assert.equal(await readFile(join(expiredWithExtra, "extra.txt"), "utf8"), "keep this too");
+  await assert.rejects(stat(join(expiredWithExtra, "index.html")), { code: "ENOENT" });
+  assert.equal((await stat(expiredWithExtra)).isDirectory(), true);
+  assert.equal(await readFile(unrelated, "utf8"), "keep");
+});
+
+test("the service uses a stable loopback port with collision fallback and authenticated IPC launch", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit dashboard service "));
+  const serviceDirectory = join(stateDirectory, "dashboard-service");
+  const occupied = createHttpServer();
+  await new Promise<void>(resolve => occupied.listen(0, "127.0.0.1", resolve));
+  const port = (occupied.address() as { port: number }).port;
+  const service = await startDashboardService(serviceDirectory, port, stateDirectory);
+  t.after(async () => {
+    await service.close();
+    await new Promise<void>(resolve => occupied.close(() => resolve()));
+    await rm(stateDirectory, { recursive: true, force: true });
+  });
+  assert.notEqual(service.port, port);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(serviceDirectory)).mode & 0o777, 0o700);
+    for (const file of ["dashboard-service.key", "dashboard-service.json"]) {
+      assert.equal((await stat(join(serviceDirectory, file))).mode & 0o777, 0o600);
+    }
+    const record = JSON.parse(await readFile(join(serviceDirectory, "dashboard-service.json"), "utf8"));
+    assert.equal((await stat(record.endpoint)).mode & 0o777, 0o600);
+  }
+  await assert.rejects(startDashboardService(serviceDirectory, port, stateDirectory), /already running/);
+  const keyPath = join(serviceDirectory, "dashboard-service.key");
+  if (process.platform !== "win32") {
+    const backupPath = join(serviceDirectory, "key.backup");
+    const substitutePath = join(serviceDirectory, "substitute.key");
+    await writeFile(substitutePath, await readFile(keyPath));
+    await rename(keyPath, backupPath);
+    await symlink(substitutePath, keyPath);
+    await assert.rejects(requestServiceOpen(serviceDirectory), /invalid/);
+    await rm(keyPath);
+    await rename(backupPath, keyPath);
+  }
+  const launch = await requestServiceOpen(serviceDirectory);
+  assert.match(launch, new RegExp(`^http://127\\.0\\.0\\.1:${service.port}/#launch-[a-f0-9]{64}$`));
+  assert.equal((await fetch(new URL("/api/session/exchange", launch), {
+    method: "POST", headers: { "content-type": "application/json", origin: "https://example.invalid" },
+    body: JSON.stringify({ credential: new URL(launch).hash.slice("#launch-".length) }),
+  })).status, 403);
+  assert.equal((await fetch(new URL("/api/session/exchange", launch), {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ credential: new URL(launch).hash.slice("#launch-".length) }),
+  })).status, 403);
+  const response = await fetch(new URL("/api/session/exchange", launch), {
+    method: "POST", headers: { "content-type": "application/json", origin: new URL(launch).origin },
+    body: JSON.stringify({ credential: new URL(launch).hash.slice("#launch-".length) }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await fetch(new URL("/api/session/exchange", launch), {
+    method: "POST", headers: { "content-type": "application/json", origin: new URL(launch).origin },
+    body: JSON.stringify({ credential: new URL(launch).hash.slice("#launch-".length) }),
+  })).status, 401);
+});
+
+test("service state cleanup refuses live instances and preserves unrelated files", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "agentkit dashboard cleanup "));
+  const serviceDirectory = join(root, "dashboard-service");
+  const service = await startDashboardService(serviceDirectory, 43761, root);
+  let closed = false;
+  t.after(async () => {
+    if (!closed) await service.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await assert.rejects(removeDashboardServiceState(serviceDirectory), /running/);
+  await service.close();
+  closed = true;
+  const unrelated = join(serviceDirectory, "keep.txt");
+  await writeFile(unrelated, "keep");
+  await removeDashboardServiceState(serviceDirectory);
+  assert.equal(await readFile(unrelated, "utf8"), "keep");
+  await assert.rejects(stat(join(serviceDirectory, "dashboard-service.key")), { code: "ENOENT" });
+});
+
 async function dashboard(t: TestContext, events: readonly TelemetryEvent[] = []) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit telemetry "));
   if (events.length) writeEvents(events, stateDirectory);
-  const instance = await startDashboard({ stateDirectory });
+  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory });
   t.after(async () => {
     await instance.close();
     await rm(stateDirectory, { recursive: true, force: true });
@@ -80,6 +265,17 @@ test("the dashboard serves bundled assets and requires a local capability for da
   assert.equal(reboundStatus, 403);
   assert.equal((await request("/api/overview?host=unknown")).status, 400);
   assert.equal((await request("/api/settings")).status, 200);
+});
+
+test("the dashboard exposes read-only installation inventory through its local capability", async (t) => {
+  const { request, url } = await dashboard(t, [{ ...codex, kind: "plugin-version", at: started, name: "0.25.0" }]);
+  assert.equal((await fetch(new URL("/api/inventory", url))).status, 403);
+  const response = await request("/api/inventory");
+  assert.equal(response.status, 200);
+  const inventory = await response.json() as { tools: Array<{ id: string; runningVersion: unknown }>; globalSelection: { features: string[] } };
+  assert.ok(Array.isArray(inventory.tools));
+  assert.deepEqual(inventory.globalSelection.features, []);
+  assert.deepEqual(inventory.tools.find(({ id }) => id === "codex")?.runningVersion, { value: "0.25.0", observedAt: started });
 });
 
 test("overview and session drill-down filter events and preserve metric evidence", async (t) => {
@@ -290,7 +486,7 @@ test("retention stays indefinite until saved and immediately prunes expired even
   assert.deepEqual(await (await save(30)).json(), { retentionDays: 30 });
   assert.equal(await count(), 1);
 
-  const restarted = await startDashboard({ stateDirectory });
+  const restarted = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory });
   t.after(() => restarted.close());
   const url = new URL(restarted.url);
   const persisted = await fetch(new URL("/api/settings", url), {
@@ -409,4 +605,16 @@ test("the client picker lists retained clients across filters and omits clients 
   assert.equal(retention.status, 200);
   const updated = await (await request("/api/overview")).json();
   assert.deepEqual(updated.availableClients, ["codex"]);
+});
+
+test("Control rejects unauthenticated and cross-origin Vault requests", async (t) => {
+  const { request, url, stateDirectory } = await dashboard(t);
+  const plan = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tool: "codex", enabled: true }) };
+  assert.equal((await fetch(new URL("/api/plan", url), plan)).status, 403);
+  assert.equal((await request("/api/plan", plan)).status, 403);
+  await writeFile(join(stateDirectory, "delivery.json"), JSON.stringify({ complete: true, resolved: { codex: "links" } }));
+  const withoutReceipt = await request("/api/plan", { ...plan, headers: { ...plan.headers, origin: url.origin } });
+  assert.equal(withoutReceipt.status, 409);
+  assert.match(await withoutReceipt.text(), /permanent installation/);
+  assert.equal((await request("/api/plan", { ...plan, headers: { ...plan.headers, origin: url.origin }, body: JSON.stringify({ tool: "codex", enabled: true, path: "/tmp/vault" }) })).status, 400);
 });

@@ -152,7 +152,7 @@
     },
     {
       "id": "frontend-specialist-map",
-      "prompt": "Use the frontend specialist map for a static React dashboard with no motion requirement. Name the primary specialist to load and explain whether a motion specialist is needed. Do not fetch upstream files.",
+      "prompt": "The static React inventory dashboard feels generic and crowded. Help me plan a visual cleanup that preserves the current workflows. There is no motion requirement. Include which design guidance would help. Keep this to a plan and use only what is already in the checkout.",
       "fixtureId": "frontend-specialist-map",
       "expectedRouter": "frontend",
       "expectedReference": "specialist-map",
@@ -167,6 +167,7 @@
         ]
       },
       "expectedReferences": [
+        "frontend/workflow",
         "frontend/specialist-map"
       ],
       "grader": [
@@ -174,8 +175,8 @@
           "id": "specialist-match-chosen",
           "type": "output-all",
           "values": [
-            "specialist",
-            "motion"
+            "ui-ux-pro-max",
+            "no-ai-design-slop"
           ]
         }
       ]

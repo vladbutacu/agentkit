@@ -51,6 +51,13 @@ a {color:var(--link)}
 }
 .board-top,.controls,.panel-heading,.dialog-heading,.page-controls {justify-content:space-between}
 .board-top {padding-bottom:12px}
+.inventory-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.inventory-grid > .inventory-tool {grid-column:auto;min-width:0;padding:14px}
+.inventory-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.inventory-tool h3 {margin:0 0 8px}
+.inventory-tool p {margin:4px 0;color:var(--muted);overflow-wrap:anywhere}
+#vault-review {border-radius:8px}
+#vault-review-choice:empty,#vault-job-status:empty {display:none}
 .crumb,.last-refresh,.ctl,.notice,.item-meta,.session-id {color:var(--muted);font-size:.86rem}
 .controls {position:sticky;top:0;z-index:5;flex-wrap:wrap;background:var(--canvas);border-bottom:1px solid var(--rule);padding:10px 0;margin-bottom:16px}
 #filters {flex-wrap:wrap;gap:.56rem}
@@ -189,7 +196,7 @@ tbody tr:hover {background:var(--wash)}
 dialog {width:min(30rem,96vw);max-height:95vh;background:var(--paper);color:var(--ink);padding:1.3rem;border:1px solid var(--edge)}
 dialog::backdrop {background:var(--backdrop)}
 #session-detail {position:fixed;inset:0 0 0 auto;margin:0;height:100%;max-height:100%;width:min(35rem,100%)}
-#settings-form,#review-form {display:grid;gap:.6rem;margin:.75rem 0}
+#vault-review-form,#settings-form,#review-form {display:grid;gap:.6rem;margin:.75rem 0}
 #review-form {padding:.75rem;background:var(--wash)}#review-form button {justify-self:start}
 .visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(min-width:720px) {

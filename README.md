@@ -44,6 +44,18 @@ node (Join-Path $agentkitInstall hooks/runtime/install.mjs)
 Add `--auto-update` to the installer command to enable daily updates for an extracted release or a clean Git checkout at a stable release tag.
 
 <details>
+<summary>Agentkit Control with npm</summary>
+
+For a published Control release, run `npx @vladbutacu/agentkit-control` with the Node.js version in [`.node-version`](.node-version). The bootstrap verifies the official GitHub release and asks before registering the login service. You can open Control from its operating system shortcut afterward, including on a computer with no coding tools set up.
+
+Control checks for new releases by default when you open the dashboard and periodically while it is visible. Available updates appear in Integrations and Settings.
+
+If you already installed Agentkit, [update it](#update-and-uninstall) to a release that includes Control before running the bootstrap. Use [assisted setup](#assisted-setup) to configure the shared Vault and nightly dream or both Kiro integrations together.
+
+</details>
+
+<a id="assisted-setup"></a>
+<details>
 <summary>Install choices and wizard for agents</summary>
 
 Put the release in its permanent install directory first. From there, run `sh install.sh --status` or, on Windows, `node hooks\runtime\install.mjs --status`. This preview leaves installed configuration and installer state unchanged. When Codex is selected, model discovery uses a temporary home to check available models. The preview returns the next question as JSON with `step`, `question`, `options`, and the answer `flag`. The `free_text` and `multiple` fields tell you which answers to accept.
@@ -166,7 +178,7 @@ Native roles may inherit workspace context or additional tools. See the [researc
 - **Claude Code:** Select **Dashboard** in the Agentkit band. The band is available with the native plugin.
 - **Cursor:** Select **Agentkit** in the editor status bar or run **Agentkit: Open Dashboard** from the Command Palette. The installer adds the companion extension. Reload Cursor after installing.
 - **Codex:** In the Agentkit project, choose **Open Agentkit dashboard** from the top bar’s actions menu. In another project, add a local environment action that runs `node "$HOME/.agentkit/hooks/telemetry/dashboard.mjs" --open` if Agentkit is installed there.
-- **Terminal:** From the Agentkit package, run `node hooks/telemetry/dashboard.mjs --open`. Run it without flags to keep the dashboard running in the terminal and print its address.
+- **Terminal:** From the Agentkit package, run `node hooks/telemetry/dashboard.mjs --open`. Both shortcuts open Analytics inside Agentkit Control. Use `--open-control` to open Overview. Running without flags prints an Analytics address and keeps the local server running in the terminal.
 
 Collection starts automatically when the host runs Agentkit's hooks. Events stay in `~/.local/state/agentkit/telemetry/` or under `$XDG_STATE_HOME` when set. History is kept indefinitely by default and survives uninstall. Open the dashboard's **Settings** to set or remove a day limit. Saving a limit removes older activity.
 

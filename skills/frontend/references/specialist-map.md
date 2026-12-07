@@ -15,7 +15,7 @@ The manager fetches the exact Git commit and verifies `HEAD` before returning a 
 
 ## Setup and repair
 
-After installing or upgrading, or when a specialist cannot be loaded, run `node scripts/upstreams/upstreams.mjs doctor` from this skill's folder. If Git is available, run `ensure` followed by `verify`. Report the exact pinned specialist versions and any failure; never modify cached upstream files.
+After installing or upgrading, or when a specialist cannot be loaded, run `node scripts/upstreams/upstreams.mjs doctor` from this skill's folder. If Git is available, run `ensure <skill-id>` followed by `verify <skill-id>` for each specialist needed. Report the exact pinned specialist versions and any failure; never modify cached upstream files.
 
 | Concern | Skill id | Role |
 |---|---|---|
@@ -27,6 +27,20 @@ After installing or upgrading, or when a specialist cannot be loaded, run `node 
 | Timing/easing/distance/blur/scale refinement | `transitions-polish` | Motion QA/polish specialist |
 | React/Next.js rendering and performance | `vercel-react-best-practices` | Engineering specialist for React/Next only |
 | Final interface/accessibility/UX audit | `frontend-design-audit` | Final review specialist |
+
+## MengTo specialists by task
+
+Match the work to the triggers below as it progresses. Load a specialist when its job fits the brief. The selection matrix still governs who owns the visual direction. Use individual techniques within that direction. Apply a full visual recipe only when it matches the chosen direction and the project permits it.
+
+| Skill id | When to load |
+|---|---|
+| `design-first-ui-prompting` | Choose when defining a new visual direction and a brief or variant needs more structure. |
+| `no-ai-design-slop` | Choose when a rendered interface feels generic or visually crowded. Use it during cleanup and keep the final design audit. |
+| `framed-grid-layout` | Choose when the selected direction calls for visible guides and crisp editorial alignment. Apply it to the layout under design. |
+| `light-mode-paper-technical` | Choose for a new visual direction that calls for warm paper surfaces and restrained accents. |
+| `editorial-tech` | Choose when the selected direction calls for asymmetric composition, precise technical details, and strong media. |
+| `product-proof-saas` | Choose when a real workflow or clearly labeled sample should anchor the page. |
+| `image-to-code` | Choose only for a requested image-first workflow with image-generation tooling available. |
 
 ## Selection matrix
 

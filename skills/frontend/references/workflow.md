@@ -59,7 +59,9 @@ Mixed products are allowed. A marketing page that shows product UI uses page rul
 
 ## Specialist loading
 
-Read `specialist-map.md`. Bootstrap and read only the needed upstream `SKILL.md` files. Their upstream instructions are authoritative within the bounded job assigned to them. Use **exactly one primary visual authority** for a surface; do not have Taste, UI/UX Pro Max, and Frontend Design independently invent competing systems.
+After the first pass, consult `specialist-map.md` when the work calls for visual judgment or a targeted specialist. Infer the fit from the request, surface, project constraints, and current stage. The agent resolves and reads the relevant upstream `SKILL.md` when needed. A plain-language frontend request is enough to start this discovery.
+
+Use exactly one primary visual authority for each surface. Apply each upstream skill within the job assigned to it.
 
 ## Execution
 
@@ -75,9 +77,20 @@ When the surface needs new art direction, choose the visual authority from the s
 
 For a reference match or a tiny mechanical change, skip new art direction. Use specialists for specific implementation or review questions.
 
-### 3. Add bounded specialists
+### 3. Set the visual direction
 
 Add only the bounded supporting specialists the selection matrix allows for the surface class.
+
+For a new screen or substantial visual redesign, settle a short visual brief before writing UI code:
+
+- Name the primary user task and what the first screen should let the user find or do.
+- Sketch the placement and reading order of the main regions at an intended viewport. Decide how much content belongs in view, whether it calls for a table, list, chart, or grouped panels, and where the primary action belongs.
+- Choose typography roles, spacing density, and color roles using project tokens where available. Tie one visible choice to the product or its content.
+- Pick representative data and states for the first render, including a realistic dense state when relevant. Use the viewport targets established by the project or the user.
+
+Use a sketch or static prototype when a visual decision needs a comparison. If the user asks to see the direction before proceeding, show the preview and wait for their response. When the direction feels off, change one major visual choice at a time and inspect the result at the same viewport.
+
+The brief and iteration approach draw on [MengTo’s Design First UI Prompting](https://github.com/MengTo/Skills/blob/ce62413effcfca620acaa36b983bb97732c562b8/agent-skills/ui/design-first-ui-prompting/SKILL.md).
 
 ### 4. Build the static interface before decorative motion
 
@@ -89,7 +102,7 @@ Use Transitions.dev (`transitions-dev`) when interaction motion genuinely commun
 
 ### 6. Visual QA
 
-Inspect the interface in a browser against [the frontend quality gates](qa-gates.md). For CREATE/IMPROVE, fix material problems and inspect again.
+Inspect the interface in a browser against [the frontend quality gates](qa-gates.md). For CREATE/IMPROVE, compare the rendered first screen with the brief or existing design direction. Use representative data and capture the primary view when the change materially affects the layout and screenshots are available. Fix material problems and inspect again.
 
 For a reference match, compare both renders at the same viewport and theme with comparable content. Check the first screen and the sections below it. Verify the matched controls with realistic populated and empty states. Resolve unintended differences before handoff.
 

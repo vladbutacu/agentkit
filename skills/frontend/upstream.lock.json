@@ -74,6 +74,69 @@
       "source_path": ".claude/skills/frontend-design-audit",
       "license": "MIT",
       "distribution": "runtime-fetch"
+    },
+    {
+      "id": "design-first-ui-prompting",
+      "skill_name": "design-first-ui-prompting",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/ui/design-first-ui-prompting",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
+    },
+    {
+      "id": "no-ai-design-slop",
+      "skill_name": "no-ai-design-slop",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/ui/no-ai-design-slop",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
+    },
+    {
+      "id": "framed-grid-layout",
+      "skill_name": "framed-grid-layout",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/web-design/framed-grid-layout",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
+    },
+    {
+      "id": "light-mode-paper-technical",
+      "skill_name": "light-mode-paper-technical",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/web-design/light-mode-paper-technical",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
+    },
+    {
+      "id": "editorial-tech",
+      "skill_name": "editorial-tech",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/web-design/editorial-tech",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
+    },
+    {
+      "id": "product-proof-saas",
+      "skill_name": "product-proof-saas",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/web-design/product-proof-saas",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
+    },
+    {
+      "id": "image-to-code",
+      "skill_name": "image-to-code",
+      "repository": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "source_path": "agent-skills/web-design/image-to-code",
+      "license": "MIT",
+      "distribution": "runtime-fetch"
     }
   ]
 }

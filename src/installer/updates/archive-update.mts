@@ -18,6 +18,9 @@ type ArchiveUpdate = {
   source?: ArchiveSource;
   tools?: readonly Tool[];
   requireTools?: boolean;
+  target?: string;
+  beforeApply?: () => Promise<void>;
+  afterRefresh?: () => Promise<void>;
   validate: (folder: string, tag: string) => void | Promise<void>;
   refresh: (tools?: readonly Tool[]) => number;
 };
@@ -153,10 +156,13 @@ function finishArchive(previous: string, journalFile: string, before: string): v
   rmSync(cleanup, { recursive: true, force: true });
 }
 
-function refreshAndFinalize(previous: string, journalFile: string, before: string,
-  refresh: () => number): number {
+async function refreshAndFinalize(previous: string, journalFile: string, before: string,
+  refresh: () => number, afterRefresh?: () => Promise<void>): Promise<number> {
   const status = refresh();
-  if (status === 0) finishArchive(previous, journalFile, before);
+  if (status === 0) {
+    await afterRefresh?.();
+    finishArchive(previous, journalFile, before);
+  }
   return status;
 }
 
@@ -171,6 +177,9 @@ export async function updateArchive(repo: string, state: string, options: Archiv
   if (overlap(repo) || overlap(previous)) throw new Error("Agentkit archive update state must be outside the installation");
   const journalFile = archiveJournal(state, repo);
   const journal = readJournal(journalFile);
+  if (options.target && journal && journal.version !== options.target) {
+    throw new Error("Finish the pending Agentkit update before selecting another release.");
+  }
   const effectiveTools = journal?.tools ?? (options.tools?.length ? options.tools : undefined);
   if (effectiveTools?.length && !validToolSelection([...effectiveTools])) {
     throw new Error("Invalid Agentkit archive host selection");
@@ -188,14 +197,15 @@ export async function updateArchive(repo: string, state: string, options: Archiv
       if (installedVersion(repo) !== journal.version || treeHash(repo) !== journal.after) {
         throw new Error("Pending Agentkit archive update was locally modified");
       }
-      const status = refreshAndFinalize(previous, journalFile, journal.before, () => options.refresh(effectiveTools));
-      return status;
+      await options.beforeApply?.();
+      return refreshAndFinalize(previous, journalFile, journal.before, () => options.refresh(effectiveTools), options.afterRefresh);
     }
   }
   if (journal) rmSync(journalFile);
   const current = installedVersion(repo);
   const source = options.source ?? official;
-  const latest = await source.latest();
+  const latest = await (options.target ? source.published(options.target) : source.latest());
+  if (options.target && latest.version !== options.target) throw new Error("Release does not match the reviewed version.");
   if (!newer(latest.version, current)) return 0;
 
   const scratch = mkdtempSync(join(dirname(repo), ".agentkit-update-"));
@@ -212,6 +222,7 @@ export async function updateArchive(repo: string, state: string, options: Archiv
     const after = treeHash(afterPackage);
     if (!after) throw new Error("Unexpected files in Agentkit release archive");
     await options.validate(afterPackage, `v${latest.version}`);
+    await options.beforeApply?.();
     const installer = createHash("sha256").update(readFileSync(join(beforePackage, archiveEntry))).digest("hex");
     writeJournal(journalFile, { version: latest.version, before, after, installer,
       ...(effectiveTools?.length ? { tools: [...effectiveTools] } : {}) });
@@ -226,7 +237,7 @@ export async function updateArchive(repo: string, state: string, options: Archiv
     } catch (error) {
       throw rollbackPublication(previous, repo, journalFile, error);
     }
-    const status = refreshAndFinalize(previous, journalFile, before, () => options.refresh(effectiveTools));
+    const status = await refreshAndFinalize(previous, journalFile, before, () => options.refresh(effectiveTools), options.afterRefresh);
     if (status !== 0) publicationFailure = new Error(`Agentkit archive host refresh failed with exit status ${status}`);
     return status;
   } catch (error) {

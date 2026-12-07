@@ -301,6 +301,7 @@ export function* iterateEvents(filters = {}, stateDirectory) {
             ["at < ?", filters.until],
             ["host = ?", filters.host],
             ["session = ?", filters.session],
+            ["kind = ?", filters.kind],
             ["at >= ?", retention === null ? undefined : Math.max(0, Date.now() - retention * day)],
         ];
         const where = [];

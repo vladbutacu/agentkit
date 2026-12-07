@@ -186,7 +186,7 @@ export function unregister(files: InstallerFiles, paths: InstallPaths, platform:
 }
 
 export function syncVaultSchedule(files: InstallerFiles, paths: InstallPaths, dream: DreamSelection,
-  platform: NodeJS.Platform = process.platform, command: Command = run): void {
+  platform: NodeJS.Platform = process.platform, command: Command = run): { record: Schedule | null; runner: JsonObject | null } | undefined {
   const recordPath = join(paths.state, "dream-schedule.json");
   const previous = readJson(recordPath);
   assertVaultScheduleOwnership(paths);
@@ -208,7 +208,7 @@ export function syncVaultSchedule(files: InstallerFiles, paths: InstallPaths, dr
   if (existsSync(recordPath)) files.removeFile(recordPath);
   if (!wanted) {
     if (existsSync(runner)) files.removeFile(runner);
-    return;
+    return { record: null, runner: null };
   }
   files.writeStateJson("dream-runner.json", wanted.config);
   try {
@@ -222,4 +222,5 @@ export function syncVaultSchedule(files: InstallerFiles, paths: InstallPaths, dr
     ]);
   }
   console.log(`Scheduled the vault dream daily at ${wanted.time} with ${dream.runner}`);
+  return { record: wanted, runner: wanted.config };
 }

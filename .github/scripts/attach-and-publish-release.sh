@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+gh release view "$RELEASE_TAG" --json body --jq .body | node src/installer/updates/control-release-scope-check.mts
+
 draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
 uploaded="$(gh release view "$RELEASE_TAG" --json assets --jq 'any(.assets[]; .name == "agentkit.tar.gz" and .state == "uploaded")')"
 if [[ "$uploaded" != true ]]; then

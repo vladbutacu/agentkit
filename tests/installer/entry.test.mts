@@ -82,7 +82,7 @@ test("dream options are rejected before persisting a plugin selection without Ob
     "--instructions", "keep", "--dream-command", "echo dream"];
   for (const result of [kit.invoke(...args), kit.invoke("--status", ...args)]) {
     assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(result.stderr, /Dream options require the Obsidian plugin/);
+    assert.match(result.stderr, /Dream options require Vault in at least one selected tool/);
   }
   assert.equal(existsSync(join(kit.state, "plugins.json")), false);
   assert.equal(existsSync(join(kit.state, "delivery.json")), false);
