@@ -8,7 +8,7 @@ import { readJson } from "../../src/installer/files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { assertSuccess, installerFixture, put, putJson, skill, snapshot } from "./installer-fixture.mts";
 
-const allTools = "claude,codex,crew,cursor,kilo,kiro-cli,kiro-ide,opencode,vibe";
+const allTools = "claude,codex,crew,cursor,freehand,kilo,kiro-cli,kiro-ide,opencode,vibe";
 
 test("OpenCode and Kiro Crew receive the current prose rule and retain their own instructions", (t) => {
   const kit = installerFixture(t);
@@ -135,7 +135,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   const updateMarker = join(kit.state, "update-check.json");
   const personalSkill = join(kit.home, ".agents", "skills", "personal");
   const hostSkills = [kit.codex, kit.claude, join(kit.home, ".cursor"), join(kit.home, ".kilo"),
-    join(kit.config, "opencode"), join(kit.home, ".kiro"), join(kit.home, ".vibe")]
+    join(kit.config, "opencode"), join(kit.home, ".kiro"), join(kit.home, ".vibe"), join(kit.home, ".freehand")]
     .map((host) => join(host, "skills", "example", "SKILL.md"));
   const vault = join(kit.repo, "features", "obsidian");
   skill(join(vault, "vault"), "vault");
@@ -157,6 +157,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   assertSuccess(kit.invoke(...flags));
   for (const skillFile of hostSkills) assert.equal(existsSync(skillFile), true, skillFile);
   assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), true);
+  assert.ok(existsSync(join(kit.home, ".freehand", "skills", "vault", "SKILL.md")));
   assert.equal(existsSync(retiredNotes), false);
   assert.equal(existsSync(updateMarker), true);
   assert.deepEqual(readJson(updateMarker), { offered: "v0" });
@@ -385,4 +386,44 @@ test("Vibe resolves its profile relative to the invocation directory or user hom
     assertSuccess(run("--uninstall"));
     assert.equal(existsSync(join(expected, "skills", "example")), false);
   }
+});
+
+test("Freehand refreshes linked skills and global rules without changing personal files", (t) => {
+  const kit = installerFixture(t);
+  const profile = join(kit.root, "custom Freehand");
+  kit.env.FREEHAND_HOME = profile;
+  const rules = join(profile, "AGENTS.md");
+  const example = join(profile, "skills", "example");
+  put(rules, "Personal rules\n");
+  put(join(profile, "settings.json"), "{}\n");
+  skill(join(profile, "skills", "personal"), "personal");
+  const before = snapshot(profile);
+  const flags = ["--tools", "freehand", "--plugins", "none", "--instructions", "append"];
+  assertSuccess(kit.invoke(...flags, "--dry-run"));
+  assert.deepEqual(snapshot(profile), before);
+  assertSuccess(kit.invoke(...flags));
+  assert.ok(lstatSync(example).isSymbolicLink());
+  assert.match(readFileSync(rules, "utf8"), /Shared instructions/);
+  assert.deepEqual(readdirSync(profile).sort(), ["AGENTS.md", "settings.json", "skills"]);
+  assert.equal(existsSync(join(kit.home, ".freehand")), false);
+  put(join(kit.repo, "instructions", "global.md"), "Updated rules\n");
+  assertSuccess(kit.invoke(...flags));
+  const updated = readFileSync(rules, "utf8");
+  assert.match(updated, /Personal rules/);
+  assert.match(updated, /Updated rules/);
+  assert.doesNotMatch(updated, /Shared instructions/);
+  assert.equal(updated.match(/agentkit:begin/g)?.length, 1);
+  assertSuccess(kit.invoke("--uninstall"));
+  assert.deepEqual(snapshot(profile), before);
+});
+
+test("Freehand leaves a conflicting personal skill in the default profile intact", (t) => {
+  const kit = installerFixture(t);
+  delete kit.env.FREEHAND_HOME;
+  const example = join(kit.home, ".freehand", "skills", "example", "SKILL.md");
+  put(example, "My skill\n");
+  const result = kit.invoke("--tools", "freehand", "--plugins", "none");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Refusing to replace existing content/);
+  assert.equal(readFileSync(example, "utf8"), "My skill\n");
 });

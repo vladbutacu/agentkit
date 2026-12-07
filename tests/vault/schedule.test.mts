@@ -28,7 +28,7 @@ function fixture(t: TestContext, dryRun = false) {
   const repo = join(home, 'checkout $active %example');
   const tools = { claude, codex, crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
     "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"), opencode: join(config, "opencode"),
-    vibe: join(home, "custom Vibe profile") };
+    freehand: join(home, "custom Freehand profile"), vibe: join(home, "custom Vibe profile") };
   const paths: InstallPaths = { repo, home, config, state, data, tools };
   const files = new InstallerFiles(home, repo, state, data, dryRun);
   const calls: string[][] = [];
@@ -259,6 +259,7 @@ test("systemd removes only its failed update registration and allows retry", (t)
   assert.match(service, /checkout \$\$active %%example.*--run-auto-update/);
   assert.match(service, /Environment="CLAUDE_CONFIG_DIR=[^"]*\.claude"/);
   assert.ok(service.includes(`Environment=${JSON.stringify(`VIBE_HOME=${paths.tools.vibe}`)}`));
+  assert.ok(service.includes(`Environment=${JSON.stringify(`FREEHAND_HOME=${paths.tools.freehand}`)}`));
   assert.equal(updateScheduleEnabled(paths), true);
   const another = { ...paths, repo: join(paths.home, "another checkout") };
   const anotherFiles = new InstallerFiles(another.home, another.repo, another.state, another.data);

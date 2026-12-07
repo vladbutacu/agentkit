@@ -591,7 +591,7 @@ var require_cross_spawn = __commonJS({
 
 // .typescript-build/src/installer/install.mjs
 import { existsSync as existsSync14, readdirSync as readdirSync9, statSync as statSync10 } from "node:fs";
-import { join as join27 } from "node:path";
+import { dirname as dirname9, join as join27 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -1395,12 +1395,16 @@ function installPaths(repo) {
     cursor: join4(home, ".cursor"),
     kilo: join4(home, ".kilo"),
     opencode: join4(config, "opencode"),
-    vibe
+    vibe,
+    freehand: resolve4(env.FREEHAND_HOME || join4(home, ".freehand"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: tools2, ...kiroCliProfile ? { kiroCliProfile } : {} };
 }
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"];
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"];
+function profileEnvironment({ tools: tools2 }) {
+  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand };
+}
 function isTool(value) {
   return typeof value === "string" && tools.includes(value);
 }
@@ -1418,7 +1422,7 @@ function requirePermanentSource({ repo, home }) {
     }
   }
 }
-var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode", "vibe"]);
+var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode", "vibe", "freehand"]);
 
 // .typescript-build/src/installer/diagnostics.mjs
 function recoveryDiagnostic(error) {
@@ -3963,8 +3967,10 @@ function instructionFiles(paths, selected) {
     found.set(join14(paths.tools.codex, "AGENTS.md"), readText(rulesPath(paths)));
   if (selected.has("claude"))
     found.set(join14(paths.tools.claude, "CLAUDE.md"), "@" + portable(rulesPath(paths)).replaceAll(" ", "\\ "));
-  if (selected.has("vibe"))
-    found.set(join14(paths.tools.vibe, "AGENTS.md"), readText(rulesPath(paths)));
+  for (const tool of ["vibe", "freehand"]) {
+    if (selected.has(tool))
+      found.set(join14(paths.tools[tool], "AGENTS.md"), readText(rulesPath(paths)));
+  }
   return found;
 }
 function localNotes(writer, paths) {
@@ -4824,7 +4830,7 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
     PATH: searchPath({ executable: node }),
     CODEX_HOME: paths.tools.codex,
     CLAUDE_CONFIG_DIR: paths.tools.claude,
-    VIBE_HOME: paths.tools.vibe,
+    ...profileEnvironment(paths),
     XDG_CONFIG_HOME: paths.config,
     XDG_STATE_HOME: dirname7(paths.state),
     XDG_DATA_HOME: dirname7(paths.data),
@@ -5068,7 +5074,7 @@ function installWithPendingUpdate(path, record, install2) {
 function pendingPath(state, gitDirectory) {
   return join25(state, `pending-update-${createHash5("sha256").update(gitDirectory).digest("hex")}`);
 }
-function automaticUpdate(repo, git, state, options2, lock, tools2) {
+function automaticUpdate(repo, git, state, environment, lock, tools2) {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
   const releases2 = publishedReleases(git);
   const current = releases2.find(({ commit }) => commit === head);
@@ -5091,7 +5097,7 @@ function automaticUpdate(repo, git, state, options2, lock, tools2) {
   if (!validToolSelection(selectedTools)) {
     throw new Error("Automatic update requires valid saved Agentkit host selections");
   }
-  const releaseOptions = { automatic: true, tools: selectedTools };
+  const releaseOptions = { automatic: true, tools: selectedTools, environment };
   const plan = prepareRelease(git, target.tag, target.commit, releaseOptions.automatic);
   return installWithPendingUpdate(pending, { version: 1, repo: realpathSync4(repo), commit: target.commit, tools: [...selectedTools] }, () => installRelease(repo, git, target.tag, target.commit, releaseOptions, lock, plan));
 }
@@ -5176,7 +5182,7 @@ function tryAcquireUpdateLock(state) {
 }
 async function update(repo, options2 = {}) {
   const { automatic, state, tools: tools2 } = options2;
-  const environment = options2.vibeHome ? { ...process.env, VIBE_HOME: options2.vibeHome } : void 0;
+  const environment = options2.profiles ? { ...process.env, ...options2.profiles } : void 0;
   if (automatic && !state)
     throw new Error("Automatic updates require installer state");
   const lock = state ? tryAcquireUpdateLock(state) : void 0;
@@ -5236,7 +5242,7 @@ async function update(repo, options2 = {}) {
       requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
     if (automaticContext)
-      return rememberStatus(automaticUpdate(repo, git, automaticContext.state, options2, automaticContext.lock, selectedTools));
+      return rememberStatus(automaticUpdate(repo, git, automaticContext.state, environment, automaticContext.lock, selectedTools));
     const published = publishedReleases(git);
     const latest = latestPublishedRelease(git, published);
     const pending = state ? pendingPath(state, realpathSync4(repo)) : void 0;
@@ -5532,13 +5538,6 @@ function rejectActionFlags(action, flags) {
   if (invalid)
     throw new Error(`${action} does not accept ${invalid[0]}`);
 }
-function instructionHostRoot(paths, path) {
-  if (path === join27(paths.tools.codex, "AGENTS.md"))
-    return paths.tools.codex;
-  if (path === join27(paths.tools.vibe, "AGENTS.md"))
-    return paths.tools.vibe;
-  return paths.tools.claude;
-}
 async function install(paths, writer, selected, answers) {
   if (!selected.size) {
     console.log("No supported tool found, so there is nothing to install. Choose tools with --tools.");
@@ -5562,7 +5561,7 @@ async function install(paths, writer, selected, answers) {
           throw new Error("Dream options require the Obsidian plugin. Include obsidian in --plugins or remove dream options.");
         }
       });
-      const modes2 = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, (path) => instructionHostRoot(paths, path));
+      const modes2 = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, dirname9);
       const dream = plugins.selected.has("obsidian") ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt) : { runner: "none" };
       return { plugins, modes: modes2, dream };
     } finally {
@@ -5612,7 +5611,7 @@ async function install(paths, writer, selected, answers) {
   if (deliveryTools.has("codex"))
     syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
-    const hostRoot = instructionHostRoot(paths, path);
+    const hostRoot = dirname9(path);
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths), hostRoot);
   }
   for (const tool of ["codex", "claude"]) {
@@ -5644,8 +5643,9 @@ async function install(paths, writer, selected, answers) {
     writer.syncManagedTargets(join27(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
-  if (deliveryTools.has("vibe")) {
-    writer.syncManagedTargets(join27(paths.tools.vibe, "skills"), { ...own, ...allPluginSkills });
+  for (const tool of ["vibe", "freehand"]) {
+    if (deliveryTools.has(tool))
+      writer.syncManagedTargets(join27(paths.tools[tool], "skills"), { ...own, ...allPluginSkills });
   }
   writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
@@ -5674,7 +5674,7 @@ async function install(paths, writer, selected, answers) {
 function uninstall(paths, writer) {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe"].map((tool) => join27(paths.tools[tool], "skills"))];
+  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe", "freehand"].map((tool) => join27(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync10(root, { throwIfNoEntry: false })?.isDirectory())
       continue;
@@ -5683,7 +5683,9 @@ function uninstall(paths, writer) {
   }
   removeInstructions(writer, join27(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
   removeInstructions(writer, join27(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
-  removeInstructions(writer, join27(paths.tools.vibe, "AGENTS.md"), formerRules(paths), paths.tools.vibe);
+  for (const tool of ["vibe", "freehand"]) {
+    removeInstructions(writer, join27(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
+  }
   uninstallKiro(writer, paths);
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
@@ -5779,7 +5781,7 @@ async function main(args, repo = defaultRepo) {
         automatic: true,
         archive: recovery !== void 0,
         state: paths.state,
-        vibeHome: paths.tools.vibe,
+        profiles: profileEnvironment(paths),
         loadTools: () => installedDeliveryTools(paths)
       });
     }
@@ -5788,7 +5790,7 @@ async function main(args, repo = defaultRepo) {
         archive: recovery !== void 0,
         state: paths.state,
         tools: installedDeliveryTools(paths),
-        vibeHome: paths.tools.vibe
+        profiles: profileEnvironment(paths)
       });
     if (values["check-update"]) {
       const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
@@ -5827,7 +5829,7 @@ async function main(args, repo = defaultRepo) {
       validateDream(dream, {});
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter((path) => {
-        const hostRoot = instructionHostRoot(paths, path);
+        const hostRoot = dirname9(path);
         return foreignInstructions(path, writer, hostRoot);
       });
       const step = await nextStep(paths, loadManifest(paths), {

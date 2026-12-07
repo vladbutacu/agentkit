@@ -10,11 +10,11 @@ import { isArchiveInstall, updateArchive, type ArchiveSource } from "./archive-u
 import { verifiedGitDirectoryArgs, run } from "../installer-commands.mts";
 import { compareVersions, latestPublishedRelease, publishedReleases, version, type Release } from "./releases.mts";
 import { validToolSelection } from "../paths.mts";
-import type { Tool } from "../paths.mts";
+import type { profileEnvironment, Tool } from "../paths.mts";
 import { withCleanup } from "../../../hooks/runtime/value.mts";
 import { installerDependencyManifest, parseInstallerDependencies } from "./runtime-manifest.mts";
 type UpdateOptions = {
-  state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource; vibeHome?: string;
+  state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource; profiles?: ReturnType<typeof profileEnvironment>;
 } & ({ automatic: true; state: string; loadTools: () => readonly Tool[]; archive?: boolean }
   | { automatic?: false; archive?: boolean; loadTools?: never });
 type ReleaseInstallOptions = { automatic: boolean; tools?: readonly Tool[]; environment?: NodeJS.ProcessEnv };
@@ -166,7 +166,7 @@ function pendingPath(state: string, gitDirectory: string): string {
   return join(state, `pending-update-${createHash("sha256").update(gitDirectory).digest("hex")}`);
 }
 
-function automaticUpdate(repo: string, git: ["-C", string], state: string, options: UpdateOptions, lock: UpdateLock,
+function automaticUpdate(repo: string, git: ["-C", string], state: string, environment: NodeJS.ProcessEnv | undefined, lock: UpdateLock,
   tools: readonly Tool[]): number {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
   const releases = publishedReleases(git);
@@ -188,7 +188,7 @@ function automaticUpdate(repo: string, git: ["-C", string], state: string, optio
   if (!validToolSelection(selectedTools)) {
     throw new Error("Automatic update requires valid saved Agentkit host selections");
   }
-  const releaseOptions = { automatic: true, tools: selectedTools };
+  const releaseOptions = { automatic: true, tools: selectedTools, environment };
   const plan = prepareRelease(git, target.tag, target.commit, releaseOptions.automatic);
   return installWithPendingUpdate(pending,
     { version: 1, repo: realpathSync(repo), commit: target.commit, tools: [...selectedTools] },
@@ -275,7 +275,7 @@ function tryAcquireUpdateLock(state: string): UpdateLock | undefined {
 
 export async function update(repo: string, options: UpdateOptions = {}): Promise<number> {
   const { automatic, state, tools } = options;
-  const environment = options.vibeHome ? { ...process.env, VIBE_HOME: options.vibeHome } : undefined;
+  const environment = options.profiles ? { ...process.env, ...options.profiles } : undefined;
   if (automatic && !state) throw new Error("Automatic updates require installer state");
   const lock = state ? tryAcquireUpdateLock(state) : undefined;
   if (state && !lock) {
@@ -324,7 +324,7 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     const git = verifiedGitDirectoryArgs(repo);
     if (automatic) requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
-    if (automaticContext) return rememberStatus(automaticUpdate(repo, git, automaticContext.state, options, automaticContext.lock, selectedTools));
+    if (automaticContext) return rememberStatus(automaticUpdate(repo, git, automaticContext.state, environment, automaticContext.lock, selectedTools));
     const published = publishedReleases(git);
     const latest = latestPublishedRelease(git, published);
     const pending = state ? pendingPath(state, realpathSync(repo)) : undefined;

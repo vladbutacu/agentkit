@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -23,7 +23,7 @@ import { installCursor, uninstallCursor } from "./hosts/cursor/installation.mts"
 import { foreignInstructions, removeInstructions, syncInstructions, type InstructionMode } from "./instructions.mts";
 import { syncKiloEngineeringHooks } from "./hosts/kilo/hooks.mts";
 import { installKiro, uninstallKiro } from "./hosts/kiro/installation.mts";
-import { installPaths, isTool, requirePermanentSource, type InstallPaths, type Tool } from "./paths.mts";
+import { installPaths, isTool, profileEnvironment, requirePermanentSource, type InstallPaths, type Tool } from "./paths.mts";
 import { checkForUpdate } from "./updates/notice.mts";
 import { exactTag } from "./updates/releases.mts";
 import { assertVaultScheduleOwnership, availableRunners, syncVaultSchedule } from "./schedule.mts";
@@ -52,12 +52,6 @@ const options = {
 function rejectActionFlags(action: string, flags: readonly (readonly [string, unknown])[]): void {
   const invalid = flags.find(([, value]) => value !== undefined && value !== false);
   if (invalid) throw new Error(`${action} does not accept ${invalid[0]}`);
-}
-
-function instructionHostRoot(paths: InstallPaths, path: string): string {
-  if (path === join(paths.tools.codex, "AGENTS.md")) return paths.tools.codex;
-  if (path === join(paths.tools.vibe, "AGENTS.md")) return paths.tools.vibe;
-  return paths.tools.claude;
 }
 
 async function install(
@@ -89,7 +83,7 @@ async function install(
           }
         });
       const modes = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt,
-        (path) => instructionHostRoot(paths, path));
+        dirname);
       const dream = plugins.selected.has("obsidian")
         ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt)
         : { runner: "none" as const };
@@ -136,7 +130,7 @@ async function install(
   if (selected.has("claude")) syncClaudeSettings(writer, paths, own, true, modes.claude === "links", Boolean(answers.refreshNative));
   if (deliveryTools.has("codex")) syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
-    const hostRoot = instructionHostRoot(paths, path);
+    const hostRoot = dirname(path);
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths), hostRoot);
   }
   for (const tool of ["codex", "claude"] as const) {
@@ -168,8 +162,8 @@ async function install(
     writer.syncManagedTargets(join(paths.tools.opencode, "skills"), { ...own, ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
-  if (deliveryTools.has("vibe")) {
-    writer.syncManagedTargets(join(paths.tools.vibe, "skills"), { ...own, ...allPluginSkills });
+  for (const tool of ["vibe", "freehand"] as const) {
+    if (deliveryTools.has(tool)) writer.syncManagedTargets(join(paths.tools[tool], "skills"), { ...own, ...allPluginSkills });
   }
   writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
@@ -195,7 +189,7 @@ async function install(
 function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe"] as const)
+  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe", "freehand"] as const)
     .map((tool) => join(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
@@ -203,7 +197,9 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   }
   removeInstructions(writer, join(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
   removeInstructions(writer, join(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
-  removeInstructions(writer, join(paths.tools.vibe, "AGENTS.md"), formerRules(paths), paths.tools.vibe);
+  for (const tool of ["vibe", "freehand"] as const) {
+    removeInstructions(writer, join(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
+  }
   uninstallKiro(writer, paths);
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
@@ -281,10 +277,10 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (values["run-auto-update"]) {
       if (!updateScheduleEnabled(paths)) return 0;
       return await update(paths.repo, { automatic: true, archive: recovery !== undefined, state: paths.state,
-        vibeHome: paths.tools.vibe, loadTools: () => installedDeliveryTools(paths) });
+        profiles: profileEnvironment(paths), loadTools: () => installedDeliveryTools(paths) });
     }
     if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state,
-      tools: installedDeliveryTools(paths), vibeHome: paths.tools.vibe });
+      tools: installedDeliveryTools(paths), profiles: profileEnvironment(paths) });
     if (values["check-update"]) {
       const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
       if (message) console.log(message);
@@ -316,7 +312,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (dream?.runner === "none") validateDream(dream, {});
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter((path) => {
-        const hostRoot = instructionHostRoot(paths, path);
+        const hostRoot = dirname(path);
         return foreignInstructions(path, writer, hostRoot);
       });
       const step = await nextStep(paths, loadManifest(paths), {
