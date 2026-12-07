@@ -142,6 +142,5 @@ export const pluginFiles = [
   "features/obsidian/vault/references/vault-setup/vault/AGENTS.md",
   "features/obsidian/vault/references/vault-setup/vault/CLAUDE.md",
   "features/obsidian/vault/references/vault-setup/vault/Home.md",
-  "features/obsidian/vault/references/vault-setup/vault/gitignore",
   ...generatedRuntimeFiles,
 ] as const;

@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { spawnOnHost, splitCommand } from "../../../hooks/runtime/process.mjs";
@@ -9,10 +8,9 @@ import binaries from "./runner-binaries.json" with { type: "json" };
 import { INBOX, NOTES, isProperty, localDate, locate, matchingFiles, properties, stateDir } from "./vault.mjs";
 import { applyApproved as approveArchive, candidates } from "./vault-prune.mjs";
 import { MARKER, digest, sessions } from "./vault-sessions.mjs";
+import { hasApprovedInbox, publish, safeVaultPath, takeSnapshot, withVaultLock } from "./vault-publication.mjs";
 const SKILL = fileURLToPath(new URL("../vault/references/vault-dream.md", import.meta.url));
 const SKILLS = [SKILL, ...["vault-capture.md", "vault-lint.md", "vault-prune.md"].map((name) => join(dirname(SKILL), name))];
-const IDENTITY = { GIT_AUTHOR_NAME: "agentkit dream", GIT_AUTHOR_EMAIL: "agentkit-dream@localhost",
-    GIT_COMMITTER_NAME: "agentkit dream", GIT_COMMITTER_EMAIL: "agentkit-dream@localhost" };
 const DAY = 24 * 3600;
 const WEEK = 7 * DAY;
 const TIMEOUT = 3_600_000;
@@ -25,13 +23,15 @@ export const RUNNERS = {
     claude: { binary: binaries.claude, before: ["-p"], after: ["--permission-mode", "acceptEdits",
             "--allowedTools", "Read,Write,Edit,Glob,Grep,Bash(rg *)", "--setting-sources", "project",
             "--no-session-persistence"], modelFlag: "--model", stdin: "full" },
-    codex: { binary: binaries.codex, before: ["exec"], after: ["--sandbox", "workspace-write", "--cd", "{vault}", "--ephemeral", "-"], modelFlag: "-m", stdin: "prompt" },
+    codex: { binary: binaries.codex, before: ["exec"], after: ["--sandbox", "workspace-write", "--cd", "{vault}", "--skip-git-repo-check", "--ephemeral", "-"], modelFlag: "-m", stdin: "prompt" },
     opencode: { binary: binaries.opencode, before: ["run"], after: ["--dir", "{vault}", "--auto"], modelFlag: "-m" },
     kilo: { binary: binaries.kilo, before: ["run"], after: ["--dir", "{vault}", "--auto"], modelFlag: "-m" },
     "kiro-cli": { binary: binaries["kiro-cli"], before: ["chat", "--no-interactive"], after: ["--trust-all-tools"], modelFlag: "--model" },
     cursor: { binary: binaries.cursor, before: ["-p"], after: ["--force"], modelFlag: "--model" },
 };
-const worktreePath = () => join(stateDir(), "dream", "worktree");
+const workspace = () => join(stateDir(), "dream", "snapshot");
+const baselinePath = () => join(workspace(), "baseline");
+const workingPath = () => join(workspace(), "working");
 function jsonObject(path) {
     const value = JSON.parse(readFileSync(path, "utf8"));
     if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -43,20 +43,18 @@ function loadState() {
         return {};
     const value = jsonObject(statePath());
     const { last_run, pending } = value;
-    const sha = (value) => typeof value === "string" && /^[a-f0-9]{40,64}$/.test(value);
+    if (typeof pending === "object" && pending !== null && "base" in pending) {
+        throw new Error("Finish the pending Git-based vault dream with the previous Agentkit version before upgrading.");
+    }
     if ((last_run !== undefined && (typeof last_run !== "number" || !Number.isFinite(last_run))) ||
         (pending !== undefined && (typeof pending !== "object" || pending === null ||
             !("root" in pending) || typeof pending.root !== "string" ||
-            !("base" in pending) || !sha(pending.base) ||
+            !("id" in pending) || typeof pending.id !== "string" || !/^[a-f0-9-]{36}$/.test(pending.id) ||
             !("until" in pending) || typeof pending.until !== "number" || !Number.isFinite(pending.until) ||
             !("digest" in pending) || (pending.digest !== null && pending.digest !== digestPath()) ||
-            !("inputs" in pending) || !Array.isArray(pending.inputs) || pending.inputs.some((item) => !item || typeof item.path !== "string" || !item.path.endsWith(".md") ||
-            item.path.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\0") ||
-                (process.platform === "win32" && /[\\:]/.test(part))) ||
-            (item.hash !== null && !sha(item.hash)) || typeof item.approved !== "boolean" ||
-            (item.approved && !/^00 Inbox\/[^/]+\.md$/.test(item.path))) ||
-            ("target" in pending && !sha(pending.target)) ||
-            ("unborn" in pending && pending.unborn !== true) || ("published" in pending && pending.published !== true) ||
+            !("groups" in pending) || !Array.isArray(pending.groups) || pending.groups.some((group) => !Array.isArray(group) || !group.length || !group.every(safeVaultPath)) ||
+            !("completed" in pending) || !Array.isArray(pending.completed) || !pending.completed.every(safeVaultPath) ||
+            ("published" in pending && pending.published !== true) ||
             ("failed" in pending && typeof pending.failed !== "boolean")))) {
         throw new TypeError(`Invalid dream state in ${statePath()}`);
     }
@@ -93,58 +91,11 @@ function located() {
     const path = locate();
     if (!path)
         throw new Error("No knowledge vault found; run the vault skill's vault-setup reference first");
-    return path;
+    return realpathSync(path);
 }
-function git(path, args, { env, input = "", allowMissing = false } = {}) {
-    const result = spawnSync("git", ["-C", path, "--literal-pathspecs", ...args], { encoding: "utf8", input, maxBuffer: MAX_OUTPUT, env: { ...process.env, ...env,
-            GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_COMMON_DIR: undefined, GIT_INDEX_FILE: undefined } });
-    if (result.error)
-        throw result.error;
-    if (allowMissing && result.status === 1)
-        return "";
-    if (result.status !== 0)
-        throw new Error(result.stderr.trim() || `git ${args[0]} exited ${result.status}`);
-    return result.stdout;
-}
-function checkRoot(path) {
-    const root = git(path, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
-    const checkout = statSync(root, { bigint: true });
-    const vault = statSync(path, { bigint: true });
-    if (checkout.dev !== vault.dev || checkout.ino !== vault.ino) {
-        throw new Error("The knowledge vault must be the root of its Git checkout");
-    }
-}
-const headOf = (path, ref = "HEAD") => git(path, ["rev-parse", "--verify", "--quiet", ref], { allowMissing: true }).trim();
-function dirty(path, base = "HEAD") {
-    return [...new Set([
-            ...git(path, ["diff", "--name-only", "--no-renames", "-z", base]).split("\0"),
-            ...git(path, ["diff", "--cached", "--name-only", "--no-renames", "-z", base]).split("\0"),
-            ...git(path, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0"),
-        ].filter(Boolean))];
-}
-function workingInputs(root, worktree, base) {
-    return dirty(root, base).filter((file) => file.endsWith(".md")).flatMap((path) => {
-        const live = join(root, path);
-        const target = join(worktree, path);
-        const stat = lstatSync(live, { throwIfNoEntry: false });
-        if (stat && !stat.isFile())
-            return [];
-        if (!stat) {
-            if (existsSync(target))
-                unlinkSync(target);
-            return [{ path, hash: null, approved: false }];
-        }
-        const content = readFileSync(live);
-        mkdirSync(dirname(target), { recursive: true });
-        if (existsSync(target))
-            unlinkSync(target);
-        writeFileSync(target, content, { flag: "wx", mode: stat.mode });
-        return [{ path, hash: createHash("sha256").update(content).digest("hex"),
-                approved: /^00 Inbox\/[^/]+\.md$/.test(path) && isProperty(properties(target), "approved", "true") }];
-    });
-}
-function applyApproved(path, protectedPaths) {
-    approveArchive(path, protectedPaths);
+function applyApproved(path) {
+    const groups = [];
+    approveArchive(path, undefined, (paths) => groups.push(paths));
     for (const note of matchingFiles(join(path, INBOX), "*.md").sort()) {
         const meta = properties(note);
         const target = join(path, NOTES, relative(join(path, INBOX), note));
@@ -161,170 +112,47 @@ function applyApproved(path, protectedPaths) {
             throw error;
         }
         unlinkSync(note);
+        groups.push([note, target].map((file) => relative(path, file).split(sep).join("/")));
     }
+    return groups;
+}
+function containsPath(root, path) {
+    const offset = relative(root, path);
+    return !isAbsolute(offset) && offset.split(sep)[0] !== "..";
 }
 export function prepare(found) {
     const root = located();
+    mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+    const storage = realpathSync(stateDir());
+    if (containsPath(root, storage) || containsPath(storage, root)) {
+        throw new Error("The vault and dream state must be in separate directories.");
+    }
     const state = loadState();
     if (state.pending)
         throw new Error("A vault dream is pending. Run finish before starting another.");
-    checkRoot(root);
-    const head = headOf(root);
-    const base = head || git(root, ["commit-tree", git(root, ["mktree"]).trim(), "-m", "Initial vault"], { env: IDENTITY }).trim();
-    const path = worktreePath();
     const started = now();
     const ordered = [...(found ?? sessions(state.last_run ?? started - DAY))].sort((left, right) => left.started - right.started);
     const kept = digest(ordered);
     const pathToDigest = kept.count ? digestPath() : null;
-    mkdirSync(dirname(path), { mode: 0o700, recursive: true });
-    git(root, ["worktree", "add", "--quiet", "--detach", path, base]);
+    const path = workingPath();
+    rmSync(workspace(), { recursive: true, force: true });
+    mkdirSync(workspace(), { mode: 0o700, recursive: true });
     try {
-        const inputs = workingInputs(root, path, base);
-        applyApproved(path, new Set(inputs.map((input) => input.path)));
+        takeSnapshot(root, baselinePath(), path);
+        const groups = applyApproved(path);
         if (pathToDigest)
             writeFileSync(pathToDigest, kept.text, { encoding: "utf8", mode: 0o600 });
         const stale = candidates(path);
-        state.pending = { root, base, until: ordered[kept.count]?.started ?? started, digest: pathToDigest, inputs, ...(!head && { unborn: true }) };
+        state.pending = { root, id: randomUUID(), until: ordered[kept.count]?.started ?? started, digest: pathToDigest,
+            groups, completed: [] };
         saveState(state);
         return { vault: path, digest: pathToDigest, skill: SKILL, sessions: kept.count, stale };
     }
     catch (error) {
-        git(root, ["worktree", "remove", "--force", path]);
+        rmSync(workspace(), { recursive: true, force: true });
         if (pathToDigest)
             rmSync(pathToDigest, { force: true });
         throw error;
-    }
-}
-function prepareTarget(pending, path) {
-    const { root, base, inputs, unborn } = pending;
-    const head = headOf(root);
-    const resolveConflict = () => new Error(`Resolve and stage the vault merge conflicts in ${path}, then rerun finish.`);
-    if (headOf(path, "MERGE_HEAD")) {
-        if (git(path, ["ls-files", "--unmerged"]))
-            throw resolveConflict();
-        git(path, ["commit", "--quiet", "--no-edit"], { env: IDENTITY });
-    }
-    const current = headOf(path);
-    if (!head && !unborn)
-        throw new Error("The vault no longer has a committed HEAD.");
-    const consumed = inputs.filter((item) => item.approved && !lstatSync(join(path, item.path), { throwIfNoEntry: false }));
-    if (current === base || (current !== head && pending.target !== head)) {
-        const ignored = new Set(inputs.filter((item) => !consumed.includes(item)).map((item) => item.path));
-        const changed = dirty(path).filter((file) => !ignored.has(file));
-        if (changed.length) {
-            git(path, ["add", "-A", "--", ...changed]);
-            const message = current === base ? ["-m", `dream: ${localDate()}`] : ["--amend", "--no-edit", "--allow-empty"];
-            git(path, ["commit", "--quiet", ...message, "--", ...changed], { env: IDENTITY });
-        }
-    }
-    const isolated = headOf(path);
-    let target = isolated === base ? head : isolated;
-    if (isolated !== base && head && head !== base && head !== isolated) {
-        if (pending.target === head)
-            target = head;
-        else {
-            const tree = git(root, ["merge-tree", "--write-tree", head, isolated], { allowMissing: true }).trim();
-            if (!tree) {
-                git(path, ["merge", "--no-ff", "--no-commit", "--no-autostash", head], { env: IDENTITY, allowMissing: true });
-                if (headOf(path, "MERGE_HEAD"))
-                    throw resolveConflict();
-                throw new Error(`Could not prepare a merge in ${path}. The isolated dream changes are still available.`);
-            }
-            target = tree === git(root, ["rev-parse", `${head}^{tree}`]).trim() ? head :
-                git(root, ["commit-tree", tree, "-p", head, "-m", `dream: ${localDate()}`], { env: IDENTITY }).trim();
-        }
-    }
-    return { root, base, head, target, isolated, consumed };
-}
-function prepareApprovalRecovery({ root, base, head, target, isolated, consumed }) {
-    const changed = new Set(git(root, ["diff", "--name-only", "--no-renames", "-z", base, isolated]).split("\0"));
-    const local = new Set(dirty(root, head || base));
-    const backupDir = join(root, INBOX, `.agentkit-dream-${base.slice(0, 12)}`);
-    const backupFor = (file) => join(backupDir, basename(file));
-    const approvalExists = (location, { path: file, hash }) => {
-        const stat = lstatSync(location, { throwIfNoEntry: false });
-        if (stat && (!stat.isFile() || createHash("sha256").update(readFileSync(location)).digest("hex") !== hash)) {
-            throw new Error(`Approved inbox item changed during the dream: ${file}`);
-        }
-        return stat !== undefined;
-    };
-    const index = new Map();
-    for (const item of consumed) {
-        const file = item.path;
-        const live = join(root, file);
-        const backup = backupFor(file);
-        const onDisk = approvalExists(live, item);
-        const saved = approvalExists(backup, item);
-        if (onDisk && saved)
-            throw new Error(`Approved inbox item was recreated during the dream: ${file}`);
-        const entry = git(root, ["ls-files", "--stage", "-z", "--", file]);
-        if (entry) {
-            if (git(root, ["diff", "--cached", "--name-only", "--", file])) {
-                const source = onDisk ? live : saved ? backup : undefined;
-                const staged = /^[0-7]+ ([a-f0-9]+) 0\t/.exec(entry)?.[1];
-                if (!source || !staged || staged !== git(root, ["hash-object", `--path=${file}`, source]).trim()) {
-                    throw new Error(`Approved inbox item has distinct staged edits: ${file}`);
-                }
-            }
-            index.set(file, entry);
-        }
-        local.delete(file);
-    }
-    if (head !== target) {
-        const conflict = [...changed].find((file) => local.has(file));
-        if (conflict)
-            throw new Error(`Vault file changed during the dream: ${conflict}`);
-    }
-    return { index, backupDir, backupFor, approvalExists };
-}
-function publish(state, pending) {
-    const prepared = prepareTarget(pending, worktreePath());
-    const { root, base, head, target, isolated, consumed } = prepared;
-    if (target && pending.target !== target) {
-        pending.target = target;
-        saveState(state);
-    }
-    const { index, backupDir, backupFor, approvalExists } = prepareApprovalRecovery(prepared);
-    try {
-        for (const item of consumed) {
-            const live = join(root, item.path);
-            if (!approvalExists(live, item))
-                continue;
-            mkdirSync(backupDir, { mode: 0o700, recursive: true });
-            if (!lstatSync(backupDir).isDirectory())
-                throw new Error("Expected a real vault approval backup directory.");
-            const backup = backupFor(item.path);
-            if (lstatSync(backup, { throwIfNoEntry: false }))
-                throw new Error(`Approval backup already exists: ${backup}`);
-            renameSync(live, backup);
-            approvalExists(backup, item);
-        }
-        if (index.size)
-            git(root, ["update-index", "--force-remove", "--", ...index.keys()]);
-        if (head !== target)
-            git(root, ["merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", target]);
-    }
-    catch (error) {
-        try {
-            for (const item of consumed) {
-                const backup = backupFor(item.path);
-                if (!lstatSync(backup, { throwIfNoEntry: false }))
-                    continue;
-                linkSync(backup, join(root, item.path));
-                unlinkSync(backup);
-            }
-        }
-        finally {
-            const restore = [...index].filter(([file]) => !git(root, ["ls-files", "-z", "--", file])).map(([, entry]) => entry);
-            if (restore.length)
-                git(root, ["update-index", "-z", "--index-info"], { input: restore.join("") });
-        }
-        throw error;
-    }
-    for (const item of consumed) {
-        const backup = backupFor(item.path);
-        if (approvalExists(backup, item))
-            unlinkSync(backup);
     }
 }
 export function finish(failed = false) {
@@ -338,15 +166,14 @@ export function finish(failed = false) {
     saveState(state);
     try {
         if (!pending.published) {
-            publish(state, pending);
+            publish(pending, baselinePath(), workingPath(), () => saveState(state));
             pending.published = true;
             saveState(state);
         }
-        if (existsSync(worktreePath()))
-            git(pending.root, ["worktree", "remove", "--force", worktreePath()]);
+        rmSync(workspace(), { recursive: true, force: true });
     }
     catch (error) {
-        log(`commit failed: ${fail(error)}`);
+        log(`publication pending: ${fail(error)}`);
         console.error(fail(error));
         return false;
     }
@@ -366,7 +193,7 @@ function obsolete(info) {
 const noSessions = "No sessions happened since the last dream, so do only the maintenance steps.";
 function prompt(info) {
     const source = info.digest ? `The digest of recent sessions is ${info.digest}.` : noSessions;
-    return `${MARKER}\nYou maintain the knowledge vault at ${info.vault}. Follow ${info.skill}.\n${source}\n${obsolete(info)}\nWrite only inside the vault. Do not run git: the runner commits what you change.\n`;
+    return `${MARKER}\nYou maintain the knowledge vault at ${info.vault}. Follow ${info.skill}.\n${source}\n${obsolete(info)}\nWrite only inside the vault snapshot. The runner publishes your changes.\n`;
 }
 function runner(config) {
     return config.runner && Object.hasOwn(RUNNERS, config.runner) ? RUNNERS[config.runner] : undefined;
@@ -393,13 +220,7 @@ export function runnerInput(config, info) {
         return prompt(info);
     const skills = SKILLS.map((file) => readFileSync(file, "utf8")).join("\n\n");
     const source = info.digest ? readFileSync(info.digest, "utf8") : noSessions;
-    return `${MARKER}\nYou maintain the knowledge vault at ${info.vault}. Follow the vault-dream instructions below. The vault-capture, vault-lint and vault-prune instructions it refers to follow it, and the session digest comes last. Write only inside the vault. Do not run git: the runner commits what you change.\n\n${skills}\n\n${obsolete(info)}\n\n${source}\n`;
-}
-function hasApprovedInbox(root) {
-    const inputs = git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", INBOX]);
-    return inputs.split("\0").some((file) => /^00 Inbox\/[^/]+\.md$/.test(file) &&
-        lstatSync(join(root, file), { throwIfNoEntry: false })?.isFile() &&
-        isProperty(properties(join(root, file)), "approved", "true"));
+    return `${MARKER}\nYou maintain the knowledge vault at ${info.vault}. Follow the vault-dream instructions below. The vault-capture, vault-lint and vault-prune instructions it refers to follow it, and the session digest comes last. Write only inside the vault snapshot. The runner publishes your changes.\n\n${skills}\n\n${obsolete(info)}\n\n${source}\n`;
 }
 function run(config) {
     if (!config.runner || config.runner === "none")
@@ -462,13 +283,13 @@ function main() {
         return 2;
     }
     if (command === "prepare") {
-        console.log(JSON.stringify(prepare()));
+        console.log(JSON.stringify(withVaultLock(stateDir(), () => prepare())));
         return 0;
     }
     if (command === "finish")
-        return finish(values.failed) ? 0 : 1;
+        return withVaultLock(stateDir(), () => finish(values.failed)) ? 0 : 1;
     if (command === "run" && values.config)
-        return run(loadConfig(values.config));
+        return withVaultLock(stateDir(), () => run(loadConfig(values.config)));
     console.error(command === "run" ? "run needs --config" : usage);
     return 2;
 }

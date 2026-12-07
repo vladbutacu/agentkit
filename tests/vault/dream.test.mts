@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { RUNNERS, runnerCommand, runnerInput } from "../../features/obsidian/scripts/vault-dream.mjs";
@@ -17,8 +19,8 @@ function fixture(t: TestContext) {
   const root = join(home, "knowledge");
   const state = join(home, "state", "agentkit", "vault");
   const env = { ...process.env, HOME: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"),
-    CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex"), GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: join(home, "gitconfig") };
+    CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex"),
+    PATH: join(home, "empty-bin") };
   mkdirSync(join(root, ".obsidian"), { recursive: true });
   const write = (base: string, file: string, text: string) => {
     const path = join(base, file);
@@ -28,17 +30,6 @@ function fixture(t: TestContext) {
   };
   const put = (file: string, text: string) => write(root, file, text);
   put("AGENTS.md", "# Vault rules\n");
-  const git = (...args: string[]) => {
-    const child = spawnSync("git", ["-C", root, ...args], { env, encoding: "utf8" });
-    assert.equal(child.status, 0, child.stderr);
-    return child.stdout;
-  };
-  git("init", "-q");
-  const commit = () => {
-    git("add", "-A");
-    git("-c", "user.name=Fixture", "-c", "user.email=fixture@localhost", "commit", "-qm", "setup");
-  };
-  commit();
   const invoke = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { env, encoding: "utf8" });
   const prepare = () => {
     const result = invoke("prepare");
@@ -46,13 +37,13 @@ function fixture(t: TestContext) {
     return JSON.parse(result.stdout) as { vault: string; digest: string | null; sessions: number; stale: { note: string; missing_paths: string[] }[] };
   };
   const transcript = (file: string, entries: object[]) => write(home, file, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
-  const readState = () => JSON.parse(readFileSync(join(state, "dream-state.json"), "utf8")) as { last_run?: number; digest?: string };
+  const readState = () => JSON.parse(readFileSync(join(state, "dream-state.json"), "utf8")) as { last_run?: number; pending?: { id: string } };
   const runner = (body: string) => {
     const fake = write(home, "agent script.mjs", body);
     return write(home, "dream config.json", JSON.stringify({ runner: "command",
       command: `"${process.execPath}" "${fake}" {prompt}` }));
   };
-  return { home, root, state, write, put, git, commit, invoke, prepare, transcript, readState, runner };
+  return { home, root, state, write, put, invoke, prepare, transcript, readState, runner };
 }
 
 const claude = (type: string, content: string | object[], hours = -1, extras = {}) =>
@@ -155,60 +146,35 @@ test("long sessions keep their first prompt and newest turns, and a full digest 
   assert.doesNotMatch(resumed, /session 0 question/);
 });
 
-test("prepare applies only owner-approved notes and archive proposals, and finish commits the changes", (t) => {
-  const { root, put, commit, git, prepare, invoke } = fixture(t);
-  const old = put("10 Notes/Old.md", "---\nupdated: 2000-01-01\n---\nOld\n");
-  put("10 Notes/Obsolete.md", "---\nupdated: 2000-01-01\n---\nSee `~/gone-zq/old.md`.\n");
-  const inbox = "---\ndescription: d\napproved: false\n---\nBlue.\n";
-  put("00 Inbox/Approved.md", inbox);
-  const draft = put("00 Inbox/Draft.md", inbox);
-  const merge = put("00 Inbox/Merge.md", "---\nkind: proposal\napproved: true\n---\n");
-  const archive = "---\nkind: proposal\naction: archive\ntarget: \"[[Old]]\"\napproved: false\n---\n";
-  put("00 Inbox/Retire.md", archive);
-  commit();
-  const confirmed = put("00 Inbox/Approved.md", inbox.replace("false", "true"));
-  const retired = put("00 Inbox/Retire.md", archive.replace("false", "true"));
-  assert.deepEqual(prepare().stale.map(({ note, missing_paths }) => ({ note, missing_paths })),
-    [{ note: "Obsolete", missing_paths: ["~/gone-zq/old.md"] }]);
+test("manual dream files approvals and reads existing owner edits without Git", (t) => {
+  const { root, put, prepare, invoke } = fixture(t);
+  const old = put("10 Notes/Old.md", "---\nupdated: 2000-01-01\n---\nOwner's latest text\n");
+  const approved = put("00 Inbox/Approved.md", "---\napproved: true\n---\nReady\n");
+  const draft = put("00 Inbox/Draft.md", "---\napproved: false\n---\nDraft\n");
+  const retirement = put("00 Inbox/Retire.md", "---\nkind: proposal\naction: archive\ntarget: Old\napproved: true\n---\n");
+  const { vault } = prepare();
+  assert.ok(existsSync(vault));
+  assert.ok(!existsSync(join(vault, ".git")));
   const result = invoke("finish");
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(![old, retired, confirmed].some(existsSync));
-  assert.ok([draft, merge, join(root, "90 System/Archive/Old.md")].every(existsSync));
-  assert.equal(readFileSync(join(root, "10 Notes/Approved.md"), "utf8"), "---\ndescription: d\n---\nBlue.\n");
-  assert.equal(git("status", "--porcelain"), "");
+  assert.ok(![old, approved, retirement].some(existsSync));
+  assert.ok(existsSync(draft));
+  assert.match(readFileSync(join(root, "90 System/Archive/Old.md"), "utf8"), /Owner's latest text/);
+  assert.equal(readFileSync(join(root, "10 Notes/Approved.md"), "utf8"), "---\n---\nReady\n");
 });
 
-test("an approved retirement waits for uncommitted changes to its target", (t) => {
-  const { git, invoke, put, commit, prepare, root } = fixture(t);
-  const target = "10 Notes/Old.md";
-  put(target, "Committed note\n");
-  commit();
-  const note = put(target, "Uncommitted owner edit\n");
-  const proposal = put("00 Inbox/Retire.md", "---\nkind: proposal\naction: archive\ntarget: Old\napproved: true\n---\n");
-  prepare();
-  assert.equal(invoke("finish").status, 0);
-  assert.equal(readFileSync(note, "utf8"), "Uncommitted owner edit\n");
-  assert.ok(existsSync(proposal));
-  assert.ok(!existsSync(join(root, "90 System/Archive/Old.md")));
-  assert.equal(git("log", "-1", "--format=%s").trim(), "setup");
-});
-
-test("a successful scheduled command commits with the dream identity, keeps owner edits and skips a quiet week", (t) => {
-  const { git, invoke, put, readState, runner, state } = fixture(t);
-  put("Owner note.md", "mine\n");
-  const config = runner(`import { writeFileSync } from "node:fs";
+test("scheduled dream uses existing edits, publishes its output, and skips a quiet week", (t) => {
+  const { root, put, invoke, readState, runner, state } = fixture(t);
+  put("Home.md", "Owner's latest focus\n");
+  const config = runner(`import { readFileSync, writeFileSync } from "node:fs";
 if (!(process.argv[2] || "").includes("${MARKER}")) process.exit(1);
+if (readFileSync("Home.md", "utf8") !== "Owner's latest focus\\n") process.exit(2);
 writeFileSync("A finding.md", "Notes.\\n");`);
-  const started = Date.now() / 1000;
   const result = invoke("run", "--config", config);
-  const finished = Date.now() / 1000;
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(git("log", "-1", "--format=%an|%cn").trim(), "agentkit dream|agentkit dream");
-  assert.match(git("show", "--name-only", "--format=%s"), /A finding.md/);
-  assert.doesNotMatch(git("show", "--name-only", "--format=%s"), /Owner/);
-  assert.match(git("status", "--porcelain"), /Owner note.md/);
+  assert.equal(readFileSync(join(root, "A finding.md"), "utf8"), "Notes.\n");
   const first = readState().last_run;
-  assert.ok(typeof first === "number" && first >= started && first <= finished);
+  assert.ok(typeof first === "number");
   assert.equal(invoke("run", "--config", config).status, 0);
   assert.equal(readState().last_run, first);
   assert.match(readFileSync(join(state, "dream.log"), "utf8"), /skipped: no new sessions/);
@@ -224,136 +190,171 @@ test("a quiet day still applies a newly approved inbox note", (t) => {
   assert.match(readFileSync(join(root, "10 Notes/Approved.md"), "utf8"), /Ready/);
 });
 
-test("finish commits only isolated output and leaves concurrent owner changes staged or unstaged", (t) => {
-  const { git, invoke, put, prepare, write, root } = fixture(t);
-  const { vault } = prepare();
-  write(vault, "Dream note.md", "dream\n");
-  put("Owner note.md", "owner\n");
-  git("add", "Owner note.md");
-  put("Another owner note.md", "owner\n");
-  assert.equal(invoke("finish").status, 0);
-  assert.equal(git("show", "--format=", "--name-only").trim(), "Dream note.md");
-  assert.equal(readFileSync(join(root, "Dream note.md"), "utf8"), "dream\n");
-  assert.match(git("status", "--porcelain"), /^A  "?Owner note.md"?$/m);
-  assert.match(git("status", "--porcelain"), /^\?\? "?Another owner note.md"?$/m);
-});
-
-test("an unrelated owner commit does not strand isolated dream changes", (t) => {
-  const { git, invoke, put, prepare, write, root } = fixture(t);
-  const { vault } = prepare();
-  write(vault, "Dream.md", "dream\n");
-  put("Owner.md", "owner\n");
-  git("add", "Owner.md");
-  git("-c", "user.name=Owner", "-c", "user.email=owner@localhost", "commit", "-qm", "Owner edit");
-  const result = invoke("finish");
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(git("log", "-2", "--format=%an").trim(), "agentkit dream\nOwner");
-  assert.equal(readFileSync(join(root, "Owner.md"), "utf8"), "owner\n");
-  assert.equal(readFileSync(join(root, "Dream.md"), "utf8"), "dream\n");
-});
-
-test("finish can retry an isolated correction after a committed owner conflict", (t) => {
-  const { git, invoke, put, commit, prepare, write, root } = fixture(t);
-  put("Note.md", "base\n");
-  commit();
+test("finish keeps overlapping edits pending, publishes independent files, and logs completed publication", (t) => {
+  const { invoke, put, prepare, write, root, readState } = fixture(t);
+  const note = put("Note.md", "base\n");
+  const log = put("90 System/log.md", "Old history\n");
   const { vault } = prepare();
   write(vault, "Note.md", "dream\n");
-  write(vault, "Other dream note.md", "dream output\n");
+  write(vault, "Draft.md", "new draft\n");
+  write(vault, "90 System/log.md", "Old history\n\n## Dream run\n");
   put("Note.md", "owner\n");
-  commit();
-  assert.equal(invoke("finish").status, 1);
-  assert.equal(readFileSync(join(root, "Note.md"), "utf8"), "owner\n");
-  write(vault, "Note.md", "owner and dream\n");
-  git("-C", vault, "add", "Note.md");
+  put("90 System/log.md", "Owner removed old history\n");
+  const attempt = invoke("finish");
+  assert.equal(attempt.status, 1, attempt.stderr);
+  assert.match(attempt.stderr, /Note\.md/);
+  assert.equal(readFileSync(note, "utf8"), "owner\n");
+  assert.equal(readFileSync(join(root, "Draft.md"), "utf8"), "new draft\n");
+  assert.doesNotMatch(readFileSync(log, "utf8"), /Old history/);
+  assert.equal(readFileSync(log, "utf8"), "Owner removed old history\n");
+  assert.equal(readState().last_run, undefined);
+  put("Note.md", "base\n");
+  put("Draft.md", "owner edited the published draft\n");
   const retry = invoke("finish");
   assert.equal(retry.status, 0, retry.stderr);
-  assert.equal(readFileSync(join(root, "Note.md"), "utf8"), "owner and dream\n");
-  assert.equal(readFileSync(join(root, "Other dream note.md"), "utf8"), "dream output\n");
-  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(readFileSync(note, "utf8"), "dream\n");
+  assert.equal(readFileSync(join(root, "Draft.md"), "utf8"), "owner edited the published draft\n");
+  assert.match(readFileSync(log, "utf8"), /^Owner removed old history\n+[\s\S]*## Dream run/);
+  assert.equal(readFileSync(log, "utf8").match(/## Dream run/g)?.length, 1);
 });
 
-test("POSIX Markdown filenames with colons survive the pending state round trip", { skip: process.platform === "win32" }, (t) => {
-  const { git, invoke, put, prepare } = fixture(t);
-  put("Owner: topic.md", "owner\n");
-  prepare();
+test("retry does not duplicate a log append written before the state was saved", (t) => {
+  const { invoke, put, prepare, write, readState } = fixture(t);
+  const path = "90 System/log.md";
+  put(path, "old log\n");
+  const { vault } = prepare();
+  write(vault, path, "old log\n\n## Dream run\n");
+  const id = readState().pending?.id;
+  assert.ok(id);
+  const saved = `old log\n\n## Dream run\n<!-- agentkit dream ${id} -->\n`;
+  const live = put(path, saved);
   const result = invoke("finish");
   assert.equal(result.status, 0, result.stderr);
-  assert.match(git("status", "--porcelain"), /Owner: topic/);
+  assert.equal(readFileSync(live, "utf8"), saved);
 });
 
-test("a concurrent edit to the same note blocks publication until the conflict is resolved", (t) => {
-  const { git, invoke, put, commit, prepare, write } = fixture(t);
-  const note = put("Note.md", "base\n");
-  commit();
-  const { vault } = prepare();
-  write(vault, "Note.md", "dream\n");
-  put("Note.md", "owner\n");
-  assert.equal(invoke("finish").status, 1);
-  assert.equal(readFileSync(note, "utf8"), "owner\n");
-  put("Note.md", "base\n");
-  assert.equal(invoke("finish").status, 0);
-  assert.equal(readFileSync(note, "utf8"), "dream\n");
-  assert.equal(git("status", "--porcelain"), "");
-});
-
-test("a blocked publication keeps approved inputs and their staged changes available for retry", (t) => {
-  const { git, invoke, put, prepare, write, commit, root } = fixture(t);
-  const file = "00 Inbox/Approved.md";
+test("an approval stays in the inbox if the requested destination has a conflict", (t) => {
+  const { invoke, put, prepare, root } = fixture(t);
   const approval = "---\napproved: true\n---\nReady\n";
-  put(file, approval.replace("true", "false"));
-  commit();
-  const approved = put(file, approval);
-  git("add", file);
-  const { vault } = prepare();
-  write(vault, "Folder/Dream.md", "dream\n");
-  const blocker = put("Folder", "owner\n");
+  const approved = put("00 Inbox/Approved.md", approval);
+  prepare();
+  const blocker = put("10 Notes/Approved.md", "owner\n");
   assert.equal(invoke("finish").status, 1);
   assert.equal(readFileSync(approved, "utf8"), approval);
-  assert.equal(git("show", `:${file}`).replaceAll("\r\n", "\n"), approval);
   assert.equal(readFileSync(blocker, "utf8"), "owner\n");
   rmSync(blocker);
   const retry = invoke("finish");
   assert.equal(retry.status, 0, retry.stderr);
   assert.ok(!existsSync(approved));
   assert.match(readFileSync(join(root, "10 Notes/Approved.md"), "utf8"), /Ready/);
-  assert.equal(git("status", "--porcelain"), "");
 });
 
-test("an unsuccessful agent still commits partial work and leaves the digest window", (t) => {
-  const { git, invoke, readState, runner, state } = fixture(t);
+test("revoking an approval during a dream prevents its related write", (t) => {
+  const { invoke, put, prepare, root, write } = fixture(t);
+  const approval = "---\napproved: true\n---\nReady\n";
+  const approved = put("00 Inbox/Approved.md", approval);
+  const { vault } = prepare();
+  write(vault, "Other.md", "independent\n");
+  put("00 Inbox/Approved.md", approval.replace("true", "false"));
+  assert.equal(invoke("finish").status, 1);
+  assert.match(readFileSync(approved, "utf8"), /approved: false/);
+  assert.ok(!existsSync(join(root, "10 Notes/Approved.md")));
+  assert.ok(existsSync(join(root, "Other.md")));
+});
+
+test("deleting an inbox approval during a run cancels its pending move", (t) => {
+  const { invoke, put, prepare, root } = fixture(t);
+  const approved = put("00 Inbox/Approved.md", "---\napproved: true\n---\nReady\n");
+  prepare();
+  rmSync(approved);
+  assert.equal(invoke("finish").status, 1);
+  assert.ok(!existsSync(join(root, "10 Notes/Approved.md")));
+});
+
+test("the dream keeps an overlapping approved proposal pending and publishes an unrelated note", (t) => {
+  const { invoke, put, prepare, write, root } = fixture(t);
+  const proposal = "00 Inbox/Revise.md";
+  put(proposal, "---\nkind: proposal\napproved: true\n---\nRevise Topic\n");
+  const target = "10 Notes/Topic.md";
+  const note = put(target, "before\n");
+  const { vault } = prepare();
+  write(vault, target, "dream revision\n");
+  write(vault, "00 Inbox/Finding.md", "unrelated draft\n");
+  write(vault, ".agentkit-dream-approvals.json", JSON.stringify({ [proposal]: [target] }));
+  rmSync(join(vault, proposal));
+  put(target, "owner edit\n");
+  const first = invoke("finish");
+  assert.equal(first.status, 1, first.stderr);
+  assert.equal(readFileSync(note, "utf8"), "owner edit\n");
+  assert.ok(existsSync(join(root, proposal)));
+  assert.equal(readFileSync(join(root, "00 Inbox/Finding.md"), "utf8"), "unrelated draft\n");
+  assert.ok(!existsSync(join(root, ".agentkit-dream-approvals.json")));
+  put(target, "before\n");
+  const retry = invoke("finish");
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(readFileSync(note, "utf8"), "dream revision\n");
+  assert.ok(!existsSync(join(root, proposal)));
+});
+
+test("retry recovers an interrupted replacement with the original file already moved aside", (t) => {
+  const { invoke, put, prepare, root, readState, write } = fixture(t);
+  const name = "10 Notes/Topic.md";
+  const note = put(name, "owner's original\n");
+  const { vault } = prepare();
+  write(vault, name, "dream update\n");
+  const id = readState().pending?.id;
+  assert.ok(id);
+  const scratch = join(root, `.agentkit-dream-${id}`);
+  mkdirSync(scratch);
+  const key = createHash("sha256").update(name).digest("hex");
+  renameSync(note, join(scratch, key + ".previous"));
+  writeFileSync(join(scratch, key + ".next"), "interrupted staging");
+  const result = invoke("finish");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(note, "utf8"), "dream update\n");
+  assert.ok(!existsSync(scratch));
+});
+
+test("prepare refuses an overlapping vault path before removing any snapshot files", (t) => {
+  const { home, state, write, invoke } = fixture(t);
+  const vault = join(state, "dream", "snapshot");
+  mkdirSync(join(vault, ".obsidian"), { recursive: true });
+  const rules = write(vault, "AGENTS.md", "# This is the live vault\n");
+  write(home, "config/agentkit/AGENTS.local.md", `Knowledge vault: ${vault}\n`);
+  const result = invoke("prepare");
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /vault and dream state must be in separate directories/);
+  assert.equal(readFileSync(rules, "utf8"), "# This is the live vault\n");
+});
+
+test("a second dream command cannot publish while another holds the state lock", (t) => {
+  const { state, prepare, invoke } = fixture(t);
+  prepare();
+  using lock = new DatabaseSync(join(state, "dream-lock.sqlite"));
+  lock.exec("BEGIN IMMEDIATE");
+  const result = invoke("finish");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Another vault dream command is running/);
+  lock.exec("ROLLBACK");
+  assert.equal(invoke("finish").status, 0);
+});
+
+test("an unsuccessful agent publishes partial work and leaves the digest window", (t) => {
+  const { invoke, readState, runner, root, state } = fixture(t);
   const config = runner('import { writeFileSync } from "node:fs"; writeFileSync("Half.md", "partial"); console.error("model unavailable"); process.exit(1);');
   assert.equal(invoke("run", "--config", config).status, 1);
-  assert.match(git("show", "--name-only", "--format=%s"), /Half.md/);
+  assert.equal(readFileSync(join(root, "Half.md"), "utf8"), "partial");
   assert.equal(readState().last_run, undefined);
-  assert.equal(readState().digest, undefined);
   assert.match(readFileSync(join(state, "dream.log"), "utf8"), /model unavailable/);
 });
 
-test("a rejected commit leaves the digest window unchanged", (t) => {
-  const { git, invoke, readState, runner, state, put, root } = fixture(t);
-  const hook = put(".git/hooks/pre-commit", "#!/bin/sh\necho blocked by hook >&2\nexit 1\n");
-  chmodSync(hook, 0o755);
-  const config = runner('import { appendFileSync } from "node:fs"; appendFileSync("Half.md", "partial");');
-  assert.equal(invoke("run", "--config", config).status, 1);
-  assert.equal(git("log", "-1", "--format=%s").trim(), "setup");
-  assert.equal(readState().last_run, undefined);
-  assert.equal(readState().digest, undefined);
-  assert.match(readFileSync(join(state, "dream.log"), "utf8"), /blocked by hook/);
-  rmSync(hook);
-  const retry = invoke("run", "--config", config);
-  assert.equal(retry.status, 0, retry.stderr);
-  assert.equal(readFileSync(join(root, "Half.md"), "utf8"), "partial");
-  assert.equal(git("status", "--porcelain"), "");
-});
-
-test("finish without a pending preparation never commits the owner's edits", (t) => {
-  const { git, invoke, put } = fixture(t);
-  put("Owner note.md", "mine\n");
+test("finish without a pending preparation preserves owner edits", (t) => {
+  const { invoke, put } = fixture(t);
+  const note = put("Owner note.md", "mine\n");
   const result = invoke("finish");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /prepare before finish/);
-  assert.equal(git("log", "-1", "--format=%s").trim(), "setup");
-  assert.match(git("status", "--porcelain"), /Owner note.md/);
+  assert.equal(readFileSync(note, "utf8"), "mine\n");
 });
 
 test("runner choices preserve their model arguments, stdin, skills and stale notes", (_t) => {
@@ -374,6 +375,7 @@ test("runner choices preserve their model arguments, stdin, skills and stale not
     assert.ok(input.includes(phrase), phrase);
   }
   assert.equal(runnerCommand({ runner: "codex" }, info).at(-1), "-");
+  assert.ok(runnerCommand({ runner: "codex" }, info).includes("--skip-git-repo-check"));
   assert.ok(runnerInput({ runner: "codex" }, info)?.includes(MARKER));
   assert.throws(() => runnerCommand({ runner: "unknown" }, info), /Unknown dream runner/);
   const command = runnerCommand({ runner: "command", command: "quux-agent {prompt} --fast" }, info);
@@ -384,7 +386,7 @@ test("runner choices preserve their model arguments, stdin, skills and stale not
 test("the vault template points Obsidian at its only root note", () => {
   const template = new URL("../../features/obsidian/vault/references/vault-setup/vault/", import.meta.url);
   const bookmarks = JSON.parse(readFileSync(new URL(".obsidian/bookmarks.json", template), "utf8")) as { items: { path: string }[] };
-  assert.deepEqual(readdirSync(template).filter((name) => !name.startsWith(".") && name !== "gitignore").sort(),
+  assert.deepEqual(readdirSync(template).filter((name) => !name.startsWith(".")).sort(),
     ["90 System", "AGENTS.md", "CLAUDE.md", "Home.md"]);
   assert.deepEqual(bookmarks.items.map(({ path }) => path), ["Home.md"]);
 });
