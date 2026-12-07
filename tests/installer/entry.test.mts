@@ -20,7 +20,7 @@ test("the Node installer drives its status wizard, installs skill links and pres
   const env = {
     ...process.env, HOME: home, USERPROFILE: home,
     CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, ".claude"),
-    VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
+    FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
     XDG_CONFIG_HOME: join(home, "config"), XDG_DATA_HOME: join(home, "data"),
     XDG_STATE_HOME: join(home, "state"),
   };
@@ -94,4 +94,22 @@ test("dream options are rejected before persisting a plugin selection without Ob
   const replay = JSON.parse(valid.stdout) as { step: string; run_with: string[] };
   assert.equal(replay.step, "done", valid.stdout);
   assert.ok(replay.run_with.includes("--dream-command"));
+});
+
+test("guided setup detects the active Freehand profile without the CLI on PATH", (t) => {
+  const kit = installerFixture(t);
+  kit.env.PATH = "";
+  delete kit.env.FREEHAND_HOME;
+  const detected = () => {
+    const result = kit.invoke("--status");
+    assert.equal(result.status, 0, result.stderr);
+    const { options } = JSON.parse(result.stdout) as { options: { value: string; label: string }[] };
+    return options.find(({ value }) => value === "freehand")?.label;
+  };
+  mkdirSync(join(kit.home, ".freehand"));
+  assert.equal(detected(), "freehand (detected)");
+  kit.env.FREEHAND_HOME = join(kit.root, "custom profile");
+  assert.equal(detected(), "freehand");
+  mkdirSync(kit.env.FREEHAND_HOME);
+  assert.equal(detected(), "freehand (detected)");
 });

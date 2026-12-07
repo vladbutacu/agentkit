@@ -54,7 +54,7 @@ test("the staged plugin runs outside the development checkout with only operatio
     HOME: home,
     USERPROFILE: home,
     CODEX_HOME: join(home, ".codex"),
-    VIBE_HOME: join(home, ".vibe"),
+    FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"),
     XDG_CONFIG_HOME: join(home, ".config"),
     XDG_DATA_HOME: join(home, ".local", "share"),
     XDG_STATE_HOME: join(home, ".local", "state"),
@@ -472,7 +472,7 @@ test("the operational package registers the Cursor, Kiro, and Kilo adapters and 
   assert.equal(shipped.status, 0, shipped.stderr);
   const config = join(home, "config");
   const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex"),
-    CLAUDE_CONFIG_DIR: join(home, ".claude"), VIBE_HOME: join(home, ".vibe"), XDG_STATE_HOME: join(home, "state"), XDG_DATA_HOME: join(home, "data"),
+    CLAUDE_CONFIG_DIR: join(home, ".claude"), FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"), XDG_STATE_HOME: join(home, "state"), XDG_DATA_HOME: join(home, "data"),
     XDG_CONFIG_HOME: config, KIRO_HOME: "", KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents") };
   const invoke = (...args: string[]) => spawnSync(process.execPath, ["hooks/runtime/install.mjs", ...args],
     { cwd: destination, env, encoding: "utf8" });
@@ -509,7 +509,7 @@ test("the archive installs and refreshes a real Cursor plugin directory", (t) =>
   const shipped = stage(destination);
   assert.equal(shipped.status, 0, shipped.stderr);
   const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex"),
-    CLAUDE_CONFIG_DIR: join(home, ".claude"), VIBE_HOME: join(home, ".vibe"), XDG_STATE_HOME: join(home, "state"), XDG_DATA_HOME: join(home, "data"),
+    CLAUDE_CONFIG_DIR: join(home, ".claude"), FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"), XDG_STATE_HOME: join(home, "state"), XDG_DATA_HOME: join(home, "data"),
     XDG_CONFIG_HOME: join(home, "config"), KIRO_HOME: "", KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents") };
   const denyLinks = `data:text/javascript,${encodeURIComponent(`
     import fs from "node:fs";
@@ -593,7 +593,7 @@ test("an extracted package uses release archives without updating an enclosing G
   writeFileSync(metadata, JSON.stringify(release));
   const preload = new URL("../installer/archive-release-preload.mjs", import.meta.url).href;
   const entry = join(destination, "hooks", "runtime", "install.mjs");
-  const env = { ...process.env, VIBE_HOME: join(outer, ".vibe"), XDG_STATE_HOME: join(outer, "state") };
+  const env = { ...process.env, FREEHAND_HOME: join(outer, ".freehand"), VIBE_HOME: join(outer, ".vibe"), XDG_STATE_HOME: join(outer, "state") };
   const update = spawnSync(process.execPath, ["--import", preload, entry, "--update"], {
     cwd: outer,
     env: { ...env, AGENTKIT_TEST_RELEASE_METADATA: metadata },

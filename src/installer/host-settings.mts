@@ -14,7 +14,9 @@ export function instructionFiles(paths: InstallPaths, selected: ReadonlySet<Tool
   const found = new Map<string, string>();
   if (selected.has("codex")) found.set(join(paths.tools.codex, "AGENTS.md"), readText(rulesPath(paths)));
   if (selected.has("claude")) found.set(join(paths.tools.claude, "CLAUDE.md"), "@" + portable(rulesPath(paths)).replaceAll(" ", "\\ "));
-  if (selected.has("vibe")) found.set(join(paths.tools.vibe, "AGENTS.md"), readText(rulesPath(paths)));
+  for (const tool of ["vibe", "freehand"] as const) {
+    if (selected.has(tool)) found.set(join(paths.tools[tool], "AGENTS.md"), readText(rulesPath(paths)));
+  }
   return found;
 }
 

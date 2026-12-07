@@ -36,14 +36,19 @@ export function installPaths(repo: string) {
     kilo: join(home, ".kilo"),
     opencode: join(config, "opencode"),
     vibe,
+    freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand")),
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools, ...(kiroCliProfile ? { kiroCliProfile } : {}) };
 }
 
-export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"] as const;
+export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"] as const;
 export type Tool = typeof tools[number];
 export type InstallPaths = ReturnType<typeof installPaths>;
+
+export function profileEnvironment({ tools }: InstallPaths) {
+  return { VIBE_HOME: tools.vibe, FREEHAND_HOME: tools.freehand };
+}
 
 export function isTool(value: unknown): value is Tool {
   return typeof value === "string" && (tools as readonly string[]).includes(value);
@@ -65,4 +70,4 @@ export function requirePermanentSource({ repo, home }: InstallPaths): void {
   }
 }
 
-export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe"]);
+export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe", "freehand"]);
