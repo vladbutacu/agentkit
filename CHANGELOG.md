@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/vladbutacu/agentkit/compare/v0.25.0...v0.26.0) (2026-12-07)
+
+
+### Features
+
+* remove Git requirement from vault workflow ([#95](https://github.com/vladbutacu/agentkit/issues/95)) ([09d6351](https://github.com/vladbutacu/agentkit/commit/09d6351d2f34bbe60e1859af2c4df64fee38c514))
+
 ## [0.25.0](https://github.com/vladbutacu/agentkit/compare/v0.24.0...v0.25.0) (2026-12-05)
 
 
