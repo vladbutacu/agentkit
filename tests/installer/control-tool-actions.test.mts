@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+import test from "node:test";
+import { acceptVaultPlan, createInstallerPlan, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
+import { installPaths } from "../../hooks/runtime/tool-paths.mts";
+import { assertSuccess, installerFixture, put, putJson, snapshot } from "./installer-fixture.mts";
+
+function installerContext(kit: ReturnType<typeof installerFixture>) {
+  const paths = installPaths(kit.repo);
+  return vaultJobContext(kit.repo, kit.state, {
+    ...paths, home: kit.home, state: kit.state,
+    tools: { ...paths.tools, codex: kit.codex, claude: kit.claude },
+  });
+}
+
+test("the first visual enrollment installs core and saves defaults for later updates", (t) => {
+  const kit = installerFixture(t);
+  putJson(join(kit.repo, ".codex-plugin", "plugin.json"), { name: "agentkit", version: "0.26.0" });
+  put(join(kit.codex, "AGENTS.md"), "# Personal Codex instructions\n");
+  put(join(kit.claude, "CLAUDE.md"), "# Personal Claude instructions\n");
+  put(join(kit.claude, "settings.json"), '{"hooks":{}}\n');
+  const claudeBefore = snapshot(kit.claude);
+  const context = installerContext(kit);
+  const choice = { tool: "codex", action: "install" } as const;
+  const plan = createInstallerPlan(context, choice);
+  const job = acceptVaultPlan(context, plan.id, plan.revision);
+  const result = kit.invoke("--run-control-job", job.id);
+  assertSuccess(result);
+  assert.match(result.stdout, /"status":"succeeded"/);
+  assert.equal(existsSync(join(kit.codex, "skills", "example")), true);
+  assert.equal(existsSync(join(kit.codex, "skills", "vault")), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(kit.state, "plugins.json"), "utf8")), { selected: [], offered: [] });
+  assert.equal(readFileSync(join(kit.codex, "AGENTS.md"), "utf8"), "# Personal Codex instructions\n");
+  assert.deepEqual(snapshot(kit.claude), claudeBefore);
+});
+
+test("visual repair preserves a damaged plugin receipt and leaves the tool alone", (t) => {
+  const kit = installerFixture(t);
+  putJson(join(kit.repo, ".codex-plugin", "plugin.json"), { name: "agentkit", version: "0.26.0" });
+  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", "--no-auto-update"));
+  const pluginReceipt = join(kit.state, "plugins.json");
+  const context = installerContext(kit);
+  for (const damaged of ["{damaged", '{"selected":"obsidian"}']) {
+    put(pluginReceipt, damaged);
+    const before = snapshot(kit.codex);
+    const plan = createInstallerPlan(context, { tool: "codex", action: "repair" });
+    const job = acceptVaultPlan(context, plan.id, plan.revision);
+    const result = kit.invoke("--run-control-job", job.id);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(readFileSync(pluginReceipt, "utf8"), damaged);
+    assert.deepEqual(snapshot(kit.codex), before);
+  }
+});
+
+test("dashboard core install, repair and removal stay scoped to the chosen tool", { timeout: 15_000 }, async (t) => {
+  const kit = installerFixture(t);
+  putJson(join(kit.repo, ".codex-plugin", "plugin.json"), { name: "agentkit", version: "0.26.0" });
+  put(join(kit.claude, "CLAUDE.md"), "My own Claude notes.\n");
+  assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", "--no-auto-update"));
+  const before = snapshot(kit.codex);
+  const freehand = join(kit.home, "Custom Freehand profile");
+  kit.env.FREEHAND_HOME = freehand;
+  put(join(freehand, "AGENTS.md"), "My own Freehand notes.\n");
+
+  const server = spawn(process.execPath, ["--input-type=module", "-e", `
+    import { startDashboard } from ${JSON.stringify(new URL("../../hooks/telemetry/dashboard.mts", import.meta.url).href)};
+    console.log((await startDashboard()).url);
+  `], { env: kit.env, stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => { server.kill(); });
+  const reader = createInterface({ input: server.stdout });
+  const url = new URL(String((await once(reader, "line"))[0]));
+  const authorization = `Bearer ${url.hash.slice(1)}`;
+  const post = (path: string, value: unknown) => fetch(new URL(path, url), {
+    method: "POST", headers: { authorization, origin: url.origin, "content-type": "application/json" }, body: JSON.stringify(value),
+  });
+  async function apply(action: "install" | "repair" | "remove", tool = "claude", expected = "succeeded") {
+    const plan = await post("/api/plan", { tool, action });
+    assert.equal(plan.status, 200, await plan.clone().text());
+    const { id, revision } = await plan.json() as { id: string; revision: string };
+    const accepted = await post("/api/apply", { id, revision });
+    assert.equal(accepted.status, 202, await accepted.clone().text());
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const response = await fetch(new URL(`/api/jobs/${id}`, url), { headers: { authorization } });
+      assert.equal(response.status, 200);
+      const job = await response.json() as { status: string };
+      if (job.status === "succeeded" || job.status === "failed") {
+        assert.equal(job.status, expected, JSON.stringify(job));
+        return;
+      }
+      await delay(50);
+    }
+    assert.fail("The accepted operation did not complete");
+  }
+
+  const managed = join(kit.claude, "skills", "example");
+  await apply("install");
+  assert.equal(existsSync(managed), true);
+  rmSync(managed, { recursive: true, force: true });
+  await apply("repair");
+  assert.equal(existsSync(managed), true);
+  await apply("remove");
+  assert.equal(existsSync(managed), false);
+  assert.equal(readFileSync(join(kit.claude, "CLAUDE.md"), "utf8"), "My own Claude notes.\n");
+  assert.deepEqual(snapshot(kit.codex), before);
+
+  await apply("install", "freehand");
+  const freehandSkill = join(freehand, "skills", "example");
+  assert.equal(existsSync(freehandSkill), true);
+  assertSuccess(kit.invoke("--tools", "freehand", "--plugins", "none", "--delivery", "links", "--instructions", "append", "--no-auto-update"));
+  assert.match(readFileSync(join(freehand, "AGENTS.md"), "utf8"), /Shared instructions/);
+  await apply("remove", "freehand");
+  assert.equal(existsSync(freehandSkill), false);
+  assert.equal(readFileSync(join(freehand, "AGENTS.md"), "utf8"), "My own Freehand notes.\n");
+  assert.deepEqual(snapshot(kit.codex), before);
+
+  const deliveryPath = join(kit.state, "delivery.json");
+  const delivery = JSON.parse(readFileSync(deliveryPath, "utf8"));
+  putJson(deliveryPath, {
+    ...delivery, resolved: { ...delivery.resolved, cursor: "plugin" },
+    preferences: { ...delivery.preferences, cursor: "native" },
+  });
+  const priorReceipt = readFileSync(deliveryPath, "utf8");
+  assert.equal(existsSync(join(kit.home, ".cursor", "plugins", "local", "agentkit")), false);
+  await apply("repair", "cursor", "failed");
+  assert.equal(readFileSync(deliveryPath, "utf8"), priorReceipt);
+  assert.deepEqual(snapshot(kit.codex), before);
+});

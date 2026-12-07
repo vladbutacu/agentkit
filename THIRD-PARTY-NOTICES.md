@@ -88,6 +88,13 @@ original skill path. Cached upstream files are never rewritten.
 | `transitions-polish` | `Jakubantalik/transitions.dev` | `6a7d68260d624eb66661cc3af17e0989476f48ae` | Transitions.dev License © Jakub Antalik | Motion timing/easing polish |
 | `vercel-react-best-practices` | `vercel-labs/agent-skills` | `1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62` | MIT © Vercel | React/Next.js performance and implementation guidance |
 | `frontend-design-audit` | `mistyhx/frontend-design-audit` | `40c9a5f91a523dc152deb789033ef556ca8fd252` | MIT © mistyhx | Final usability/accessibility audit with severity-rated findings |
+| `design-first-ui-prompting` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Visual brief examples and iteration |
+| `no-ai-design-slop` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Focused cleanup of generic UI |
+| `framed-grid-layout` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Precise grids and shared alignment |
+| `light-mode-paper-technical` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Warm light-mode direction for technical interfaces |
+| `editorial-tech` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Editorial layout for technology and product stories |
+| `product-proof-saas` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Product landing page organized around a working demo |
+| `image-to-code` | `MengTo/Skills` | `ce62413effcfca620acaa36b983bb97732c562b8` | MIT © Meng To | Image-first workflow for visually led public pages |
 
 Fetching at a pinned commit rather than redistributing keeps attribution clear
 and matters for Transitions.dev in particular: its license permits installing

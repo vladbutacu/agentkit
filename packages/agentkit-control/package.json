@@ -1,0 +1,28 @@
+{
+  "name": "@vladbutacu/agentkit-control",
+  "version": "0.26.0",
+  "description": "Set up Agentkit Control from an official Agentkit release",
+  "type": "module",
+  "bin": {
+    "agentkit-control": "bin/agentkit-control.mjs"
+  },
+  "files": [
+    "bin/agentkit-control.mjs"
+  ],
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "prepack": "node build.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vladbutacu/agentkit.git",
+    "directory": "packages/agentkit-control"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

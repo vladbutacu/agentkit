@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync,
-  rmSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
+import { acquireWriterLock } from "./writer-lock.mts";
 import { isArchiveInstall, updateArchive, type ArchiveSource } from "./archive-update.mts";
 import { verifiedGitDirectoryArgs, run } from "../installer-commands.mts";
 import { compareVersions, latestPublishedRelease, publishedReleases, version, type Release } from "./releases.mts";
@@ -13,7 +13,14 @@ import { validToolSelection } from "../paths.mts";
 import type { profileEnvironment, Tool } from "../paths.mts";
 import { withCleanup } from "../../../hooks/runtime/value.mts";
 import { installerDependencyManifest, parseInstallerDependencies } from "./runtime-manifest.mts";
+export type ReviewedUpdate = {
+  version: string;
+  beforeApply: () => Promise<void>;
+  afterRefresh: () => Promise<void>;
+};
+
 type UpdateOptions = {
+  reviewed?: ReviewedUpdate;
   state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource; profiles?: ReturnType<typeof profileEnvironment>;
 } & ({ automatic: true; state: string; loadTools: () => readonly Tool[]; archive?: boolean }
   | { automatic?: false; archive?: boolean; loadTools?: never });
@@ -155,10 +162,14 @@ function writePending(path: string, record: PendingUpdate): void {
   }, () => rmSync(folder, { recursive: true, force: true }));
 }
 
-function installWithPendingUpdate(path: string | undefined, record: PendingUpdate | undefined, install: () => number): number {
+async function installWithPendingUpdate(path: string | undefined, record: PendingUpdate | undefined, install: () => number,
+  afterRefresh?: () => Promise<void>): Promise<number> {
   if (path && record) writePending(path, record);
   const status = install();
-  if (path && record && status === 0) rmSync(path, { force: true });
+  if (status === 0) {
+    await afterRefresh?.();
+    if (path && record) rmSync(path, { force: true });
+  }
   return status;
 }
 
@@ -166,119 +177,52 @@ function pendingPath(state: string, gitDirectory: string): string {
   return join(state, `pending-update-${createHash("sha256").update(gitDirectory).digest("hex")}`);
 }
 
-function automaticUpdate(repo: string, git: ["-C", string], state: string, environment: NodeJS.ProcessEnv | undefined, lock: UpdateLock,
-  tools: readonly Tool[]): number {
+async function automaticUpdate(repo: string, git: ["-C", string], state: string, lock: UpdateLock, tools: readonly Tool[],
+  environment: NodeJS.ProcessEnv | undefined, reviewed?: ReviewedUpdate): Promise<number> {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
   const releases = publishedReleases(git);
   const current = releases.find(({ commit }) => commit === head);
   if (!current) throw new Error("Automatic updates require a checkout pinned to a published Agentkit release");
-  const latest = latestPublishedRelease(git, releases);
-  if (!latest) throw new Error("No published Agentkit release found on origin/main");
+  const latest = latestPublishedRelease(git, reviewed ? releases.filter(release => release.tag === `v${reviewed.version}`) : releases);
+  if (!latest) throw new Error(reviewed ? "The reviewed release is no longer published." : "No published Agentkit release found on origin/main");
 
   const pending = pendingPath(state, git[1]);
   const existing = readPending(pending, realpathSync(repo));
   const legacyRetry = existing?.version === 0 && existing.commit === head;
   const pendingRelease = existing?.version === 1 ? releases.find(({ commit }) => commit === existing.commit) : undefined;
   if (existing?.version === 1 && !pendingRelease) throw new Error("Pending Agentkit update release is no longer published");
+  if (reviewed && pendingRelease && pendingRelease.tag !== latest.tag) {
+    throw new Error("Finish the pending Agentkit update before selecting another release.");
+  }
   const newer = compareVersions(latest.version, current.version) > 0;
   if (!newer && existing?.version !== 1 && !legacyRetry) return 0;
   const target = pendingRelease ?? (legacyRetry ? current : latest);
   const selectedTools = existing?.version === 1 ? existing.tools : [...tools];
 
-  if (!validToolSelection(selectedTools)) {
+  if ((!reviewed || selectedTools.length > 0) && !validToolSelection(selectedTools)) {
     throw new Error("Automatic update requires valid saved Agentkit host selections");
   }
   const releaseOptions = { automatic: true, tools: selectedTools, environment };
   const plan = prepareRelease(git, target.tag, target.commit, releaseOptions.automatic);
+  await reviewed?.beforeApply();
+  if (reviewed && !selectedTools.length) {
+    run("git", [...git, "checkout", "--no-overwrite-ignore", "--detach", target.commit]);
+    await reviewed.afterRefresh();
+    return 0;
+  }
   return installWithPendingUpdate(pending,
     { version: 1, repo: realpathSync(repo), commit: target.commit, tools: [...selectedTools] },
-    () => installRelease(repo, git, target.tag, target.commit, releaseOptions, lock, plan));
-}
-
-function processRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return false;
-    if (code === "EPERM") return true;
-    throw error;
-  }
-}
-
-function removeEmptyLock(lock: string): void {
-  try {
-    rmdirSync(lock);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
-  }
-}
-
-function installerLease(lock: string, nonce: string, owner: string): string {
-  // The installer claims its lease before it can change host settings.
-  return "data:text/javascript," + encodeURIComponent(`
-    import { existsSync, rmSync, writeFileSync } from "node:fs";
-    import { join } from "node:path";
-    const lock = ${JSON.stringify(lock)};
-    const child = join(lock, process.pid + "-" + ${JSON.stringify(nonce)});
-    writeFileSync(child, "", { flag: "wx" });
-    process.on("exit", () => rmSync(child, { force: true }));
-    if (!existsSync(join(lock, ${JSON.stringify(owner)}))) {
-      throw new Error("Agentkit update lock was released before the installer started");
-    }
-  `);
-}
-
-function tryAcquireUpdateLock(state: string): UpdateLock | undefined {
-  mkdirSync(state, { recursive: true });
-  const lock = join(state, "update.lock");
-  const candidate = mkdtempSync(join(state, ".update-lock-"));
-  const nonce = basename(candidate);
-  const owner = `${process.pid}-${nonce}`;
-  return withCleanup(`update lock candidate at ${candidate}`, () => {
-    writeFileSync(join(candidate, owner), "");
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        renameSync(candidate, lock);
-        return {
-          path: lock,
-          release: () => {
-            unlinkSync(join(lock, owner));
-            removeEmptyLock(lock);
-          },
-          preload: installerLease(lock, nonce, owner),
-        };
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== "EEXIST" && code !== "ENOTEMPTY" && !(process.platform === "win32" && code === "EPERM")) throw error;
-      }
-      let previous: string[];
-      try {
-        previous = readdirSync(lock);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        continue;
-      }
-      if (previous.some((marker) => {
-        const pid = /^(\d+)-\.update-lock-[a-zA-Z0-9]+$/.exec(marker)?.[1];
-        return !pid || Number(pid) < 1 || processRunning(Number(pid));
-      })) return undefined;
-      // The unique marker prevents a second contender from removing a replacement lock.
-      for (const marker of previous) rmSync(join(lock, marker), { force: true });
-      removeEmptyLock(lock);
-    }
-    return undefined;
-  }, () => rmSync(candidate, { recursive: true, force: true }));
+    () => installRelease(repo, git, target.tag, target.commit, releaseOptions, lock, plan), reviewed?.afterRefresh);
 }
 
 export async function update(repo: string, options: UpdateOptions = {}): Promise<number> {
   const { automatic, state, tools } = options;
   const environment = options.profiles ? { ...process.env, ...options.profiles } : undefined;
   if (automatic && !state) throw new Error("Automatic updates require installer state");
-  const lock = state ? tryAcquireUpdateLock(state) : undefined;
+  if (options.reviewed && (!automatic || !version(options.reviewed.version))) throw new Error("Invalid reviewed Agentkit update.");
+  const lock = state ? acquireWriterLock(state) : undefined;
   if (state && !lock) {
+    if (options.reviewed) throw new Error("An Agentkit change is already running.");
     console.log("An Agentkit update is already running");
     return 0;
   }
@@ -295,7 +239,9 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
       return rememberStatus(await updateArchive(repo, state, {
         ...(options.archiveSource ? { source: options.archiveSource } : {}),
         ...(selectedTools.length ? { tools: selectedTools } : {}),
-        ...(automaticContext ? { requireTools: true } : {}),
+        ...(automaticContext && !options.reviewed ? { requireTools: true } : {}),
+        ...(options.reviewed ? { target: options.reviewed.version, beforeApply: options.reviewed.beforeApply,
+          afterRefresh: options.reviewed.afterRefresh } : {}),
         validate(folder, tag) {
           const required = readFileSync(join(folder, ".node-version"), "utf8").trim();
           if (!supportsNode(required)) throw new Error(`${tag} requires Node.js ${required} or a newer release in the same major version`);
@@ -307,7 +253,8 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
         },
         refresh(savedTools) {
           const refreshTools = savedTools ?? selectedTools;
-        if (automaticContext && !validToolSelection(refreshTools)) {
+          if (options.reviewed && refreshTools.length === 0) return 0;
+          if (automaticContext && !validToolSelection(refreshTools)) {
             throw new Error("Automatic updates require valid saved Agentkit host selections");
           }
           const args = ["--import", lock.preload, join(repo, entry), "--refresh-native"];
@@ -324,7 +271,8 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     const git = verifiedGitDirectoryArgs(repo);
     if (automatic) requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
-    if (automaticContext) return rememberStatus(automaticUpdate(repo, git, automaticContext.state, environment, automaticContext.lock, selectedTools));
+    if (automaticContext) return rememberStatus(await automaticUpdate(
+      repo, git, automaticContext.state, automaticContext.lock, selectedTools, environment, options.reviewed));
     const published = publishedReleases(git);
     const latest = latestPublishedRelease(git, published);
     const pending = state ? pendingPath(state, realpathSync(repo)) : undefined;
@@ -335,7 +283,7 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     const refreshTools: readonly Tool[] = existing?.version === 1 ? existing.tools : tools ?? [];
     const plan = prepareRelease(git, target.tag, target.commit, false);
     const shouldJournal = Boolean(pending && (existing?.version === 1 || plan.canRefresh && validToolSelection(refreshTools)));
-    const status = installWithPendingUpdate(shouldJournal ? pending : undefined,
+    const status = await installWithPendingUpdate(shouldJournal ? pending : undefined,
       shouldJournal ? { version: 1, repo: realpathSync(repo), commit: target.commit, tools: [...refreshTools] } : undefined,
       () => installRelease(repo, git, target.tag, target.commit, { automatic: false, tools: refreshTools, environment }, lock, plan));
     return rememberStatus(status);

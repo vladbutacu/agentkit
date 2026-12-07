@@ -84,7 +84,7 @@ function removeNative(writer: InstallerFiles, paths: InstallPaths, tool: Tool, r
 }
 
 function reconcileTool(writer: InstallerFiles, paths: InstallPaths, tool: Tool, wanted: Preference,
-  savedMode: Delivery | undefined, repository: string | undefined, refreshNative: boolean): Delivery {
+  savedMode: Delivery | undefined, repository: string | undefined, refreshNative: boolean, strictNative = false): Delivery {
   const existingCursor = tool === "cursor" && cursorPluginPresent(paths);
   if (wanted === "links" || !nativeChannels.has(tool)) {
     const external = tool === "codex" || tool === "claude"
@@ -112,22 +112,26 @@ function reconcileTool(writer: InstallerFiles, paths: InstallPaths, tool: Tool, 
     if (refreshNative && savedMode === "plugin" && !nativeDeliveryHandled) {
       throw new Error(`Could not refresh the Agentkit plugin for ${tool}.`);
     }
+    if (strictNative && wanted === "native" && !nativeDeliveryHandled) throw new Error(`Native Agentkit delivery could not be verified for ${tool}.`);
     return nativeDeliveryHandled ? "plugin" : "links";
   }
   if (tool === "cursor") {
-    return reconcileCursorPlugin(writer, paths, repository, existingCursor, refreshNative) ? "plugin" : savedMode ?? "links";
+    const installed = reconcileCursorPlugin(writer, paths, repository, existingCursor, refreshNative);
+    if (strictNative && wanted === "native" && !installed) throw new Error("Native Agentkit delivery could not be verified for Cursor.");
+    return installed ? "plugin" : savedMode ?? "links";
   }
   return savedMode ?? "links";
 }
 
 export function applyDeliveryPreferences(
-  writer: InstallerFiles, paths: InstallPaths, selected: ReadonlySet<Tool>, override?: Preference, refreshNative = false,
+  writer: InstallerFiles, paths: InstallPaths, selected: ReadonlySet<Tool>, override?: Preference, refreshNative = false, scoped = false,
+  strictNative = false,
 ): { modes: Partial<Record<Tool, Delivery>>; deliveryTools: ReadonlySet<Tool>; complete: () => void } {
   const saved = persisted(paths);
   const preference = override ?? saved.preference;
   const deliveryTools = new Set(selected);
   const shared = legacySharedSkills(paths);
-  if (statSync(shared, { throwIfNoEntry: false })?.isDirectory() &&
+  if (!scoped && statSync(shared, { throwIfNoEntry: false })?.isDirectory() &&
     readdirSync(shared).some((name) => writer.owned(join(shared, name)))) {
     for (const tool of Object.keys(saved.resolved) as Tool[]) {
       if (sharedReaders.has(tool)) deliveryTools.add(tool);
@@ -144,7 +148,7 @@ export function applyDeliveryPreferences(
   writer.writeStateJson("delivery.json", { ...state(), complete: false });
   for (const tool of deliveryTools) {
     const wanted = desired.get(tool)!;
-    resolved[tool] = reconcileTool(writer, paths, tool, wanted, resolved[tool], repository, refreshNative);
+    resolved[tool] = reconcileTool(writer, paths, tool, wanted, resolved[tool], repository, refreshNative, strictNative);
     writer.writeStateJson("delivery.json", { ...state(), complete: false });
   }
   const completedState = state();
@@ -174,4 +178,25 @@ export function cleanDelivery(writer: InstallerFiles, paths: InstallPaths): void
   }
   const state = deliveryState(paths);
   if (existsSync(state)) writer.removeFile(state);
+}
+
+export function removeDeliveryTool(writer: InstallerFiles, paths: InstallPaths, tool: Tool): void {
+  const saved = persisted(paths);
+  const mode = saved.resolved[tool];
+  if (!mode) throw new Error(`No Agentkit delivery is recorded for ${tool}.`);
+  if (mode === "plugin") {
+    const ownership = tool === "claude" || tool === "codex" ? agentkitMarketplaceOwnership(writer, paths, tool) : "owned";
+    if (ownership === "foreign") throw new Error(`Open ${tool} to remove its host-managed Agentkit plugin first.`);
+    if (!removeNative(writer, paths, tool, packageSource(paths.repo))) {
+      throw new Error(`Could not remove the native Agentkit plugin from ${tool}.`);
+    }
+  }
+  delete saved.resolved[tool];
+  delete saved.preferences[tool];
+  const path = deliveryState(paths);
+  if (Object.keys(saved.resolved).length) {
+    writer.writeStateJson("delivery.json", { ...saved, complete: true });
+  } else {
+    writer.removeFile(path);
+  }
 }

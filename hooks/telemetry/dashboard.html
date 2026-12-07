@@ -4,23 +4,82 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Agentkit skill adoption</title>
+  <title>Agentkit Control</title>
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/control.css">
   <script type="module" src="/dashboard-start.js"></script>
 </head>
 <body>
-  <main class="layout" id="main">
-    <header class="board-top">
-      <div><span class="crumb">Local telemetry</span><h1>Agentkit Skill Adoption</h1></div>
-      <div class="top-actions">
-        <select id="theme" aria-label="Color theme">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-        <button id="settings-open" type="button">Settings</button>
+  <a class="skip-control" href="#main">Skip to content</a>
+  <div class="control-shell">
+    <aside class="control-rail">
+      <a class="control-brand" href="?view=overview" data-control-nav><span class="control-mark" aria-hidden="true"></span><span>Agentkit<small>Control</small></span></a>
+      <nav aria-label="Agentkit Control">
+        <a href="?view=overview" data-control-nav>Integrations</a>
+        <a href="?view=analytics" data-control-nav>Analytics</a>
+      </nav>
+      <div class="control-rail-end">
+        <nav aria-label="Preferences">
+          <a href="?view=settings" data-control-nav>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.6 2.4 2 .8 2.1-1.3 2.8 2.8-1.3 2.1.8 2L23 12v4l-2.4.6-.8 2 1.3 2.1-2.8 2.8-2.1-1.3-2 .8L14 25h-4l-.6-2.4-2-.8-2.1 1.3-2.8-2.8 1.3-2.1-.8-2L1 16v-4l2.4-.6.8-2L2.9 7.3l2.8-2.8 2.1 1.3 2-.8Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3.1"/></svg>
+            Settings
+          </a>
+        </nav>
+        <p id="control-service-line">This computer</p>
       </div>
-    </header>
+    </aside>
+    <main class="control-main" id="main" tabindex="-1">
+      <div class="control-topbar"><span>This computer</span><span id="control-installed"></span></div>
+      <p class="notice" id="control-auth-status" role="status"></p>
+      <p id="inventory-notice" class="notice" role="status"></p>
+      <section data-control-page="overview" hidden>
+        <header class="control-lead"><h1 id="control-integrations-title" tabindex="-1">Integrations</h1><a class="control-button" href="?view=setup" data-control-nav>Set up tools <span aria-hidden="true">→</span></a></header>
+        <div class="control-update-notice" id="control-release-notice" hidden>
+          <strong id="control-release-title"></strong>
+          <a class="control-button" href="?view=settings&amp;section=updates" data-control-nav>Review update</a>
+        </div>
+        <p id="control-overview-notice" class="notice">Loading installation status…</p>
+        <div class="control-card control-table-wrap" id="control-tool-table" hidden>
+          <table aria-labelledby="control-integrations-title"><thead><tr><th scope="col">Tool</th><th scope="col">Tool status</th><th scope="col">Agentkit version</th><th scope="col">Installation method <span id="control-install-help"></span></th><th scope="col">Vault <span id="control-vault-help"></span></th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody id="control-inventory-rows"></tbody></table>
+        </div>
+        <div id="inventory-tools"></div>
+      </section>
+      <section data-control-page="setup" hidden>
+        <header class="control-lead"><h1 tabindex="-1">Set up Agentkit</h1></header>
+        <p id="control-setup-status" class="notice" role="status"></p>
+        <div id="control-setup" class="control-card"></div>
+      </section>
+      <section data-control-page="settings" hidden>
+        <header class="control-lead"><h1 tabindex="-1">Settings</h1></header>
+        <p id="control-settings-status" class="notice" role="status"></p>
+        <div class="control-stack">
+          <section class="control-card"><h2>Local service</h2>
+            <div class="control-setting"><label for="control-startup">Start at login</label><input id="control-startup" type="checkbox" role="switch" disabled></div>
+            <div class="control-setting"><span>Install path</span><code id="control-install-path">—</code></div>
+            <div class="control-setting"><span>Service maintenance</span><div class="control-actions"><button type="button" id="control-repair" disabled>Repair Control</button><button type="button" id="control-uninstall" disabled>Remove Control service</button></div></div>
+          </section>
+          <section class="control-card" aria-labelledby="control-updates-title">
+            <div class="control-setting control-update-heading"><h2 id="control-updates-title" tabindex="-1">Updates</h2><button type="button" class="control-button" id="control-check-releases" disabled>Check now</button></div>
+            <div class="control-setting"><label for="control-policy">Update policy</label><select id="control-policy" disabled><option value="check">Check while open</option><option value="manual">Manual checks</option><option value="automatic">Automatic updates</option></select></div>
+            <div class="control-setting">
+              <div><p id="control-update-versions"></p><p id="control-update-checked" class="control-update-meta"></p></div>
+              <button type="button" id="control-review-update" class="control-button" hidden disabled>Review installation</button>
+            </div>
+            <p id="control-update-status" class="notice" role="status"></p>
+            <details class="control-changes" id="release-changes" hidden>
+              <summary id="release-changes-title">Changes</summary>
+              <div id="release-notes" class="release-markdown"></div>
+            </details>
+            <section class="control-update-scope" id="control-update-scope" hidden><h3>Tools included</h3><div id="control-update-tools"></div></section>
+          </section>
+          <section class="control-card"><h2>Appearance</h2>
+            <div class="control-setting"><label for="theme">Control theme</label><select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+          </section>
+          <section class="control-card"><h2>Telemetry</h2><div class="control-setting"><div><span>History retention</span><p class="notice" id="control-retention"></p></div><button id="settings-open" type="button">Change retention</button></div></section>
+        </div>
+      </section>
+      <section data-control-page="analytics" hidden>
+        <header class="control-lead"><h1 tabindex="-1">Analytics</h1></header>
     <div class="controls">
       <form id="filters" aria-label="Dashboard filters">
         <label class="ctl" for="host">Client
@@ -228,7 +287,37 @@
       </dl>
     </details>
 
-  </main>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="control-review" aria-labelledby="control-review-title">
+    <div class="dialog-heading"><h2 id="control-review-title">Review change</h2><button id="control-review-close" type="button">Close</button></div>
+    <div id="control-review-content"></div>
+    <p id="control-review-status" class="notice" role="status"></p>
+    <button id="control-review-confirm" type="button" class="primary">Apply</button>
+  </dialog>
+      <dialog id="vault-review" aria-labelledby="vault-review-title">
+        <form method="dialog" id="vault-review-form">
+          <h2 id="vault-review-title">Review changes</h2>
+          <p id="vault-review-summary"></p>
+          <p id="vault-review-choice"></p>
+          <label id="vault-dream-field" hidden>Nightly dream
+            <select id="vault-dream-choice">
+              <option value="none">Stop the nightly dream</option>
+              <option value="codex">Run it with Codex</option>
+              <option value="claude">Run it with Claude Code</option>
+            </select>
+            <button type="button" id="vault-dream-preview">Update preview</button>
+          </label>
+          <p id="vault-job-status" role="status"></p>
+          <div class="dialog-actions">
+            <button type="button" id="vault-review-cancel">Cancel</button>
+            <button type="button" id="vault-review-apply">Apply change</button>
+          </div>
+        </form>
+      </dialog>
+
 
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="dialog-heading">

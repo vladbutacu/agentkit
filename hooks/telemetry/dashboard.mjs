@@ -2,9 +2,15 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rmdir, rm, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { fileURLToPath } from "node:url";
+import { homedir, tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { controlRoute } from "./control-routes.mjs";
+import { controlReleaseRoute } from "./control-release-routes.mjs";
+import { controlSettingsRoute } from "./control-settings-routes.mjs";
+import { dashboardInstallationStateDirectory, dashboardServiceDirectory, requestServiceOpen, startServiceTransport } from "./service-transport.mjs";
+import { readInstallationInventory } from "./inventory.mjs";
 import { readClients, readReviews, saveReview, iterateEvents, readRetention, setRetention } from "./store.mjs";
 import { skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
 const day = 86_400_000;
@@ -14,10 +20,21 @@ const timelineSize = 100;
 const assets = new Map([
     ["/", ["dashboard.html", "text/html; charset=utf-8"]],
     ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
+    ["/control.css", ["control.css", "text/css; charset=utf-8"]],
+    ["/control-logos/codex.svg", ["../../assets/logos/codex.svg", "image/svg+xml"]],
+    ["/control-logos/claude-code.svg", ["../../assets/logos/claude-code.svg", "image/svg+xml"]],
+    ["/control-logos/cursor.svg", ["../../assets/logos/cursor.svg", "image/svg+xml"]],
+    ["/control-ui.js", ["control-ui.js", "text/javascript; charset=utf-8"]],
+    ["/control-setup.js", ["control-setup.js", "text/javascript; charset=utf-8"]],
+    ["/control-updates.js", ["control-updates.js", "text/javascript; charset=utf-8"]],
+    ["/release-markdown.js", ["release-markdown.js", "text/javascript; charset=utf-8"]],
     ["/heatmap.js", ["heatmap.js", "text/javascript; charset=utf-8"]],
     ["/skill-insights.js", ["skill-insights.js", "text/javascript; charset=utf-8"]],
     ["/dashboard-client.js", ["dashboard-client.js", "text/javascript; charset=utf-8"]],
     ["/dashboard-start.js", ["dashboard-start.js", "text/javascript; charset=utf-8"]],
+    ["/session-token.js", ["session-token.js", "text/javascript; charset=utf-8"]],
+    ["/dashboard-vault.js", ["dashboard-vault.js", "text/javascript; charset=utf-8"]],
+    ["/inventory-view.js", ["inventory-view.js", "text/javascript; charset=utf-8"]],
     ["/contracts.mjs", ["contracts.mjs", "text/javascript; charset=utf-8"]],
 ]);
 function parseFilters(params) {
@@ -397,25 +414,38 @@ function json(response, status, value) {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     response.end(JSON.stringify(value));
 }
-export async function startDashboard({ stateDirectory, background = false } = {}) {
+export async function startDashboard({ stateDirectory, installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now } = {}) {
     const catalog = referenceCatalog();
     const token = randomBytes(32).toString("hex");
     let origin = "";
     let idle;
     let host = "";
+    const launchCredentials = new Map();
+    const bearerCredentials = new Map();
+    function createLaunchCredential() {
+        const currentTime = now();
+        for (const [credential, expiry] of launchCredentials)
+            if (expiry <= currentTime)
+                launchCredentials.delete(credential);
+        const credential = randomBytes(32).toString("hex");
+        if (launchCredentials.size >= 256)
+            launchCredentials.delete(launchCredentials.keys().next().value);
+        launchCredentials.set(credential, currentTime + 60_000);
+        return credential;
+    }
     function resetIdle() {
-        if (!background)
+        if (!background || persistent)
             return;
         if (idle)
             idle.refresh();
         else
-            idle = setTimeout(() => server.close(), idleTimeout).unref();
+            idle = setTimeout(() => server.close(), idleTimeoutMs).unref();
     }
     async function route(request, response) {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+        response.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
         if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== origin)) {
             return json(response, 403, { error: "This request must come from the local dashboard." });
         }
@@ -429,12 +459,58 @@ export async function startDashboard({ stateDirectory, background = false } = {}
             response.writeHead(200, { "Content-Type": mime });
             return response.end(body);
         }
-        if (request.headers.authorization !== `Bearer ${token}`) {
+        if (persistent && request.method === "POST" && path === "/api/session/exchange") {
+            if (request.headers.origin !== origin)
+                return json(response, 403, { error: "This request must come from the local dashboard." });
+            const body = await readRequestBody(request);
+            const credential = body && typeof body === "object" && "credential" in body ? body.credential : undefined;
+            if (typeof credential !== "string" || !/^[a-f0-9]{64}$/.test(credential))
+                return json(response, 401, { error: "This launch link has expired. Open the dashboard again." });
+            const expiry = launchCredentials.get(credential);
+            launchCredentials.delete(credential);
+            if (expiry === undefined || expiry <= now())
+                return json(response, 401, { error: "This launch link has expired. Open the dashboard again." });
+            const token = randomBytes(32).toString("hex");
+            if (bearerCredentials.size >= 256)
+                bearerCredentials.delete(bearerCredentials.keys().next().value);
+            bearerCredentials.set(token, now() + 12 * 60 * 60_000);
+            return json(response, 200, { token });
+        }
+        const requestTime = now();
+        for (const [credential, expiry] of bearerCredentials)
+            if (expiry <= requestTime)
+                bearerCredentials.delete(credential);
+        const authorization = request.headers.authorization;
+        const suppliedToken = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
+        if (persistent) {
+            const expiry = suppliedToken ? bearerCredentials.get(suppliedToken) : undefined;
+            if (expiry === undefined || expiry <= now()) {
+                if (suppliedToken)
+                    bearerCredentials.delete(suppliedToken);
+                return json(response, 403, { error: "Open the dashboard using its launch link." });
+            }
+        }
+        else if (request.headers.authorization !== `Bearer ${token}`) {
             return json(response, 403, { error: "Open the dashboard using its launch link." });
         }
         resetIdle();
+        const control = await controlRoute(request, path, origin, readRequestBody, installationStateDirectory);
+        if (control)
+            return json(response, control.status, control.body);
+        const settings = await controlSettingsRoute(request, path, origin, readRequestBody, installationStateDirectory, run => { response.once("finish", run); });
+        if (settings)
+            return json(response, settings.status, settings.body);
+        const release = await controlReleaseRoute(request, path, origin, readRequestBody, installationStateDirectory);
+        if (release) {
+            if (release.afterResponse)
+                response.once("finish", release.afterResponse);
+            return json(response, release.status, release.body);
+        }
         if (get && path === "/api/settings") {
             return json(response, 200, { retentionDays: readRetention(stateDirectory) });
+        }
+        if (get && path === "/api/inventory") {
+            return json(response, 200, readInstallationInventory({ state: installationStateDirectory, telemetry: stateDirectory }));
         }
         if (request.method === "PUT" && path === "/api/settings") {
             const settings = await readRequestBody(request);
@@ -486,9 +562,16 @@ export async function startDashboard({ stateDirectory, background = false } = {}
     });
     await new Promise((resolve, reject) => {
         server.once("error", reject);
-        server.listen(0, "127.0.0.1", () => {
+        server.listen(persistent ? preferredPort : 0, "127.0.0.1", () => {
             server.off("error", reject);
             resolve();
+        });
+    }).catch(async (error) => {
+        if (!persistent || error.code !== "EADDRINUSE")
+            throw error;
+        await new Promise((resolve, reject) => {
+            server.once("error", reject);
+            server.listen(0, "127.0.0.1", () => { server.off("error", reject); resolve(); });
         });
     });
     const address = server.address();
@@ -499,7 +582,12 @@ export async function startDashboard({ stateDirectory, background = false } = {}
     resetIdle();
     server.once("close", () => clearTimeout(idle));
     return {
-        url: `${origin}/#${token}`,
+        url: `${origin}/#${persistent ? `launch-${createLaunchCredential()}` : token}`,
+        createLaunchCredential: () => {
+            if (!persistent)
+                throw new Error("Dashboard launch credentials are available only in service mode.");
+            return createLaunchCredential();
+        },
         close: () => new Promise((resolve, reject) => server.close((error) => {
             if (error)
                 reject(error);
@@ -513,22 +601,107 @@ export function browserCommand(platform, url) {
         ? ["rundll32.exe", "url.dll,FileProtocolHandler", url]
         : [platform === "darwin" ? "open" : "xdg-open", url];
 }
-async function openBrowser(url) {
-    const [command, ...args] = browserCommand(process.platform, url);
-    const browser = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
-    await new Promise((resolve, reject) => {
-        // A browser helper can stay open while the browser itself runs.
-        const pending = setTimeout(resolve, 750);
-        browser.once("error", (error) => { clearTimeout(pending); reject(error); });
-        browser.once("exit", (code) => {
-            clearTimeout(pending);
-            if (code === 0)
-                resolve();
-            else
-                reject(new Error("Could not open the dashboard in the browser."));
-        });
+const handoffTtlMs = 5 * 60_000;
+const handoffPrefix = "agentkit-dashboard-launch-";
+const handoffMarker = "<!-- Agentkit dashboard launch handoff -->";
+function browserTempDirectory() {
+    return process.platform === "win32"
+        ? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "Temp")
+        : tmpdir();
+}
+function isDashboardLaunchUrl(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === "http:" && url.hostname === "127.0.0.1" && Number(url.port) > 0 && url.pathname === "/" && ["", "?view=analytics", "?view=overview"].includes(url.search) &&
+            !url.username && !url.password && /^#(?:launch-)?[a-f0-9]{64}$/.test(url.hash);
+    }
+    catch {
+        return false;
+    }
+}
+export async function cleanupExpiredDashboardHandoffs(directory = browserTempDirectory()) {
+    const entries = await readdir(directory, { withFileTypes: true }).catch(error => {
+        if (error.code === "ENOENT")
+            return [];
+        throw error;
     });
-    browser.unref();
+    const now = Date.now();
+    for (const entry of entries) {
+        if (!entry.isDirectory() || !entry.name.startsWith(handoffPrefix))
+            continue;
+        const path = join(directory, entry.name);
+        const info = await lstat(path).catch(() => undefined);
+        if (!info?.isDirectory() || info.isSymbolicLink() ||
+            (process.platform !== "win32" && (info.uid !== process.getuid?.() || (info.mode & 0o777) !== 0o700)) ||
+            now - info.mtimeMs < handoffTtlMs)
+            continue;
+        const page = join(path, "index.html");
+        const pageInfo = await lstat(page).catch(() => undefined);
+        if (!pageInfo?.isFile() || pageInfo.isSymbolicLink() ||
+            (process.platform !== "win32" && (pageInfo.uid !== process.getuid?.() || (pageInfo.mode & 0o777) !== 0o600)))
+            continue;
+        const contents = await readFile(page, "utf8").catch(() => "");
+        if (!contents.startsWith(handoffMarker))
+            continue;
+        await unlink(page);
+        await rmdir(path).catch(error => {
+            if (error.code !== "ENOTEMPTY" && error.code !== "EEXIST")
+                throw error;
+        });
+    }
+}
+export async function createDashboardBrowserHandoff(value, directory = browserTempDirectory()) {
+    if (!isDashboardLaunchUrl(value))
+        throw new Error("Dashboard launch address is invalid.");
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await cleanupExpiredDashboardHandoffs(directory);
+    const handoffDirectory = await mkdtemp(join(directory, handoffPrefix));
+    const page = join(handoffDirectory, "index.html");
+    try {
+        if (process.platform !== "win32")
+            await chmod(handoffDirectory, 0o700);
+        const destination = JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026");
+        await writeFile(page, `${handoffMarker}\n<!doctype html><meta charset="utf-8"><script>location.replace(${destination})</script>`, { mode: 0o600 });
+        if (process.platform !== "win32")
+            await chmod(page, 0o600);
+        const cleanup = async () => {
+            await unlink(page).catch(error => { if (error.code !== "ENOENT")
+                throw error; });
+            await rmdir(handoffDirectory).catch(error => { if (error.code !== "ENOENT" && error.code !== "ENOTEMPTY")
+                throw error; });
+        };
+        const timer = setTimeout(() => { void cleanup().catch(() => undefined); }, handoffTtlMs).unref();
+        return { url: pathToFileURL(page).href, cleanup: async () => { clearTimeout(timer); await cleanup(); } };
+    }
+    catch (error) {
+        await rm(page, { force: true });
+        await rmdir(handoffDirectory).catch(() => undefined);
+        throw error;
+    }
+}
+async function openBrowser(url) {
+    const handoff = await createDashboardBrowserHandoff(url);
+    try {
+        const [command, ...args] = browserCommand(process.platform, handoff.url);
+        const browser = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+        await new Promise((resolve, reject) => {
+            // A browser helper can stay open while the browser itself runs.
+            const pending = setTimeout(resolve, 750);
+            browser.once("error", (error) => { clearTimeout(pending); reject(error); });
+            browser.once("exit", (code) => {
+                clearTimeout(pending);
+                if (code === 0)
+                    resolve();
+                else
+                    reject(new Error("Could not open the dashboard in the browser."));
+            });
+        });
+        browser.unref();
+    }
+    catch (error) {
+        await handoff.cleanup();
+        throw error;
+    }
 }
 function localUrl(child) {
     return new Promise((resolve, reject) => {
@@ -557,28 +730,77 @@ export function dashboardMode(args, hasIpc) {
         return "status";
     if (args.length === 1 && args[0] === "--open")
         return "open";
+    if (args.length === 1 && args[0] === "--open-control")
+        return "open-control";
+    if (args.length === 1 && args[0] === "--service")
+        return "service";
     if (args.length === 1 && args[0] === "--background" && hasIpc)
         return "background";
-    throw new Error("usage: dashboard.mjs [--status | --open]");
+    throw new Error("usage: dashboard.mjs [--status | --open | --open-control | --service]");
+}
+export async function startDashboardService(stateDirectory = dashboardServiceDirectory(), preferredPort = 43761, installationStateDirectory = dashboardInstallationStateDirectory()) {
+    const dashboard = await startDashboard({
+        persistent: true,
+        preferredPort,
+        stateDirectory: join(installationStateDirectory, "telemetry"),
+        installationStateDirectory,
+    });
+    const address = new URL(dashboard.url).origin;
+    const port = Number(new URL(address).port);
+    const transport = await startServiceTransport({
+        stateDirectory,
+        openDashboard: async () => `${address}/#launch-${dashboard.createLaunchCredential()}`,
+    }).catch(async (error) => { await dashboard.close(); throw error; });
+    await transport.publish(port).catch(async (error) => {
+        await transport.close().catch(() => undefined);
+        await dashboard.close();
+        throw error;
+    });
+    return {
+        port,
+        close: async () => {
+            try {
+                await transport.close();
+            }
+            finally {
+                await dashboard.close();
+            }
+        },
+    };
 }
 async function main() {
     const mode = dashboardMode(process.argv.slice(2), process.send !== undefined);
     if (mode === "status") {
         console.log(JSON.stringify({ collection: "automatic", retentionDays: readRetention() }));
     }
-    else if (mode === "open") {
-        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--background"], {
-            detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"],
-        });
+    else if (mode === "open" || mode === "open-control") {
+        let url;
         try {
-            const url = await localUrl(child);
-            await openBrowser(url);
+            url = await requestServiceOpen();
+        }
+        catch {
+            const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--background"], {
+                detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"],
+            });
+            try {
+                url = await localUrl(child);
+            }
+            catch (error) {
+                child.kill();
+                throw error;
+            }
             child.unref();
         }
-        catch (error) {
-            child.kill();
-            throw error;
-        }
+        const target = new URL(url);
+        target.searchParams.set("view", mode === "open" ? "analytics" : "overview");
+        await openBrowser(target.href);
+    }
+    else if (mode === "service") {
+        const service = await startDashboardService();
+        const stop = () => { void service.close().finally(() => process.exit()); };
+        process.once("SIGINT", stop);
+        process.once("SIGTERM", stop);
+        await new Promise(() => { });
     }
     else {
         const background = mode === "background";

@@ -1,6 +1,8 @@
 // @ts-check
 import { drawSkillInsights, drawAdoptionTrend, drawReferences, loadEvaluation } from "./skill-insights.js";
 import { drawHeatmap, heatLabel } from "./heatmap.js";
+import { renderInventory } from "./inventory-view.js";
+import { startVaultControls } from "./dashboard-vault.js";
 import { skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
 
 /** @typedef {import("./contracts.mjs").OverviewResponse} OverviewResponse */
@@ -11,7 +13,7 @@ import { skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isR
 
 /**
  * @typedef {{ document?: Document, location?: Location, fetch?: typeof globalThis.fetch,
- *   setInterval?: (handler: () => void, milliseconds: number) => number, clearInterval?: (timer: number) => void }} DashboardClientContext
+ *   token?: string, onInventory?: (inventory: import("./inventory-view.js").Inventory, callbacks: {onVaultChange: (tool: string, enabled: boolean) => void, onToolAction: (choice: import("./inventory-view.js").ToolChoice) => void, refreshInventory: () => Promise<void>}) => void, setInterval?: (handler: () => void, milliseconds: number) => number, clearInterval?: (timer: number) => void }} DashboardClientContext
  */
 
 /** @param {DashboardClientContext} [context] */
@@ -54,9 +56,34 @@ const formatDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const localTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const day = 86_400_000;
-const token = location.hash.slice(1);
+const token = context.token ?? location.hash.slice(1);
 const settings = dialog("settings");
 const detail = dialog("session-detail");
+const inventoryRoot = byId("inventory-tools");
+const reviewToolAction = startVaultControls({ api, byId, write, button, select, dialog, document, listen, refreshInventory: () => refreshInventory() });
+
+async function refreshInventory() {
+  const notice = byId("inventory-notice");
+  notice.classList.toggle("error", false);
+  notice.textContent = "Refreshing installation status…";
+  try {
+    const response = await api("/api/inventory", isInventoryResponse);
+    /** @param {string} tool @param {boolean} enabled */
+    const onVaultChange = (tool, enabled) => reviewToolAction({ tool, enabled });
+    if (context.onInventory) context.onInventory(response, { onVaultChange, onToolAction: reviewToolAction, refreshInventory });
+    else renderInventory(document, inventoryRoot, response, onVaultChange, reviewToolAction);
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error instanceof Error ? error.message : "Could not load installation status.";
+    notice.classList.toggle("error", true);
+  }
+}
+void refreshInventory();
+
+/** @param {unknown} value @returns {value is {agentkit:{version:string,source?:string},globalSelection:{features:string[],offered:string[]},tools:Array<{id:string,detected:boolean,enrolled:boolean,delivery:string|null,status?:string,features:Array<{id:string,status:string}>,version:{value:string,status:string}|null,runningVersion:{value:string,observedAt:number}|null}>}} */
+function isInventoryResponse(value) {
+  return value !== null && typeof value === "object" && "agentkit" in value && "tools" in value && Array.isArray(value.tools);
+}
 
 /** @type {OverviewResponse | undefined} */
 let overview;
@@ -114,13 +141,26 @@ function originsText(origins, reportsAgentSelections) {
 async function api(path, predicate, options = {}) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("Open the dashboard using its launch link.");
   const { headers, ...rest } = options;
-  const response = await fetch(path, { ...rest, headers: { authorization: `Bearer ${token}`, ...headers } });
+  let response;
+  try {
+    response = await fetch(path, { ...rest, headers: { authorization: `Bearer ${token}`, ...headers } });
+  } catch (error) {
+    if (rest.signal?.aborted || !(error instanceof TypeError)) throw error;
+    throw new Error("Can’t reach Agentkit Control. Reopen it from the Agentkit Control shortcut.", { cause: error });
+  }
+  if ((!rest.method || rest.method === "GET") && (response.status === 401 || response.status === 403)) {
+    throw new Error("This Control session expired. Reopen Agentkit Control from the shortcut.");
+  }
   /** @type {unknown} */
   const value = await response.json();
   if (!response.ok) {
     const message = value !== null && typeof value === "object" && !Array.isArray(value) &&
       "error" in value && typeof value.error === "string" ? value.error : `Request failed (${response.status}).`;
-    throw new Error(message);
+    const error = new Error(message);
+    if (value !== null && typeof value === "object" && "dreamRequired" in value && value.dreamRequired === true) {
+      Object.assign(error, { dreamRequired: true });
+    }
+    throw error;
   }
   if (!predicate(value)) throw new Error("The dashboard returned an invalid response.");
   return value;
@@ -445,7 +485,7 @@ function previewCutoff() {
   write("cutoff", cutoff ? `Saving this limit permanently deletes events recorded before ${cutoff}.` : "");
 }
 
-listen(button("refresh"), "click", () => { void refresh(); });
+listen(button("refresh"), "click", () => Promise.all([refresh(), refreshInventory()]));
 listen(button("clear-cell"), "click", () => { selectedCell = null; void refresh(0); });
 listen(byId("work-filter"), "change", () => { selectedCell = null; void refresh(0); });
 for (const [id, filter] of /** @type {const} */ ([["open-reads", "reads-only"], ["open-neither", "no-evidence"]])) {

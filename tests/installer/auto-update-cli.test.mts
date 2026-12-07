@@ -20,6 +20,22 @@ test("installer status carries an explicit automatic update choice", (t) => {
   assert.equal(existsSync(kit.state), false);
 });
 
+test("inventory prints read-only JSON and rejects installation options", (t) => {
+  const kit = installerFixture(t);
+  put(join(kit.repo, ".agentkit-package"), "agentkit\n");
+  const result = kit.invoke("--inventory");
+  assertSuccess(result);
+  const inventory = JSON.parse(result.stdout);
+  assert.ok(Array.isArray(inventory.tools));
+  assert.ok(Array.isArray(inventory.globalSelection.features));
+  assert.equal(existsSync(kit.state), false);
+
+  const conflict = kit.invoke("--inventory", "--plugins", "none");
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stderr, /--inventory does not accept --plugins/);
+  assert.equal(existsSync(kit.state), false);
+});
+
 test("a scheduled invocation exits cleanly when automatic updates are disabled", (t) => {
   const kit = installerFixture(t);
   assertSuccess(kit.invoke("--run-auto-update"));

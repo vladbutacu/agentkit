@@ -225,6 +225,7 @@ test("the staged plugin runs outside the development checkout with only operatio
           AGENTKIT_BROWSER_CHILD: browserChild,
           AGENTKIT_DASHBOARD_PID: join(temp, `dashboard-pid-${platform}`),
           AGENTKIT_TEST_PLATFORM: platform,
+          TMPDIR: temp, TEMP: temp, TMP: temp, LOCALAPPDATA: join(temp, "appdata"),
         },
       });
       assert.equal(launched.status, 0, `${platform} staged dashboard launcher should exit successfully: ${launched.stderr}`);
@@ -234,8 +235,13 @@ test("the staged plugin runs outside the development checkout with only operatio
       assert.equal(browserCommand, command);
       const urlText = browserArgs.at(-1) ?? "";
       assert.deepEqual(browserArgs.slice(0, -1), args);
-      const address = new URL(urlText);
-      assert.equal(address.protocol, "http:", "dashboard handoff should use HTTP");
+      const handoff = new URL(urlText);
+      assert.equal(handoff.protocol, "file:", "the browser should receive a private file path");
+      assert.equal(handoff.hash, "", "browser arguments must not contain credentials");
+      const html = readFileSync(fileURLToPath(handoff), "utf8");
+      const target = /location\.replace\(("(?:[^"\\]|\\.)*")\)/.exec(html)?.[1];
+      assert.ok(target, "the private page should redirect to the dashboard");
+      const address = new URL(JSON.parse(target));
       assert.equal(address.hostname, "127.0.0.1", "dashboard should bind to loopback");
       assert.match(address.port, /^\d+$/, "dashboard URL should contain an explicit port");
       assert.match(address.hash, /^#[a-f0-9]{64}$/, "dashboard URL should contain a 64-character token fragment");

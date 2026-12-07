@@ -9,10 +9,9 @@ Apply the gates relevant to the task. In CREATE and IMPROVE modes, material find
 
 ## Responsive
 
-- No unintended horizontal scrolling.
-- Hierarchy remains coherent around 390 px, 768–820 px, and 1440 px.
-- Controls remain reachable and comfortably tappable.
-- Long labels, realistic data, and dense states do not break layout. Inspect critical interactive states, including menus and dialogs, focus and hover, and empty, loading, and error states.
+- Inspect the intended viewport sizes. For a desktop-only surface, check a typical desktop window and a narrower supported window. Include touch and mobile checks when those targets are in scope.
+- Keep primary controls reachable as the window resizes. Contain horizontal scrolling to regions that need it, such as a wide table.
+- Check long labels, realistic data, and dense states. Inspect relevant interactive states, including menus, dialogs, focus and hover, and empty, loading, and error states.
 
 ## Accessibility
 
@@ -24,12 +23,12 @@ Apply the gates relevant to the task. In CREATE and IMPROVE modes, material find
 
 ## Visual quality
 
-- First-glance hierarchy is clear.
-- Typography, measure, weight, spacing, density, and alignment are intentional.
-- Repeated cards/pills/radii encode structure rather than acting as default decoration.
-- Random gradients, glows, shadows, eyebrow labels, and fade-up animations are not used as substitute personality.
-- When identity matters, at least one visual decision is specific to the product/subject.
-- Empty/loading/error states look deliberate.
+- On the first screen, identify the primary task and action. Check that heading weight, alignment, and placement give them priority over supporting metadata.
+- Inspect typography, measure, spacing, alignment, and density using actual content lengths. Related records should be easy to scan and compare.
+- Question each repeated panel, badge, and decorative effect. Remove it if it adds no information, grouping, or useful feedback. Preserve visual choices grounded in the brand or subject.
+- Empty, loading, and error states keep the user oriented and make the next available action clear.
+
+The rendered removal check draws on [MengTo’s No AI Design Slop](https://github.com/MengTo/Skills/blob/ce62413effcfca620acaa36b983bb97732c562b8/agent-skills/ui/no-ai-design-slop/SKILL.md).
 
 ## Interface copy
 

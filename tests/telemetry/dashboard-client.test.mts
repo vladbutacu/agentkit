@@ -49,8 +49,11 @@ class Element {
   disabled = false;
   hidden = false;
   open = false;
+  checked = false;
+  attributes: Record<string, string> = {};
   required = false;
   textContent = "";
+  type = "";
   children: unknown[] = [];
 
   get value(): string { return this.currentValue; }
@@ -63,7 +66,8 @@ class Element {
     if (selector !== "[data-close]" && selector !== '[value="agent"]') throw new Error(`Unexpected selector: ${selector}`);
     return new Element();
   }
-  setAttribute(): void {}
+  setAttribute(name: string, value: string): void { this.attributes[name] = value; }
+  focus(): void {}
   append(...children: unknown[]): void { this.children.push(...children); }
   replaceChildren(...children: unknown[]): void { this.children = children; }
   contains(): boolean { return false; }
@@ -110,6 +114,7 @@ test("served dashboard controls use the authenticated settings endpoint and igno
   assert.match(html, /id="retention-days"[^>]*max="9007199254740991"/);
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
   const elements = new Map<string, Element>();
+  const createdElements: Element[] = [];
   const get = (id: string) => {
     if (!ids.has(id)) throw new Error(`Dashboard references missing control id: ${id}`);
     const existing = elements.get(id);
@@ -120,8 +125,27 @@ test("served dashboard controls use the authenticated settings endpoint and igno
   };
   let firstSettingsRead: ((response: Response) => void) | undefined;
   let reads = 0;
+  let inventoryReads = 0;
+  let planReads = 0;
+  let requestedPlan: unknown;
+  let applyReads = 0;
   let malformedSettings = false;
+  let overviewOffline = true;
   const fetch = async (path: string, options: RequestInit = {}) => {
+    if (path.startsWith("/api/overview?") && overviewOffline) throw new TypeError("NetworkError when attempting to fetch resource.");
+    if (path === "/api/inventory") {
+      inventoryReads++;
+      if (inventoryReads === 1) return { ok: false, status: 500, json: async () => ({ error: "Inventory unavailable" }) } as Response;
+      return { ok: true, status: 200, json: async () => ({ agentkit: { version: "0.26.0" }, globalSelection: { features: [], offered: [] }, tools: [{ id: "claude", detected: true, enrolled: true, delivery: "plugin", actions: [{ id: "repair" }], features: [{ id: "obsidian", status: "enabled" }], version: null, runningVersion: null }] }) } as Response;
+    }
+    if (path === "/api/plan") {
+      requestedPlan = JSON.parse(String(options.body));
+      if ((requestedPlan as { action?: string }).action === "repair") return { ok: true, status: 200, json: async () => ({ id: "plan-2", revision: "rev-2", choice: requestedPlan, expiresAt: Date.now() + 60_000, warnings: ["Open a new Claude Code session afterward."] }) } as Response;
+      if (++planReads === 1) return { ok: false, status: 409, json: async () => ({ error: "Choose what happens to the nightly dream.", dreamRequired: true }) } as Response;
+      return { ok: true, status: 200, json: async () => ({ id: "plan-1", revision: "rev-1", choice: { tool: "claude", enabled: false, dream: "none" }, expiresAt: Date.now() + 60_000 }) } as Response;
+    }
+    if (path === "/api/apply") { applyReads++; return { ok: true, status: 200, json: async () => ({ id: "job-1", status: "queued" }) } as Response; }
+    if (path === "/api/jobs/job-1") return { ok: true, status: 200, json: async () => ({ id: "job-1", status: "succeeded" }) } as Response;
     if (path === "/api/settings" && malformedSettings) {
       return { ok: true, status: 200, json: async () => ({ retentionDays: "invalid" }) } as Response;
     }
@@ -134,11 +158,53 @@ test("served dashboard controls use the authenticated settings endpoint and igno
     hidden: false,
     activeElement: null,
     getElementById: get,
-    createElement: () => new Element(),
+    createElement: () => { const element = new Element(); createdElements.push(element); return element; },
+    createElementNS: () => new Element(),
+    createTextNode: () => new Element(),
     createDocumentFragment: () => new Element(),
     addEventListener() {},
   };
+  get("range").value = "30";
   t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(get("inventory-notice").textContent, "Inventory unavailable");
+  assert.match(get("notice").textContent, /Can’t reach Agentkit Control.*shortcut/);
+  overviewOffline = false;
+  await get("refresh").emit("click");
+  assert.equal(inventoryReads, 2);
+  assert.equal(get("inventory-notice").textContent, "");
+  assert.equal(get("notice").textContent, "");
+  const vaultToggle = createdElements.find((element) => element.type === "checkbox");
+  assert.ok(vaultToggle);
+  vaultToggle.checked = false;
+  await vaultToggle.emit("change");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(get("vault-review").open, true);
+  assert.equal(get("vault-dream-field").hidden, false);
+  assert.equal(get("vault-review-apply").disabled, true);
+  assert.match(get("vault-review-summary").textContent, /Disable Vault for Claude Code/);
+  get("vault-dream-choice").value = "none";
+  await get("vault-dream-preview").emit("click");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(get("vault-review-apply").disabled, false);
+  assert.match(get("vault-review-choice").textContent, /Nightly dream: stopped/);
+  await get("vault-review-apply").emit("click");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(get("vault-job-status").textContent, /completed/i);
+  assert.equal(get("vault-review-apply").disabled, true);
+  await get("vault-review-apply").emit("click");
+  assert.equal(applyReads, 1);
+  get("vault-review").close();
+  const repair = createdElements.find((element) => element.textContent === "Repair Agentkit");
+  assert.ok(repair);
+  await repair.emit("click");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(requestedPlan, { tool: "claude", action: "repair" });
+  assert.match(get("vault-review-summary").textContent, /Repair Agentkit for Claude Code/);
+  assert.match(get("vault-review-choice").textContent, /Restores Agentkit's managed integration/);
+  assert.match(get("vault-review-choice").textContent, /Open a new Claude Code session afterward/);
+  assert.equal(applyReads, 1);
+  get("vault-review").close();
   malformedSettings = true;
   await get("settings-open").emit("click");
   assert.match(get("settings-status").textContent, /invalid response/i);

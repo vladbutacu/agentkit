@@ -1,4 +1,6 @@
 import { startDashboardClient } from "./dashboard-client.js";
+import { startControlUi } from "./control-ui.js";
+import { exchangeDashboardCredential } from "./session-token.js";
 
 const theme = document.querySelector("select#theme");
 if (theme instanceof HTMLSelectElement) {
@@ -19,4 +21,17 @@ if (theme instanceof HTMLSelectElement) {
   });
 }
 
-startDashboardClient();
+const legacyToken = /^#[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(1) : undefined;
+void exchangeDashboardCredential().then(exchangeToken => {
+  const token = exchangeToken ?? legacyToken;
+  if (!token) throw new Error("Open Agentkit Control from its operating system shortcut.");
+  if (legacyToken) history.replaceState(history.state, "", `${location.pathname}${location.search}`);
+  const onInventory = startControlUi(token, legacyToken ? "analytics" : "overview");
+  startDashboardClient({ token, onInventory });
+}).catch(error => {
+  const notice = document.querySelector("#control-auth-status");
+  if (notice) {
+    notice.textContent = error instanceof Error ? error.message : "Could not authenticate the dashboard launch.";
+    notice.classList.add("error");
+  }
+});

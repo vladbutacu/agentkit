@@ -6,7 +6,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { cleanupAfterFailure, isRecord } from "../runtime/value.mjs";
 import { isSessionReview, type SessionReview, hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp, type Host, type TelemetryEvent } from "./contracts.mts";
 
-type Filters = { since?: number; until?: number; host?: Host; session?: string; descending?: boolean };
+type Filters = { since?: number; until?: number; host?: Host; session?: string; kind?: TelemetryEvent["kind"]; descending?: boolean };
 type EventRow = Pick<TelemetryEvent, "at" | "host" | "session" | "kind"> & {
   [K in Exclude<keyof TelemetryEvent, "at" | "host" | "session" | "kind">]-?: NonNullable<TelemetryEvent[K]> | null;
 };
@@ -225,6 +225,7 @@ export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): 
     ["at < ?", filters.until],
     ["host = ?", filters.host],
     ["session = ?", filters.session],
+    ["kind = ?", filters.kind],
     ["at >= ?", retention === null ? undefined : Math.max(0, Date.now() - retention * day)],
   ] as const;
   const where: string[] = [];

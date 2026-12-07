@@ -11,7 +11,8 @@ import {
   type CodexSubagentPreferences,
 } from "./subagent-preferences.mts";
 import type { InstructionMode } from "./instructions.mts";
-import type { InstallPaths, Tool } from "./paths.mts";
+import { isTool, type InstallPaths, type Tool } from "./paths.mts";
+import { readVaultProfiles, vaultEvidence } from "./vault-profile.mts";
 
 type Option = { value: string; label: string };
 type QuestionStep = "tools" | "delivery" | "plugins" | "auto_update" | "dream_tool" | "dream_model" |
@@ -97,8 +98,13 @@ export async function nextStep(
 
   flags.push("--tools", answers.tools, "--delivery", answers.delivery);
   if (answers.refreshNative) flags.push("--refresh-native");
-  if (answers.dream && answers.dream.runner !== "none" && !selected.has("obsidian")) {
-    throw new Error("Dream options require the Obsidian plugin. Include obsidian in --plugins or remove dream options.");
+  const selectedTools = answers.tools.split(",").filter(isTool);
+  const profiles = readVaultProfiles(paths.state, selectedTools, [...selected], vaultEvidence(paths, selectedTools));
+  if (answers.plugins !== undefined) for (const tool of selectedTools) profiles[tool] = selected.has("obsidian");
+  const hasVault = Object.values(profiles).some(Boolean);
+  if (answers.dream && answers.dream.runner !== "none" && !hasVault) throw new Error("Dream options require Vault in at least one selected tool.");
+  if ((answers.dream?.runner === "codex" || answers.dream?.runner === "claude") && profiles[answers.dream.runner] === false) {
+    throw new Error("The nightly Vault dream runner cannot use a tool with Vault explicitly disabled.");
   }
   if (answers.autoUpdate == null) {
     const savedUpdate = updateScheduleChoice(paths);
@@ -110,7 +116,7 @@ export async function nextStep(
       [option("automatic", "install daily release updates"), option("manual", "update manually")], "--update-mode");
   } else flags.push(answers.autoUpdate ? "--auto-update" : "--no-auto-update");
 
-  if (selected.has("obsidian")) {
+  if (hasVault) {
     if (answers.dream) {
       const step = dreamSteps(answers.dream, available);
       if (!Array.isArray(step)) return step;
