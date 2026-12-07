@@ -16,4 +16,4 @@ Keeps the vault healthy as it grows and proposes how its conventions should chan
    Run the duplicates, contradictions and convention-drift checks through the `blind-reviewer` subagent. Give it the vault as the artifact, those three checks as its scope, and the vault's `AGENTS.md` as its rubric, so the whole-vault read stays out of this context. When the subagent is not installed, run the checks yourself.
    Done when every check has run and each finding names its notes.
 3. Report the findings grouped by fix, each with the change you propose. Changes to `AGENTS.md`, merges, deletions, renames and edits to the owner's notes are proposals: write each to `00 Inbox/` from `90 System/Templates/Proposal.md`, with each `{{date}}` replaced by today's date (`YYYY-MM-DD`) and `description` set, when you will not be in the conversation to ask.
-4. Apply the fixes the user approves, following the vault's `AGENTS.md`. Append a `lint` entry to `90 System/log.md` and commit as the vault's `AGENTS.md` describes, with the message `lint: <summary>`.
+4. Apply the fixes the user approves, following the vault's `AGENTS.md`. Append a `lint` entry to `90 System/log.md`.

@@ -33,6 +33,7 @@ export const runtimeArtifacts: readonly (readonly [string, string, boolean?, str
   ["features/obsidian/scripts/vault.mjs", "features/obsidian/scripts/vault.mjs"],
   ["features/obsidian/scripts/vault-sessions.mjs", "features/obsidian/scripts/vault-sessions.mjs"],
   ["features/obsidian/scripts/vault-dream.mjs", "features/obsidian/scripts/vault-dream.mjs"],
+  ["features/obsidian/scripts/vault-publication.mjs", "features/obsidian/scripts/vault-publication.mjs"],
   ["features/obsidian/scripts/vault-prune.mjs", "features/obsidian/scripts/vault-prune.mjs"],
 ];
 

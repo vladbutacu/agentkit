@@ -73,7 +73,7 @@ export function archive(root, note, today, reason) {
     unlinkSync(note);
     return target;
 }
-export function applyApproved(root, protectedPaths = new Set()) {
+export function applyApproved(root, protectedPaths = new Set(), recorded) {
     const touched = new Set();
     for (const proposal of matchingFiles(join(root, INBOX), "*.md").sort()) {
         const meta = properties(proposal);
@@ -95,8 +95,10 @@ export function applyApproved(root, protectedPaths = new Set()) {
             throw error;
         }
         unlinkSync(proposal);
-        for (const path of [proposal, note, moved])
-            touched.add(posix(root, path));
+        const paths = [proposal, note, moved].map((path) => posix(root, path));
+        for (const path of paths)
+            touched.add(path);
+        recorded?.(paths);
     }
     return touched;
 }

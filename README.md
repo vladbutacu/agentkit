@@ -196,7 +196,7 @@ The vault is a separate Git repository of Markdown files, at `~/knowledge` unles
 | `30 Clippings/` and `40 Daily/` | Sources and daily notes that agents leave alone |
 | `90 System/` | Templates, views, attachments, agent log, and archives |
 
-The nightly dream reads digests from Claude Code, Codex, and Kiro, applies approved changes, files missed notes, and commits. The OS scheduler starts it and each run uses the selected model's credits. Choose `claude`, `codex`, `opencode`, `kilo`, `kiro-cli`, or `cursor`. A custom headless command receives the prompt through `{prompt}` or as its last argument. The log is `~/.local/state/agentkit/vault/dream.log`. See [vault setup](features/obsidian/vault/references/vault-setup.md) and [dream behavior](features/obsidian/vault/references/vault-dream.md).
+The nightly dream reads digests from Claude Code, Codex, and Kiro, applies approved changes and files missed notes. The OS scheduler starts it and each run uses the selected model's credits. Choose `claude`, `codex`, `opencode`, `kilo`, `kiro-cli`, or `cursor`. A custom headless command receives the prompt through `{prompt}` or as its last argument. The log is `~/.local/state/agentkit/vault/dream.log`. See [vault setup](features/obsidian/vault/references/vault-setup.md) and [dream behavior](features/obsidian/vault/references/vault-dream.md).
 
 </details>
 

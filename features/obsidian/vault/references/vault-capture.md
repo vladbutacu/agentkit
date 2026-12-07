@@ -15,7 +15,7 @@ Files knowledge into the Obsidian vault so it compounds: each capture updates th
    - A change the vault's `AGENTS.md` reserves for the user becomes a proposal in `00 Inbox/` from `90 System/Templates/Proposal.md`, with each `{{date}}` replaced by today's date (`YYYY-MM-DD`) and `description` set.
    - Link first mentions both ways: the new note to related notes, and related notes back to it.
    - Create the category note in `20 Categories/` from `90 System/Templates/Category.md` when you introduce a category, with each `{{date}}` replaced by today's date (`YYYY-MM-DD`) and `description` set.
-5. Append the entry to `90 System/log.md` and commit as the vault's `AGENTS.md` describes.
+5. Append the entry to `90 System/log.md`.
 6. Report the notes created and updated as absolute paths, and say which wait in `00 Inbox/` for the user.
 
 Done when you chose NOOP and named the failed condition, or each new fact sits in exactly one note and every note you created has a description, a category and a link to or from an existing note.
