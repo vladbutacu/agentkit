@@ -597,13 +597,12 @@ import { join as join5 } from "node:path";
 // .typescript-build/hooks/runtime/tool-paths.mjs
 import { existsSync, realpathSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, parse, resolve, sep } from "node:path";
+import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 // .typescript-build/hooks/runtime/process.mjs
 var import_cross_spawn = __toESM(require_cross_spawn(), 1);
 
 // .typescript-build/hooks/runtime/tool-paths.mjs
-import { relative } from "node:path";
 function resolved(path) {
   try {
     return realpathSync(path);
@@ -632,7 +631,7 @@ function vibeHome(home, value) {
     return resolve(home + value.slice(1));
   return resolve(value);
 }
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"];
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"];
 function installPaths(repo) {
   const home = homedir();
   const env = process.env;
@@ -651,7 +650,8 @@ function installPaths(repo) {
     cursor: join(home, ".cursor"),
     kilo: join(home, ".kilo"),
     opencode: join(config, "opencode"),
-    vibe
+    vibe,
+    freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
@@ -777,14 +777,11 @@ function readVaultProfiles(state, selected, legacyFeatures, evidence = {}) {
   const saved = existsSync3(path) ? record(path).tools : void 0;
   const existing = saved !== null && typeof saved === "object" ? saved : {};
   const enabled = legacyFeatures.includes("obsidian");
-  const profiles = Object.fromEntries(Object.entries(existing).filter(([tool, value]) => isKnownTool(tool) && typeof value === "boolean"));
+  const profiles = Object.fromEntries(Object.entries(existing).filter(([tool, value]) => isTool(tool) && typeof value === "boolean"));
   for (const tool of selected)
     if (profiles[tool] === void 0)
       profiles[tool] = evidence[tool] ?? enabled;
   return profiles;
-}
-function isKnownTool(tool) {
-  return ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"].includes(tool);
 }
 function vaultEvidence(paths, selected) {
   const evidence = {};
@@ -810,7 +807,7 @@ function assertVaultToolRemovalSafe(paths, tool) {
   const schedule = readJson(join4(paths.state, "dream-schedule.json"));
   const runner = isRecord(schedule.config) && typeof schedule.config.runner === "string" ? schedule.config.runner : "none";
   const delivery = readJson(join4(paths.state, "delivery.json")).resolved;
-  const enrolled = delivery !== null && typeof delivery === "object" ? Object.keys(delivery).filter(isKnownTool) : [];
+  const enrolled = delivery !== null && typeof delivery === "object" ? Object.keys(delivery).filter(isTool) : [];
   const savedPlugins = readJson(join4(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value) => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
@@ -862,7 +859,7 @@ function actionRevision(paths, choice) {
 function vaultRevision(paths, choice) {
   const home = paths.tools[choice.tool];
   const stateFiles = ["installation.json", "delivery.json", "plugins.json", "vault-profiles.json", "dream.json", "dream-schedule.json", "dream-runner.json"];
-  const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"] : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"] : choice.tool === "vibe" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
+  const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"] : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"] : choice.tool === "vibe" || choice.tool === "freehand" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
   const watched = [
     join5(paths.repo, ".codex-plugin", "plugin.json"),
     ...stateFiles.map((name) => join5(paths.state, name)),
@@ -986,7 +983,7 @@ function createInstallerPlan(context, choice) {
   }
   const warnings = choice.tool === "kiro-cli" || choice.tool === "kiro-ide" ? ["Kiro CLI and Kiro IDE discover Agentkit skills from the same directory. This change can affect both."] : void 0;
   if (choice.action === "remove") {
-    if (choice.tool === "codex" || choice.tool === "claude" || choice.tool === "cursor" || choice.tool === "crew" || choice.tool === "kilo" || choice.tool === "opencode" || choice.tool === "vibe") {
+    if (choice.tool === "codex" || choice.tool === "claude" || choice.tool === "cursor" || choice.tool === "crew" || choice.tool === "kilo" || choice.tool === "opencode" || choice.tool === "vibe" || choice.tool === "freehand") {
       context.removalSafe?.(choice.tool);
     }
   }

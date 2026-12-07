@@ -154,7 +154,7 @@ if (import.meta.main) {
     throw new Error("Invalid Control update worker arguments.");
   }
   const environment = readControlRecord(join(directory, "environment.json"));
-  for (const key of ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "VIBE_HOME",
+  for (const key of ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "VIBE_HOME", "FREEHAND_HOME",
     "LOCALAPPDATA", "KIRO_HOME", "KIRO_AGENT_CONFIG_DIR"]) {
     const value = environment[key];
     if (typeof value === "string" && isAbsolute(value)) process.env[key] = value;

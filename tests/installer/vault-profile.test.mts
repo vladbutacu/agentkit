@@ -75,7 +75,7 @@ test("Crew Vault changes only its configured feature root", (t) => {
   assert.deepEqual(JSON.parse(readFileSync(join(crew, "config.json"), "utf8")).skills.extra_paths, extra);
 });
 
-test("Kilo, OpenCode and Vibe Vault choices verify their separate skill projections", (t) => {
+test("Kilo, OpenCode, Vibe and Freehand Vault choices verify their separate skill projections", (t) => {
   const root = mkdtempSync(join(tmpdir(), "agentkit other host vault "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repo = join(root, "release");
@@ -85,23 +85,32 @@ test("Kilo, OpenCode and Vibe Vault choices verify their separate skill projecti
   mkdirSync(state, { recursive: true });
   writeFileSync(join(repo, "features", "obsidian", "vault", "SKILL.md"), "vault");
   writeFileSync(join(repo, "instructions", "global.md"), "shared rules\n");
-  writeFileSync(join(state, "delivery.json"), JSON.stringify({ complete: true, resolved: { kilo: "links", opencode: "links", vibe: "links" } }));
+  const selected = ["kilo", "opencode", "vibe", "freehand"] as const;
+  writeFileSync(join(state, "delivery.json"), JSON.stringify({
+    complete: true, resolved: Object.fromEntries(selected.map(tool => [tool, "links"])),
+  }));
   const base = installPaths(repo);
   const tools = {
     ...base.tools,
-    kilo: join(root, "kilo"), opencode: join(root, "opencode"), vibe: join(root, "vibe"),
+    kilo: join(root, "kilo"), opencode: join(root, "opencode"), vibe: join(root, "vibe"), freehand: join(root, "freehand"),
   };
-  for (const host of Object.values(tools).slice(-3)) mkdirSync(host, { recursive: true });
-  writeFileSync(join(tools.vibe, "AGENTS.md"), "My Vibe notes\n");
+  for (const tool of selected) mkdirSync(tools[tool], { recursive: true });
+  for (const tool of ["vibe", "freehand"] as const) writeFileSync(join(tools[tool], "AGENTS.md"), "Personal notes\n");
   const paths = { ...base, state, tools };
-  for (const tool of ["kilo", "opencode", "vibe"] as const) {
+  for (const tool of selected) {
     applyVaultChoice(paths, { tool, enabled: true });
     assert.equal(vaultEvidence(paths, [tool])[tool], true);
+    assert.equal(readVaultProfiles(state, [tool], [])[tool], true);
+    if (tool === "vibe" || tool === "freehand") assert.match(readFileSync(join(tools[tool], "AGENTS.md"), "utf8"), /vault-recall/);
     applyVaultChoice(paths, { tool, enabled: false });
     assert.equal(vaultEvidence(paths, [tool])[tool], undefined);
   }
-  assert.match(readFileSync(join(tools.vibe, "AGENTS.md"), "utf8"), /My Vibe notes/);
-  assert.doesNotMatch(readFileSync(join(tools.vibe, "AGENTS.md"), "utf8"), /vault-recall/);
+  for (const tool of ["vibe", "freehand"] as const) {
+    const instructions = readFileSync(join(tools[tool], "AGENTS.md"), "utf8");
+    assert.match(instructions, /Personal notes/);
+    assert.match(instructions, /shared rules/);
+    assert.doesNotMatch(instructions, /vault-recall/);
+  }
 });
 
 test("schedule recovery restores a completed transition after a later local write fails", (t) => {

@@ -27,7 +27,8 @@ test("inventory view identifies tools and wires a scoped Vault control", () => {
     tools: [{ id: "claude", detected: true, enrolled: true, delivery: "plugin", features: [
       { id: "obsidian", status: "unknown" },
     ], version: { value: "0.25.0", status: "outdated" }, runningVersion: { value: "0.24.0", observedAt: 1 } },
-      { id: "kiro-cli", detected: true, enrolled: false, delivery: null, features: [], version: null, runningVersion: null }],
+      { id: "kiro-cli", detected: true, enrolled: false, delivery: null, features: [], version: null, runningVersion: null },
+      { id: "freehand", detected: true, enrolled: false, delivery: null, features: [], version: null, runningVersion: null }],
   }, (tool, enabled) => { choice = `${tool}:${enabled}`; });
   const content = JSON.stringify(root);
   assert.match(content, /Claude Code/);
@@ -37,6 +38,7 @@ test("inventory view identifies tools and wires a scoped Vault control", () => {
   assert.match(content, /Last observed version 0\.24\.0/);
   assert.match(content, /Agentkit release 0\.26\.0/);
   assert.match(content, /Kiro CLI/);
+  assert.match(content, /Freehand/);
   const toggle = created.find((node) => node.type === "checkbox");
   assert.ok(toggle);
   assert.equal(toggle.checked, false);

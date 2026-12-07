@@ -4,7 +4,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { test, type TestContext } from "node:test";
 import { dashboardServiceDirectory, startServiceTransport } from "../../hooks/telemetry/service-transport.mts";
@@ -218,7 +218,7 @@ globalThis.fetch = async (target) => {
   mkdirSync(cache);
   const cli = join(cache, "agentkit-control.mjs");
   copyFileSync(new URL("../../packages/agentkit-control/bin/agentkit-control.mjs", import.meta.url), cli);
-  await run(process.execPath, ["--import", preload, cli, "--start-at-login"], { env, timeout: 15_000 });
+  await run(process.execPath, ["--import", pathToFileURL(preload).href, cli, "--start-at-login"], { env, timeout: 15_000 });
   const launcher = join(state, "agentkit", "control-service", "launcher.mjs");
   assert.match(readFileSync(log, "utf8"), /control-service\/launcher\.mjs/);
   rmSync(cache, { recursive: true });

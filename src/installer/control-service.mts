@@ -6,7 +6,7 @@ import { controlTaskXml } from "./control-task-xml.mts";
 import { resolved } from "./files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { assertDashboardServiceStopped, dashboardServiceDirectory, removeDashboardServiceState } from "../../hooks/telemetry/service-transport.mts";
-import type { InstallPaths } from "./paths.mts";
+import { profileEnvironment, type InstallPaths } from "./paths.mts";
 import type { Command } from "./schedule.mts";
 
 export type ControlServiceAction = "install" | "status" | "stop" | "remove" | "repair";
@@ -161,7 +161,7 @@ function prepare(paths: InstallPaths, definition: ControlServiceDefinition, pres
   mkdirSync(definition.directory, { recursive: true, mode: 0o700 });
   chmodSync(definition.directory, 0o700);
   const environment: Record<string, string> = { XDG_STATE_HOME: dirname(paths.state), XDG_CONFIG_HOME: paths.config, XDG_DATA_HOME: dirname(paths.data),
-    CODEX_HOME: paths.tools.codex, CLAUDE_CONFIG_DIR: paths.tools.claude, VIBE_HOME: paths.tools.vibe,
+    CODEX_HOME: paths.tools.codex, CLAUDE_CONFIG_DIR: paths.tools.claude, ...profileEnvironment(paths),
     LOCALAPPDATA: process.env.LOCALAPPDATA ?? join(paths.home, "AppData", "Local") };
   const old = readRecord(definition);
   if (old && (old.owner !== marker || old.id !== definition.id || old.platform !== definition.platform)) {

@@ -60,7 +60,7 @@ function vaultRevision(paths: InstallPaths, choice: VaultChoice): string {
   const stateFiles = ["installation.json", "delivery.json", "plugins.json", "vault-profiles.json", "dream.json", "dream-schedule.json", "dream-runner.json"];
   const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"]
     : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"]
-    : choice.tool === "vibe" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
+    : choice.tool === "vibe" || choice.tool === "freehand" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
   const watched = [
     join(paths.repo, ".codex-plugin", "plugin.json"),
     ...stateFiles.map((name) => join(paths.state, name)),
@@ -179,7 +179,7 @@ export function createInstallerPlan(context: Context, choice: InstallerChoice): 
     ? ["Kiro CLI and Kiro IDE discover Agentkit skills from the same directory. This change can affect both."] : undefined;
   if (choice.action === "remove") {
     if (choice.tool === "codex" || choice.tool === "claude" || choice.tool === "cursor" || choice.tool === "crew" ||
-        choice.tool === "kilo" || choice.tool === "opencode" || choice.tool === "vibe") {
+        choice.tool === "kilo" || choice.tool === "opencode" || choice.tool === "vibe" || choice.tool === "freehand") {
       context.removalSafe?.(choice.tool);
     }
   }

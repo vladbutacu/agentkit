@@ -5,6 +5,10 @@ import { detectTools, installPaths, isTool, tools, type InstallPaths, type Tool 
 export { detectTools, installPaths, isTool, tools };
 export type { InstallPaths, Tool };
 
+export function profileEnvironment({ tools }: InstallPaths) {
+  return { VIBE_HOME: tools.vibe, FREEHAND_HOME: tools.freehand };
+}
+
 export function validToolSelection(value: unknown): value is Tool[] {
   return Array.isArray(value) && value.length > 0 && value.every(isTool) && new Set(value).size === value.length;
 }
@@ -21,4 +25,4 @@ export function requirePermanentSource({ repo, home }: InstallPaths): void {
   }
 }
 
-export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe"]);
+export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe", "freehand"]);

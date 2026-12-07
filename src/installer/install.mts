@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { queueScheduledControlUpdate } from "./updates/control-update-jobs.mts";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -26,7 +25,8 @@ import { syncKiloEngineeringHooks } from "./hosts/kilo/hooks.mts";
 import { readInstallationInventory } from "../../hooks/telemetry/inventory.mts";
 import { installKiro, uninstallKiro } from "./hosts/kiro/installation.mts";
 import { syncCrew } from "./hosts/kiro/settings.mts";
-import { installPaths, isTool, requirePermanentSource, type InstallPaths, type Tool } from "./paths.mts";
+import { installPaths, isTool, profileEnvironment, requirePermanentSource, sharedReaders, type InstallPaths, type Tool } from "./paths.mts";
+import { queueScheduledControlUpdate } from "./updates/control-update-jobs.mts";
 import { checkForUpdate } from "./updates/notice.mts";
 import { exactTag } from "./updates/releases.mts";
 import { assertVaultScheduleOwnership, availableRunners, syncVaultSchedule } from "./schedule.mts";
@@ -71,12 +71,6 @@ async function withWriterLock<T>(state: string, operation: () => Promise<T> | T,
   try { return await operation(); } finally { lock.release(); }
 }
 
-function instructionHostRoot(paths: InstallPaths, path: string): string {
-  if (path === join(paths.tools.codex, "AGENTS.md")) return paths.tools.codex;
-  if (path === join(paths.tools.vibe, "AGENTS.md")) return paths.tools.vibe;
-  return paths.tools.claude;
-}
-
 async function install(
   paths: InstallPaths, writer: InstallerFiles, selected: Set<Tool>,
   answers: { plugins?: string; mode?: InstructionMode; dream?: DreamAnswer; delivery?: Preference; refreshNative?: boolean; autoUpdate?: boolean;
@@ -108,8 +102,7 @@ async function install(
       if (answers.dream?.runner === "codex" || answers.dream?.runner === "claude") {
         if (profiles[answers.dream.runner] === false) throw new Error("The nightly Vault dream runner cannot use a tool with Vault explicitly disabled.");
       }
-      const modes = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt,
-        (path) => instructionHostRoot(paths, path));
+      const modes = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, dirname);
       const dream = hasVault
         ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt)
         : { runner: "none" as const };
@@ -152,7 +145,6 @@ async function install(
       if (item.opencode) upstreams[name] = join(source, item.opencode);
     }
   }
-  const own = { ...skills(join(paths.repo, "skills")), ...features };
   const featureSkillsFor = (tool: Tool) => {
     const available = { ...features };
     if (!vaultProfiles[tool]) delete available.vault;
@@ -165,7 +157,7 @@ async function install(
   if (selected.has("claude")) syncClaudeSettings(writer, paths, ownSkillsFor("claude"), true, modes.claude === "links", Boolean(answers.refreshNative));
   if (deliveryTools.has("codex")) syncCodexHooks(writer, paths, modes.codex === "links", legacy);
   for (const [path, body] of instructions) {
-    const hostRoot = instructionHostRoot(paths, path);
+    const hostRoot = dirname(path);
     syncInstructions(writer, path, rulesPath(paths), body, choices.modes.get(path) ?? "keep", formerRules(paths), hostRoot);
   }
   for (const tool of ["codex", "claude"] as const) {
@@ -197,8 +189,8 @@ async function install(
     writer.syncManagedTargets(join(paths.tools.opencode, "skills"), { ...ownSkillsFor("opencode"), ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
-  if (deliveryTools.has("vibe")) {
-    writer.syncManagedTargets(join(paths.tools.vibe, "skills"), { ...ownSkillsFor("vibe"), ...allPluginSkills });
+  for (const tool of ["vibe", "freehand"] as const) {
+    if (deliveryTools.has(tool)) writer.syncManagedTargets(join(paths.tools[tool], "skills"), { ...ownSkillsFor(tool), ...allPluginSkills });
   }
   if (!answers.scoped) writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
@@ -227,7 +219,7 @@ async function install(
 function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe"] as const)
+  const roots = [legacySharedSkills(paths), ...(["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe", "freehand"] as const)
     .map((tool) => join(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
@@ -235,7 +227,9 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   }
   removeInstructions(writer, join(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
   removeInstructions(writer, join(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
-  removeInstructions(writer, join(paths.tools.vibe, "AGENTS.md"), formerRules(paths), paths.tools.vibe);
+  for (const tool of ["vibe", "freehand"] as const) {
+    removeInstructions(writer, join(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
+  }
   uninstallKiro(writer, paths);
   const legacy = legacyPythonLauncher(paths);
   syncCodexHooks(writer, paths, false, legacy);
@@ -275,8 +269,8 @@ function removeTool(paths: InstallPaths, writer: InstallerFiles, tool: Tool): vo
   } else if (tool === "claude") {
     removeInstructions(writer, join(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
     syncClaudeSettings(writer, paths, {}, false, false, true);
-  } else if (tool === "vibe") {
-    removeInstructions(writer, join(paths.tools.vibe, "AGENTS.md"), formerRules(paths), paths.tools.vibe);
+  } else if (tool === "vibe" || tool === "freehand") {
+    removeInstructions(writer, join(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
   } else if (tool === "cursor") {
     uninstallCursor(writer, paths);
   } else if (tool === "kiro-cli" || tool === "kiro-ide") {
@@ -297,7 +291,7 @@ function removeTool(paths: InstallPaths, writer: InstallerFiles, tool: Tool): vo
   }
   removeDeliveryTool(writer, paths, tool);
   const remaining = installedDeliveryTools(paths);
-  if (!remaining.some((entry) => ["codex", "cursor", "kilo", "opencode", "vibe"].includes(entry))) {
+  if (!remaining.some((entry) => sharedReaders.has(entry))) {
     const shared = legacySharedSkills(paths);
     if (statSync(shared, { throwIfNoEntry: false })?.isDirectory()) {
       for (const name of readdirSync(shared).sort()) writer.removeOwned(join(shared, name));
@@ -421,10 +415,10 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
       if (!updateScheduleEnabled(paths)) return 0;
       if (recovery === undefined && await queueScheduledControlUpdate({ repo: paths.repo, state: paths.state })) return 0;
       return await update(paths.repo, { automatic: true, archive: recovery !== undefined, state: paths.state,
-        vibeHome: paths.tools.vibe, loadTools: () => installedDeliveryTools(paths) });
+        profiles: profileEnvironment(paths), loadTools: () => installedDeliveryTools(paths) });
     }
     if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state,
-      tools: installedDeliveryTools(paths), vibeHome: paths.tools.vibe });
+      tools: installedDeliveryTools(paths), profiles: profileEnvironment(paths) });
     if (values["check-update"]) {
       const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
       if (message) console.log(message);
@@ -465,7 +459,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (dream?.runner === "none") validateDream(dream, {});
     if (values.status) {
       const foreign = [...instructionFiles(paths, selected).keys()].filter((path) => {
-        const hostRoot = instructionHostRoot(paths, path);
+        const hostRoot = dirname(path);
         return foreignInstructions(path, writer, hostRoot);
       });
       const step = await nextStep(paths, loadManifest(paths), {

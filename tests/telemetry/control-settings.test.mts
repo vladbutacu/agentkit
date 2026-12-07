@@ -171,6 +171,7 @@ test("initial Control setup resolves only its owned packaged release if the inst
 
 test("Linux browser repairs use an independent unit and preserve disabled startup", async (t) => {
   const paths = instance(t);
+  const freehand = join(paths.home, "Custom Freehand profile");
   const definition = controlServiceDefinition(paths, "linux");
   const calls: [string, string[]][] = [];
   let enabled = false;
@@ -182,7 +183,7 @@ test("Linux browser repairs use an independent unit and preserve disabled startu
     if (args[1] === "disable") enabled = false;
     return "";
   };
-  await controlServiceAction("install", paths, "linux", command);
+  await controlServiceAction("install", { ...paths, tools: { ...paths.tools, freehand } }, "linux", command);
   const record = JSON.parse(readFileSync(definition.record, "utf8")) as { environment: Record<string, string> };
   record.environment.CODEX_HOME = join(paths.home, "custom-agent-profile");
   writeFileSync(definition.record, JSON.stringify(record), { mode: 0o600 });
@@ -194,8 +195,9 @@ test("Linux browser repairs use an independent unit and preserve disabled startu
     "--", process.execPath, join(paths.repo, "hooks", "runtime", "control-service.mjs"), "--maintenance", "repair", paths.state]]]);
   await maintainControlService("repair", paths, "linux", command);
   assert.deepEqual(await readControlServiceSettings(paths, "linux", command), { installed: true, running: true, startAtLogin: false });
-  assert.equal(JSON.parse(readFileSync(definition.record, "utf8")).environment.CODEX_HOME,
-    join(paths.home, "custom-agent-profile"));
+  const repaired = JSON.parse(readFileSync(definition.record, "utf8")) as { environment: Record<string, string> };
+  assert.equal(repaired.environment.CODEX_HOME, join(paths.home, "custom-agent-profile"));
+  assert.equal(repaired.environment.FREEHAND_HOME, freehand);
   assert.ok(calls.some(([program, args]) => program === "systemctl" &&
     args.join(" ") === `--user disable ${definition.unit}.service`));
 });

@@ -2,10 +2,10 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { InstallerFiles, present, readTargetSource, resolved } from "./files.mts";
-import { installPaths, type InstallPaths, type Tool } from "./paths.mts";
+import { installPaths, isTool, type InstallPaths, type Tool } from "./paths.mts";
 import { readJson } from "./files.mts";
 import { availableRunners, syncVaultSchedule } from "./schedule.mts";
-import { rulesPath } from "./host-settings.mts";
+import { instructionFiles, rulesPath } from "./host-settings.mts";
 import { readText } from "./files.mts";
 import { persistDream, validateDream, type DreamAnswer, type DreamSelection } from "./choices.mts";
 import { renderInstructions, syncInstructions } from "./instructions.mts";
@@ -43,12 +43,10 @@ export function readVaultProfiles(state: string, selected: readonly Tool[], lega
   const saved = existsSync(path) ? record(path).tools : undefined;
   const existing = saved !== null && typeof saved === "object" ? saved as Record<string, unknown> : {};
   const enabled = legacyFeatures.includes("obsidian");
-  const profiles: VaultProfiles = Object.fromEntries(Object.entries(existing).filter(([tool, value]) => isKnownTool(tool) && typeof value === "boolean"));
+  const profiles: VaultProfiles = Object.fromEntries(Object.entries(existing).filter(([tool, value]) => isTool(tool) && typeof value === "boolean"));
   for (const tool of selected) if (profiles[tool] === undefined) profiles[tool] = evidence[tool] ?? enabled;
   return profiles;
 }
-
-function isKnownTool(tool: string): tool is Tool { return ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"].includes(tool); }
 
 export function vaultEvidence(paths: InstallPaths, selected: readonly Tool[]): VaultProfiles {
   const evidence: VaultProfiles = {};
@@ -74,7 +72,7 @@ export function assertVaultToolRemovalSafe(paths: InstallPaths, tool: Tool): voi
   const schedule = readJson(join(paths.state, "dream-schedule.json"));
   const runner = isRecord(schedule.config) && typeof schedule.config.runner === "string" ? schedule.config.runner : "none";
   const delivery = readJson(join(paths.state, "delivery.json")).resolved;
-  const enrolled = delivery !== null && typeof delivery === "object" ? Object.keys(delivery).filter(isKnownTool) as Tool[] : [];
+  const enrolled = delivery !== null && typeof delivery === "object" ? Object.keys(delivery).filter(isTool) : [];
   const savedPlugins = readJson(join(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value): value is string => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
@@ -93,7 +91,7 @@ export function withVaultInstruction(instructions: Map<string, string>, paths: I
   const result = new Map(instructions);
   const directive = vaultInstruction;
   for (const [tool, path] of [["codex", join(paths.tools.codex, "AGENTS.md")], ["claude", join(paths.tools.claude, "CLAUDE.md")],
-    ["vibe", join(paths.tools.vibe, "AGENTS.md")]] as const) {
+    ["vibe", join(paths.tools.vibe, "AGENTS.md")], ["freehand", join(paths.tools.freehand, "AGENTS.md")]] as const) {
     if (!profiles[tool] || !result.has(path)) continue;
     result.set(path, `${result.get(path)}\n\n${directive}`);
   }
@@ -102,7 +100,7 @@ export function withVaultInstruction(instructions: Map<string, string>, paths: I
 
 function applyAdditionalVaultChoice(paths: InstallPaths, choice: { tool: Tool; enabled: boolean; dream?: "none" | "codex" | "claude" }) {
   const delivery = readJson(join(paths.state, "delivery.json")).resolved;
-  const enrolled = delivery !== null && typeof delivery === "object" ? Object.keys(delivery).filter(isKnownTool) as Tool[] : [];
+  const enrolled = delivery !== null && typeof delivery === "object" ? Object.keys(delivery).filter(isTool) : [];
   const savedPlugins = readJson(join(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value): value is string => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
@@ -133,12 +131,13 @@ function applyAdditionalVaultChoice(paths: InstallPaths, choice: { tool: Tool; e
     const skills = isRecord(config.skills) ? config.skills : {};
     config.skills = { ...skills, extra_paths: nextRoots };
   }
-  const instructions = choice.tool === "vibe" ? join(paths.tools.vibe, "AGENTS.md") : undefined;
+  const host = paths.tools[choice.tool];
+  const instructions = choice.tool === "vibe" || choice.tool === "freehand" ? join(host, "AGENTS.md") : undefined;
   if (!crew) writer.validateNativeParent(target, paths.tools[choice.tool]);
-  if (instructions) writer.validateNativeParent(instructions, paths.tools.vibe);
+  if (instructions) writer.validateNativeParent(instructions, host);
   const currentSource = crew ? undefined : readTargetSource(target);
   if (!crew && present(target) && currentSource !== resolved(source)) throw new Error("The Vault skill target is not an owned Agentkit projection.");
-  const instructionBase = instructions ? `@${rulesPath(paths).replaceAll(" ", "\\ ")}` : undefined;
+  const instructionBase = instructions ? instructionFiles(paths, new Set([choice.tool])).get(instructions) : undefined;
   const kept = readJson(join(paths.state, "instructions.json")).keep;
   const instructionKept = Array.isArray(kept) && instructions !== undefined && kept.includes(instructions);
   const savedDream = readJson(join(paths.state, "dream.json")) as DreamAnswer;
@@ -159,7 +158,7 @@ function applyAdditionalVaultChoice(paths: InstallPaths, choice: { tool: Tool; e
       const body = enabled ? `${instructionBase}\n\n${vaultInstruction}` : instructionBase;
       const expected = renderInstructions(existing, rulesPath(paths), body, "append");
       if (expected !== undefined) rollback.write(instructions, expected,
-        () => syncInstructions(writer, instructions, rulesPath(paths), body, "append", formerRules(paths), paths.tools.vibe));
+        () => syncInstructions(writer, instructions, rulesPath(paths), body, "append", formerRules(paths), host));
     }
     rollback.write(profilePath, `${JSON.stringify({ version: 1, tools: next }, null, 2)}\n`, () => saveVaultProfiles(writer, paths.state, next));
     if (stopDream && validatedDream) {
@@ -201,7 +200,7 @@ export function registerScheduleRecovery(paths: InstallPaths, rollback: { recove
 export function applyVaultChoice(paths: InstallPaths, choice: { tool: Tool; enabled: boolean; dream?: "none" | "codex" | "claude" }) {
   if (choice.tool !== "codex" && choice.tool !== "claude") return applyAdditionalVaultChoice(paths, choice);
   const resolved = readJson(join(paths.state, "delivery.json")).resolved;
-  const enrolled = resolved !== null && typeof resolved === "object" ? Object.keys(resolved).filter(isKnownTool) as Tool[] : [];
+  const enrolled = resolved !== null && typeof resolved === "object" ? Object.keys(resolved).filter(isTool) : [];
   const savedPlugins = readJson(join(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value): value is string => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));

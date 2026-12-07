@@ -10,7 +10,7 @@ import { isArchiveInstall, updateArchive, type ArchiveSource } from "./archive-u
 import { verifiedGitDirectoryArgs, run } from "../installer-commands.mts";
 import { compareVersions, latestPublishedRelease, publishedReleases, version, type Release } from "./releases.mts";
 import { validToolSelection } from "../paths.mts";
-import type { Tool } from "../paths.mts";
+import type { profileEnvironment, Tool } from "../paths.mts";
 import { withCleanup } from "../../../hooks/runtime/value.mts";
 import { installerDependencyManifest, parseInstallerDependencies } from "./runtime-manifest.mts";
 export type ReviewedUpdate = {
@@ -21,7 +21,7 @@ export type ReviewedUpdate = {
 
 type UpdateOptions = {
   reviewed?: ReviewedUpdate;
-  state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource; vibeHome?: string;
+  state?: string; tools?: readonly Tool[]; archiveSource?: ArchiveSource; profiles?: ReturnType<typeof profileEnvironment>;
 } & ({ automatic: true; state: string; loadTools: () => readonly Tool[]; archive?: boolean }
   | { automatic?: false; archive?: boolean; loadTools?: never });
 type ReleaseInstallOptions = { automatic: boolean; tools?: readonly Tool[]; environment?: NodeJS.ProcessEnv };
@@ -177,13 +177,12 @@ function pendingPath(state: string, gitDirectory: string): string {
   return join(state, `pending-update-${createHash("sha256").update(gitDirectory).digest("hex")}`);
 }
 
-async function automaticUpdate(repo: string, git: ["-C", string], state: string, options: UpdateOptions, lock: UpdateLock,
-  tools: readonly Tool[]): Promise<number> {
+async function automaticUpdate(repo: string, git: ["-C", string], state: string, lock: UpdateLock, tools: readonly Tool[],
+  environment: NodeJS.ProcessEnv | undefined, reviewed?: ReviewedUpdate): Promise<number> {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
   const releases = publishedReleases(git);
   const current = releases.find(({ commit }) => commit === head);
   if (!current) throw new Error("Automatic updates require a checkout pinned to a published Agentkit release");
-  const reviewed = options.reviewed;
   const latest = latestPublishedRelease(git, reviewed ? releases.filter(release => release.tag === `v${reviewed.version}`) : releases);
   if (!latest) throw new Error(reviewed ? "The reviewed release is no longer published." : "No published Agentkit release found on origin/main");
 
@@ -203,7 +202,7 @@ async function automaticUpdate(repo: string, git: ["-C", string], state: string,
   if ((!reviewed || selectedTools.length > 0) && !validToolSelection(selectedTools)) {
     throw new Error("Automatic update requires valid saved Agentkit host selections");
   }
-  const releaseOptions = { automatic: true, tools: selectedTools };
+  const releaseOptions = { automatic: true, tools: selectedTools, environment };
   const plan = prepareRelease(git, target.tag, target.commit, releaseOptions.automatic);
   await reviewed?.beforeApply();
   if (reviewed && !selectedTools.length) {
@@ -218,7 +217,7 @@ async function automaticUpdate(repo: string, git: ["-C", string], state: string,
 
 export async function update(repo: string, options: UpdateOptions = {}): Promise<number> {
   const { automatic, state, tools } = options;
-  const environment = options.vibeHome ? { ...process.env, VIBE_HOME: options.vibeHome } : undefined;
+  const environment = options.profiles ? { ...process.env, ...options.profiles } : undefined;
   if (automatic && !state) throw new Error("Automatic updates require installer state");
   if (options.reviewed && (!automatic || !version(options.reviewed.version))) throw new Error("Invalid reviewed Agentkit update.");
   const lock = state ? acquireWriterLock(state) : undefined;
@@ -272,7 +271,8 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     const git = verifiedGitDirectoryArgs(repo);
     if (automatic) requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
-    if (automaticContext) return rememberStatus(await automaticUpdate(repo, git, automaticContext.state, options, automaticContext.lock, selectedTools));
+    if (automaticContext) return rememberStatus(await automaticUpdate(
+      repo, git, automaticContext.state, automaticContext.lock, selectedTools, environment, options.reviewed));
     const published = publishedReleases(git);
     const latest = latestPublishedRelease(git, published);
     const pending = state ? pendingPath(state, realpathSync(repo)) : undefined;

@@ -63,6 +63,9 @@ test("dashboard core install, repair and removal stay scoped to the chosen tool"
   put(join(kit.claude, "CLAUDE.md"), "My own Claude notes.\n");
   assertSuccess(kit.invoke("--tools", "codex", "--plugins", "none", "--delivery", "links", "--instructions", "keep", "--no-auto-update"));
   const before = snapshot(kit.codex);
+  const freehand = join(kit.home, "Custom Freehand profile");
+  kit.env.FREEHAND_HOME = freehand;
+  put(join(freehand, "AGENTS.md"), "My own Freehand notes.\n");
 
   const server = spawn(process.execPath, ["--input-type=module", "-e", `
     import { startDashboard } from ${JSON.stringify(new URL("../../hooks/telemetry/dashboard.mts", import.meta.url).href)};
@@ -103,6 +106,16 @@ test("dashboard core install, repair and removal stay scoped to the chosen tool"
   await apply("remove");
   assert.equal(existsSync(managed), false);
   assert.equal(readFileSync(join(kit.claude, "CLAUDE.md"), "utf8"), "My own Claude notes.\n");
+  assert.deepEqual(snapshot(kit.codex), before);
+
+  await apply("install", "freehand");
+  const freehandSkill = join(freehand, "skills", "example");
+  assert.equal(existsSync(freehandSkill), true);
+  assertSuccess(kit.invoke("--tools", "freehand", "--plugins", "none", "--delivery", "links", "--instructions", "append", "--no-auto-update"));
+  assert.match(readFileSync(join(freehand, "AGENTS.md"), "utf8"), /Shared instructions/);
+  await apply("remove", "freehand");
+  assert.equal(existsSync(freehandSkill), false);
+  assert.equal(readFileSync(join(freehand, "AGENTS.md"), "utf8"), "My own Freehand notes.\n");
   assert.deepEqual(snapshot(kit.codex), before);
 
   const deliveryPath = join(kit.state, "delivery.json");

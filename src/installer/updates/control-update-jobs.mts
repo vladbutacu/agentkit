@@ -5,7 +5,7 @@ import { readInstallationInventory } from "../../../hooks/telemetry/inventory.mt
 import { isRecord } from "../../../hooks/runtime/value.mts";
 import { controlServiceAction } from "../control-service.mts";
 import { dispatchControlWorker } from "../control-worker-dispatch.mts";
-import { installPaths, isTool, type Tool } from "../paths.mts";
+import { installPaths, isTool, profileEnvironment, type Tool } from "../paths.mts";
 import {
   checkControlReleases, controlInstalledVersion, readControlRecord, readControlReleases, writeControlRecord,
   type ControlReleaseContext, type ControlReleases,
@@ -37,7 +37,7 @@ const lifetime = 2 * 60 * 1_000;
 const plans = new Map<string, StoredPlan>();
 const names: Record<Tool, string> = {
   codex: "Codex", claude: "Claude Code", cursor: "Cursor", crew: "Kiro Crew",
-  "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", kilo: "Kilo", opencode: "OpenCode", vibe: "Vibe",
+  "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", kilo: "Kilo", opencode: "OpenCode", vibe: "Vibe", freehand: "Freehand",
 };
 
 function enrolledTools(context: ControlReleaseContext) {
@@ -165,7 +165,7 @@ export function startControlUpdateJob(context: ControlReleaseContext, job: Contr
       const paths = { ...installPaths(context.repo), state };
       writeControlRecord(join(directory, "environment.json"), {
         XDG_STATE_HOME: dirname(state), XDG_CONFIG_HOME: paths.config, XDG_DATA_HOME: dirname(paths.data),
-        CODEX_HOME: paths.tools.codex, CLAUDE_CONFIG_DIR: paths.tools.claude, VIBE_HOME: paths.tools.vibe,
+        CODEX_HOME: paths.tools.codex, CLAUDE_CONFIG_DIR: paths.tools.claude, ...profileEnvironment(paths),
         LOCALAPPDATA: process.env.LOCALAPPDATA,
         ...(paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {}),
         ...(process.env.KIRO_AGENT_CONFIG_DIR ? { KIRO_AGENT_CONFIG_DIR: resolve(process.env.KIRO_AGENT_CONFIG_DIR) } : {}),

@@ -866,8 +866,8 @@ function withCleanup(context, operation, cleanup) {
 
 // .typescript-build/src/installer/control-service.mjs
 import { createHash as createHash2 } from "node:crypto";
-import { chmodSync as chmodSync2, existsSync as existsSync3, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, realpathSync as realpathSync3, rmSync as rmSync2, rmdirSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { basename as basename2, dirname as dirname2, isAbsolute as isAbsolute2, join as join4, resolve as resolve4 } from "node:path";
+import { chmodSync as chmodSync2, existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, realpathSync as realpathSync4, rmSync as rmSync2, rmdirSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { basename as basename2, dirname as dirname2, isAbsolute as isAbsolute3, join as join5, resolve as resolve5 } from "node:path";
 
 // .typescript-build/src/installer/installer-commands.mjs
 import { existsSync, lstatSync, realpathSync, statSync as statSync2 } from "node:fs";
@@ -988,14 +988,105 @@ function within(path, root) {
   return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
 }
 
+// .typescript-build/hooks/runtime/tool-paths.mjs
+import { existsSync as existsSync3, realpathSync as realpathSync3, readdirSync as readdirSync2, statSync as statSync4 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { isAbsolute as isAbsolute2, join as join4, parse, relative as relative2, resolve as resolve4, sep as sep2 } from "node:path";
+function resolved2(path) {
+  try {
+    return realpathSync3(path);
+  } catch {
+    return resolve4(path);
+  }
+}
+function within2(path, root) {
+  const suffix = relative2(root, path);
+  return !isAbsolute2(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep2}`);
+}
+function customKiroProfile(home, configured) {
+  if (!configured || !isAbsolute2(configured))
+    return void 0;
+  const profile = resolved2(configured);
+  if (profile === parse(profile).root || within2(resolved2(home), profile) || profile === resolved2(join4(home, ".kiro")))
+    return void 0;
+  return profile;
+}
+function vibeHome(home, value) {
+  if (!value)
+    return join4(home, ".vibe");
+  if (value === "~")
+    return home;
+  if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
+    return resolve4(home + value.slice(1));
+  return resolve4(value);
+}
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"];
+function installPaths(repo) {
+  const home = homedir2();
+  const env = process.env;
+  const config = resolve4(env.XDG_CONFIG_HOME ?? join4(home, ".config"));
+  const state = join4(resolve4(env.XDG_STATE_HOME ?? join4(home, ".local", "state")), "agentkit");
+  const data = join4(resolve4(env.XDG_DATA_HOME ?? join4(home, ".local", "share")), "agentkit");
+  const codex = resolve4(env.CODEX_HOME ?? join4(home, ".codex"));
+  const claude = resolve4(env.CLAUDE_CONFIG_DIR ?? join4(home, ".claude"));
+  const vibe = vibeHome(home, env.VIBE_HOME);
+  const toolPaths = {
+    codex,
+    claude,
+    "kiro-ide": join4(home, ".kiro"),
+    "kiro-cli": join4(home, ".kiro"),
+    crew: join4(home, ".kiro", "crew"),
+    cursor: join4(home, ".cursor"),
+    kilo: join4(home, ".kilo"),
+    opencode: join4(config, "opencode"),
+    vibe,
+    freehand: resolve4(env.FREEHAND_HOME || join4(home, ".freehand"))
+  };
+  const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
+  return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
+}
+function isTool(value) {
+  return typeof value === "string" && tools.includes(value);
+}
+function detectTools(paths, kiroApps = ["/Applications/Kiro.app", join4(paths.home, "Applications", "Kiro.app")]) {
+  const selected = /* @__PURE__ */ new Set();
+  for (const tool of Object.keys(paths.tools)) {
+    if (tool === "kilo") {
+      const editors = [".vscode", ".vscode-insiders", ".cursor", ".windsurf"];
+      const extensions = editors.some((editor) => {
+        const folder = join4(paths.home, editor, "extensions");
+        return statSync4(folder, { throwIfNoEntry: false })?.isDirectory() && readdirSync2(folder).some((name) => name.startsWith("kilocode.kilo-code-"));
+      });
+      if (executable("kilo") || existsSync3(join4(paths.home, ".kilo")) || existsSync3(join4(paths.config, "kilo")) || extensions)
+        selected.add(tool);
+    } else if (tool === "kiro-ide") {
+      if (executable("kiro") || kiroApps.some(existsSync3))
+        selected.add(tool);
+    } else if (tool === "kiro-cli") {
+      if (executable(tool))
+        selected.add(tool);
+    } else if (executable(tool === "crew" ? "kirocrew" : tool) || existsSync3(paths.tools[tool]))
+      selected.add(tool);
+  }
+  return selected;
+}
+
+// .typescript-build/src/installer/paths.mjs
+function profileEnvironment({ tools: tools2 }) {
+  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand };
+}
+function validToolSelection(value) {
+  return Array.isArray(value) && value.length > 0 && value.every(isTool) && new Set(value).size === value.length;
+}
+
 // .typescript-build/src/installer/control-service.mjs
 function serviceRuntime(paths) {
   const normalizedEnvironment = {
     ...process.env,
     XDG_STATE_HOME: dirname2(paths.state),
-    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join4(paths.home, "AppData", "Local")
+    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join5(paths.home, "AppData", "Local")
   };
-  const directory = process.platform === "win32" ? dashboardServiceDirectory(normalizedEnvironment) : join4(paths.state, "dashboard-service");
+  const directory = process.platform === "win32" ? dashboardServiceDirectory(normalizedEnvironment) : join5(paths.state, "dashboard-service");
   return {
     assertStopped: () => assertDashboardServiceStopped(directory),
     removeState: () => removeDashboardServiceState(directory)
@@ -1006,31 +1097,31 @@ var quotePlist = (value) => `<string>${value.replaceAll("&", "&amp;").replaceAll
 var quoteSystemd = (value) => JSON.stringify(value.replaceAll("%", "%%").replaceAll("$", "$$"));
 function canonicalPath(path) {
   try {
-    return realpathSync3(path);
+    return realpathSync4(path);
   } catch {
     const parent = dirname2(path);
     if (parent === path)
-      return resolve4(path);
-    return join4(canonicalPath(parent), basename2(path));
+      return resolve5(path);
+    return join5(canonicalPath(parent), basename2(path));
   }
 }
 function controlServiceDefinition(paths, platform = process.platform) {
-  const directory = join4(paths.state, "control-service");
-  const id = createHash2("sha256").update(resolve4(paths.state)).digest("hex").slice(0, 12);
+  const directory = join5(paths.state, "control-service");
+  const id = createHash2("sha256").update(resolve5(paths.state)).digest("hex").slice(0, 12);
   const label = `io.github.vladbutacu.agentkit.control.${id}`;
   const task = `Agentkit Control ${id}`;
   const unit = `agentkit-control-${id}`;
   let registration;
   let shortcut;
   if (platform === "darwin") {
-    registration = join4(paths.home, "Library", "LaunchAgents", `${label}.plist`);
-    shortcut = join4(paths.home, "Applications", "Agentkit Control.app");
+    registration = join5(paths.home, "Library", "LaunchAgents", `${label}.plist`);
+    shortcut = join5(paths.home, "Applications", "Agentkit Control.app");
   } else if (platform === "win32") {
-    registration = join4(directory, "task.xml");
-    shortcut = join4(paths.home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", `Agentkit Control ${id}.cmd`);
+    registration = join5(directory, "task.xml");
+    shortcut = join5(paths.home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", `Agentkit Control ${id}.cmd`);
   } else {
-    registration = join4(paths.config, "systemd", "user", `${unit}.service`);
-    shortcut = join4(dirname2(paths.data), "applications", `agentkit-control-${id}.desktop`);
+    registration = join5(paths.config, "systemd", "user", `${unit}.service`);
+    shortcut = join5(dirname2(paths.data), "applications", `agentkit-control-${id}.desktop`);
   }
   return {
     platform,
@@ -1039,10 +1130,10 @@ function controlServiceDefinition(paths, platform = process.platform) {
     task,
     unit,
     directory,
-    launcher: join4(directory, "launcher.mjs"),
-    record: join4(directory, "service-registration.json"),
-    program: resolve4(process.execPath),
-    args: [join4(directory, "launcher.mjs"), "--service"],
+    launcher: join5(directory, "launcher.mjs"),
+    record: join5(directory, "service-registration.json"),
+    program: resolve5(process.execPath),
+    args: [join5(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut
   };
@@ -1087,7 +1178,7 @@ function ownsControlServiceLauncher(paths) {
   const definition = controlServiceDefinition(paths);
   try {
     const record = readRecord(definition);
-    if (record?.owner !== marker || record.id !== definition.id || record.platform !== definition.platform || record.repo !== resolved(paths.repo) || typeof record.runtime !== "string" || !isAbsolute2(record.runtime) || typeof record.registration !== "string" || !isAbsolute2(record.registration) || basename2(record.registration) !== basename2(definition.registration))
+    if (record?.owner !== marker || record.id !== definition.id || record.platform !== definition.platform || record.repo !== resolved(paths.repo) || typeof record.runtime !== "string" || !isAbsolute3(record.runtime) || typeof record.registration !== "string" || !isAbsolute3(record.registration) || basename2(record.registration) !== basename2(definition.registration))
       return false;
     for (const path of [definition.record, definition.launcher, record.registration]) {
       const file = lstatSync3(path);
@@ -1109,7 +1200,7 @@ function taskXml(definition) {
 function plist(definition, runtime = definition.program) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>Label</key>${quotePlist(definition.label)}<key>ProgramArguments</key><array>${[runtime, ...definition.args].map(quotePlist).join("")}</array><key>EnvironmentVariables</key><dict><key>AGENTKIT_CONTROL_OWNER</key>${quotePlist(definition.id)}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key>${quotePlist(join4(dirname2(definition.directory), "control-service.log"))}<key>StandardErrorPath</key>${quotePlist(join4(dirname2(definition.directory), "control-service.log"))}</dict></plist>
+<plist version="1.0"><dict><key>Label</key>${quotePlist(definition.label)}<key>ProgramArguments</key><array>${[runtime, ...definition.args].map(quotePlist).join("")}</array><key>EnvironmentVariables</key><dict><key>AGENTKIT_CONTROL_OWNER</key>${quotePlist(definition.id)}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key>${quotePlist(join5(dirname2(definition.directory), "control-service.log"))}<key>StandardErrorPath</key>${quotePlist(join5(dirname2(definition.directory), "control-service.log"))}</dict></plist>
 `;
 }
 function unitFile(definition) {
@@ -1134,9 +1225,9 @@ function shortcutFiles(definition) {
     const app = definition.shortcut;
     const command = [definition.program, definition.launcher, "--open"].map((value) => `'${value.replaceAll("'", "'\\''")}'`).join(" ");
     return [
-      { path: join4(app, "Contents", "Info.plist"), content: `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Agentkit Control</string><key>CFBundleIdentifier</key><string>${definition.label}.shortcut</string><key>CFBundleExecutable</key><string>Agentkit Control</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+      { path: join5(app, "Contents", "Info.plist"), content: `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Agentkit Control</string><key>CFBundleIdentifier</key><string>${definition.label}.shortcut</string><key>CFBundleExecutable</key><string>Agentkit Control</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
 `, mode: 384 },
-      { path: join4(app, "Contents", "MacOS", "Agentkit Control"), content: `#!/bin/sh
+      { path: join5(app, "Contents", "MacOS", "Agentkit Control"), content: `#!/bin/sh
 ${line}
 exec ${command}
 `, mode: 448 }
@@ -1168,8 +1259,8 @@ function prepare(paths, definition, preserveEnvironment) {
     XDG_DATA_HOME: dirname2(paths.data),
     CODEX_HOME: paths.tools.codex,
     CLAUDE_CONFIG_DIR: paths.tools.claude,
-    VIBE_HOME: paths.tools.vibe,
-    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join4(paths.home, "AppData", "Local")
+    ...profileEnvironment(paths),
+    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join5(paths.home, "AppData", "Local")
   };
   const old = readRecord(definition);
   if (old && (old.owner !== marker || old.id !== definition.id || old.platform !== definition.platform)) {
@@ -1177,7 +1268,7 @@ function prepare(paths, definition, preserveEnvironment) {
   }
   if (preserveEnvironment && isRecord(old?.environment)) {
     for (const [name, value] of Object.entries(old.environment)) {
-      if (Object.hasOwn(environment, name) && typeof value === "string" && isAbsolute2(value))
+      if (Object.hasOwn(environment, name) && typeof value === "string" && isAbsolute3(value))
         environment[name] = value;
     }
   }
@@ -1195,7 +1286,7 @@ function prepare(paths, definition, preserveEnvironment) {
     platform: definition.platform
   };
   const source = launcherSource(definition);
-  if (existsSync3(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
+  if (existsSync4(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
     throw new Error("Refusing to replace an unowned Agentkit Control launcher.");
   }
   writePrivate(definition.record, `${JSON.stringify(record, null, 2)}
@@ -1209,14 +1300,14 @@ function preflightInstall(paths, definition, command) {
   if (record && (record.owner !== marker || record.id !== definition.id || record.platform !== definition.platform || record.registration !== definition.registration || record.shortcut !== definition.shortcut)) {
     throw new Error("Agentkit Control service state belongs to another installation.");
   }
-  const previousRuntime = typeof record?.runtime === "string" && isAbsolute2(record.runtime) ? record.runtime : void 0;
+  const previousRuntime = typeof record?.runtime === "string" && isAbsolute3(record.runtime) ? record.runtime : void 0;
   if (record && !previousRuntime)
     throw new Error("Agentkit Control runtime ownership record is invalid.");
   const source = launcherSource(definition);
-  if (existsSync3(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
+  if (existsSync4(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
     throw new Error("Refusing to replace an unowned Agentkit Control launcher.");
   }
-  if (definition.platform !== "win32" && existsSync3(definition.registration)) {
+  if (definition.platform !== "win32" && existsSync4(definition.registration)) {
     const current = readFileSync2(definition.registration, "utf8");
     const owned = definition.platform === "darwin" ? current === plist(definition, previousRuntime ?? definition.program) : current.includes(`${marker}:${definition.id}`);
     if (!owned)
@@ -1231,7 +1322,7 @@ function preflightInstall(paths, definition, command) {
     }
   }
   if (definition.platform === "win32") {
-    if (existsSync3(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
+    if (existsSync4(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
       throw new Error("The local Task Scheduler definition is not owned by this installation.");
     }
     const tasks = command("schtasks", ["/Query", "/FO", "CSV", "/NH"]);
@@ -1246,11 +1337,11 @@ function preflightInstall(paths, definition, command) {
     }
   }
   const shortcuts = shortcutFiles(definition);
-  if (definition.platform === "darwin" && existsSync3(definition.shortcut) && !existsSync3(join4(definition.shortcut, "Contents", "Info.plist"))) {
+  if (definition.platform === "darwin" && existsSync4(definition.shortcut) && !existsSync4(join5(definition.shortcut, "Contents", "Info.plist"))) {
     throw new Error(`Refusing to modify an unowned Agentkit Control shortcut: ${definition.shortcut}`);
   }
   for (const file of shortcuts) {
-    if (existsSync3(file.path)) {
+    if (existsSync4(file.path)) {
       const current = readFileSync2(file.path, "utf8");
       if (!current.includes(`${marker}:${definition.id}`) && !current.includes(definition.label)) {
         throw new Error(`Refusing to replace an unowned Agentkit Control shortcut: ${file.path}`);
@@ -1266,7 +1357,7 @@ function assertOwned(definition, command, strictFiles) {
   if (record.owner !== marker || record.id !== definition.id || record.platform !== definition.platform || record.registration !== definition.registration || record.shortcut !== definition.shortcut) {
     throw new Error("Agentkit Control service ownership check failed. Refusing to modify registrations.");
   }
-  if (definition.platform !== "win32" && existsSync3(definition.registration)) {
+  if (definition.platform !== "win32" && existsSync4(definition.registration)) {
     const content = readFileSync2(definition.registration, "utf8");
     const owned = definition.platform === "darwin" ? content === plist(definition, String(record.runtime)) : content.includes(`${marker}:${definition.id}`);
     if (!owned) {
@@ -1287,14 +1378,14 @@ function assertOwned(definition, command, strictFiles) {
     }
   }
   if (strictFiles) {
-    if (existsSync3(definition.launcher) && !readFileSync2(definition.launcher, "utf8").includes(marker)) {
+    if (existsSync4(definition.launcher) && !readFileSync2(definition.launcher, "utf8").includes(marker)) {
       throw new Error("The Agentkit Control launcher is not owned by this installation.");
     }
-    if (definition.platform === "win32" && existsSync3(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
+    if (definition.platform === "win32" && existsSync4(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
       throw new Error("The local Task Scheduler definition is not owned by this installation.");
     }
     for (const file of shortcutFiles(definition)) {
-      if (existsSync3(file.path)) {
+      if (existsSync4(file.path)) {
         const content = readFileSync2(file.path, "utf8");
         if (!content.includes(`${marker}:${definition.id}`) && !content.includes(definition.label)) {
           throw new Error(`The Agentkit Control shortcut is not owned by this installation: ${file.path}`);
@@ -1389,7 +1480,7 @@ function verifyLoadedLaunchAgent(definition, command, runtime) {
 }
 function installShortcut(definition) {
   for (const file of shortcutFiles(definition)) {
-    if (existsSync3(file.path)) {
+    if (existsSync4(file.path)) {
       const current = readFileSync2(file.path, "utf8");
       if (!current.includes(`${marker}:${definition.id}`) && !current.includes(definition.label)) {
         throw new Error(`Refusing to replace an unowned Agentkit Control shortcut: ${file.path}`);
@@ -1438,7 +1529,7 @@ function removeFiles(definition, command) {
   if (definition.platform === "linux")
     command("systemctl", ["--user", "daemon-reload"]);
   for (const file of shortcutFiles(definition)) {
-    if (existsSync3(file.path)) {
+    if (existsSync4(file.path)) {
       const content = readFileSync2(file.path, "utf8");
       if (!content.includes(`${marker}:${definition.id}`) && !content.includes(definition.label)) {
         throw new Error(`Refusing to remove an unowned Agentkit Control shortcut: ${file.path}`);
@@ -1449,7 +1540,7 @@ function removeFiles(definition, command) {
   rmSync2(definition.launcher, { force: true });
   rmSync2(definition.record, { force: true });
   if (definition.platform === "darwin") {
-    for (const directory of [join4(definition.shortcut, "Contents", "MacOS"), join4(definition.shortcut, "Contents"), definition.shortcut]) {
+    for (const directory of [join5(definition.shortcut, "Contents", "MacOS"), join5(definition.shortcut, "Contents"), definition.shortcut]) {
       try {
         rmdirSync(directory);
       } catch {
@@ -1582,94 +1673,6 @@ function deleteControlWorkerTask(kind, id, command = run) {
 function recoveryDiagnostic(error) {
   const message = error instanceof Error ? error.message : String(error);
   return message.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
-}
-
-// .typescript-build/hooks/runtime/tool-paths.mjs
-import { existsSync as existsSync4, realpathSync as realpathSync4, readdirSync as readdirSync2, statSync as statSync4 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { isAbsolute as isAbsolute3, join as join5, parse, resolve as resolve5, sep as sep2 } from "node:path";
-import { relative as relative2 } from "node:path";
-function resolved2(path) {
-  try {
-    return realpathSync4(path);
-  } catch {
-    return resolve5(path);
-  }
-}
-function within2(path, root) {
-  const suffix = relative2(root, path);
-  return !isAbsolute3(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep2}`);
-}
-function customKiroProfile(home, configured) {
-  if (!configured || !isAbsolute3(configured))
-    return void 0;
-  const profile = resolved2(configured);
-  if (profile === parse(profile).root || within2(resolved2(home), profile) || profile === resolved2(join5(home, ".kiro")))
-    return void 0;
-  return profile;
-}
-function vibeHome(home, value) {
-  if (!value)
-    return join5(home, ".vibe");
-  if (value === "~")
-    return home;
-  if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
-    return resolve5(home + value.slice(1));
-  return resolve5(value);
-}
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"];
-function installPaths(repo) {
-  const home = homedir2();
-  const env = process.env;
-  const config = resolve5(env.XDG_CONFIG_HOME ?? join5(home, ".config"));
-  const state = join5(resolve5(env.XDG_STATE_HOME ?? join5(home, ".local", "state")), "agentkit");
-  const data = join5(resolve5(env.XDG_DATA_HOME ?? join5(home, ".local", "share")), "agentkit");
-  const codex = resolve5(env.CODEX_HOME ?? join5(home, ".codex"));
-  const claude = resolve5(env.CLAUDE_CONFIG_DIR ?? join5(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
-  const toolPaths = {
-    codex,
-    claude,
-    "kiro-ide": join5(home, ".kiro"),
-    "kiro-cli": join5(home, ".kiro"),
-    crew: join5(home, ".kiro", "crew"),
-    cursor: join5(home, ".cursor"),
-    kilo: join5(home, ".kilo"),
-    opencode: join5(config, "opencode"),
-    vibe
-  };
-  const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
-  return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
-}
-function isTool(value) {
-  return typeof value === "string" && tools.includes(value);
-}
-function detectTools(paths, kiroApps = ["/Applications/Kiro.app", join5(paths.home, "Applications", "Kiro.app")]) {
-  const selected = /* @__PURE__ */ new Set();
-  for (const tool of Object.keys(paths.tools)) {
-    if (tool === "kilo") {
-      const editors = [".vscode", ".vscode-insiders", ".cursor", ".windsurf"];
-      const extensions = editors.some((editor) => {
-        const folder = join5(paths.home, editor, "extensions");
-        return statSync4(folder, { throwIfNoEntry: false })?.isDirectory() && readdirSync2(folder).some((name) => name.startsWith("kilocode.kilo-code-"));
-      });
-      if (executable("kilo") || existsSync4(join5(paths.home, ".kilo")) || existsSync4(join5(paths.config, "kilo")) || extensions)
-        selected.add(tool);
-    } else if (tool === "kiro-ide") {
-      if (executable("kiro") || kiroApps.some(existsSync4))
-        selected.add(tool);
-    } else if (tool === "kiro-cli") {
-      if (executable(tool))
-        selected.add(tool);
-    } else if (executable(tool === "crew" ? "kirocrew" : tool) || existsSync4(paths.tools[tool]))
-      selected.add(tool);
-  }
-  return selected;
-}
-
-// .typescript-build/src/installer/paths.mjs
-function validToolSelection(value) {
-  return Array.isArray(value) && value.length > 0 && value.every(isTool) && new Set(value).size === value.length;
 }
 
 // .typescript-build/src/installer/updates/control-releases.mjs
@@ -3492,7 +3495,7 @@ function readInstallationInventory(options = {}) {
           status = projectionStatus(join11(path, "skills", "vault"), join11(repo, "features", "obsidian", "vault"));
         }
         const configured = feature === "obsidian" && isRecord(savedProfiles) && typeof savedProfiles[id] === "boolean" ? savedProfiles[id] : void 0;
-        const managed = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe"].includes(id);
+        const managed = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand"].includes(id);
         return {
           id: feature,
           status,
@@ -3537,7 +3540,8 @@ var names = {
   "kiro-ide": "Kiro IDE",
   kilo: "Kilo",
   opencode: "OpenCode",
-  vibe: "Vibe"
+  vibe: "Vibe",
+  freehand: "Freehand"
 };
 function enrolledTools(context) {
   return readInstallationInventory(context).tools.filter((tool) => tool.enrolled);
@@ -3765,13 +3769,12 @@ async function installWithPendingUpdate(path, record, install, afterRefresh) {
 function pendingPath(state, gitDirectory) {
   return join13(state, `pending-update-${createHash6("sha256").update(gitDirectory).digest("hex")}`);
 }
-async function automaticUpdate(repo, git, state, options, lock, tools2) {
+async function automaticUpdate(repo, git, state, lock, tools2, environment, reviewed) {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
   const releases2 = publishedReleases(git);
   const current = releases2.find(({ commit }) => commit === head);
   if (!current)
     throw new Error("Automatic updates require a checkout pinned to a published Agentkit release");
-  const reviewed = options.reviewed;
   const latest = latestPublishedRelease(git, reviewed ? releases2.filter((release) => release.tag === `v${reviewed.version}`) : releases2);
   if (!latest)
     throw new Error(reviewed ? "The reviewed release is no longer published." : "No published Agentkit release found on origin/main");
@@ -3792,7 +3795,7 @@ async function automaticUpdate(repo, git, state, options, lock, tools2) {
   if ((!reviewed || selectedTools.length > 0) && !validToolSelection(selectedTools)) {
     throw new Error("Automatic update requires valid saved Agentkit host selections");
   }
-  const releaseOptions = { automatic: true, tools: selectedTools };
+  const releaseOptions = { automatic: true, tools: selectedTools, environment };
   const plan = prepareRelease(git, target.tag, target.commit, releaseOptions.automatic);
   await reviewed?.beforeApply();
   if (reviewed && !selectedTools.length) {
@@ -3804,7 +3807,7 @@ async function automaticUpdate(repo, git, state, options, lock, tools2) {
 }
 async function update(repo, options = {}) {
   const { automatic, state, tools: tools2 } = options;
-  const environment = options.vibeHome ? { ...process.env, VIBE_HOME: options.vibeHome } : void 0;
+  const environment = options.profiles ? { ...process.env, ...options.profiles } : void 0;
   if (automatic && !state)
     throw new Error("Automatic updates require installer state");
   if (options.reviewed && (!automatic || !version(options.reviewed.version)))
@@ -3875,7 +3878,7 @@ async function update(repo, options = {}) {
       requireCleanCheckout(git);
     run("git", [...git, "fetch", "--tags", "origin", "refs/heads/main:refs/remotes/origin/main"]);
     if (automaticContext)
-      return rememberStatus(await automaticUpdate(repo, git, automaticContext.state, options, automaticContext.lock, selectedTools));
+      return rememberStatus(await automaticUpdate(repo, git, automaticContext.state, automaticContext.lock, selectedTools, environment, options.reviewed));
     const published = publishedReleases(git);
     const latest = latestPublishedRelease(git, published);
     const pending = state ? pendingPath(state, realpathSync7(repo)) : void 0;
@@ -4070,6 +4073,7 @@ if (import.meta.main) {
     "CODEX_HOME",
     "CLAUDE_CONFIG_DIR",
     "VIBE_HOME",
+    "FREEHAND_HOME",
     "LOCALAPPDATA",
     "KIRO_HOME",
     "KIRO_AGENT_CONFIG_DIR"

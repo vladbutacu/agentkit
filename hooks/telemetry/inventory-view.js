@@ -1,6 +1,6 @@
 // @ts-check
 
-const toolNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kilo: "Kilo", kiro: "Kiro", "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", opencode: "OpenCode", crew: "Kiro Crew", vibe: "Mistral Vibe" };
+const toolNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kilo: "Kilo", kiro: "Kiro", "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", opencode: "OpenCode", crew: "Kiro Crew", vibe: "Mistral Vibe", freehand: "Freehand" };
 export const deliveryLabels = { links: "Linked skills", plugin: "Native plugin" };
 
 /** @param {Document} document @param {string} id */

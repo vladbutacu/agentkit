@@ -635,7 +635,7 @@ function resolved(path) {
 // .typescript-build/hooks/runtime/tool-paths.mjs
 import { existsSync as existsSync2, realpathSync as realpathSync2, readdirSync as readdirSync2, statSync as statSync3 } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute as isAbsolute2, join as join2, parse, resolve as resolve3, sep as sep2 } from "node:path";
+import { isAbsolute as isAbsolute2, join as join2, parse, relative as relative2, resolve as resolve3, sep as sep2 } from "node:path";
 
 // .typescript-build/hooks/runtime/process.mjs
 var import_cross_spawn = __toESM(require_cross_spawn(), 1);
@@ -672,7 +672,6 @@ function spawnOnHost(command, args, options) {
 }
 
 // .typescript-build/hooks/runtime/tool-paths.mjs
-import { relative as relative2 } from "node:path";
 function resolved2(path) {
   try {
     return realpathSync2(path);
@@ -719,10 +718,16 @@ function installPaths(repo) {
     cursor: join2(home, ".cursor"),
     kilo: join2(home, ".kilo"),
     opencode: join2(config, "opencode"),
-    vibe
+    vibe,
+    freehand: resolve3(env.FREEHAND_HOME || join2(home, ".freehand"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
+}
+
+// .typescript-build/src/installer/paths.mjs
+function profileEnvironment({ tools: tools2 }) {
+  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand };
 }
 
 // .typescript-build/src/installer/control-service.mjs
@@ -1076,7 +1081,7 @@ function prepare(paths, definition, preserveEnvironment) {
     XDG_DATA_HOME: dirname2(paths.data),
     CODEX_HOME: paths.tools.codex,
     CLAUDE_CONFIG_DIR: paths.tools.claude,
-    VIBE_HOME: paths.tools.vibe,
+    ...profileEnvironment(paths),
     LOCALAPPDATA: process.env.LOCALAPPDATA ?? join4(paths.home, "AppData", "Local")
   };
   const old = readRecord(definition);

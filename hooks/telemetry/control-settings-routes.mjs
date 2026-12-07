@@ -590,12 +590,12 @@ var require_cross_spawn = __commonJS({
 });
 
 // .typescript-build/src/installer/control-maintenance.mjs
-import { dirname as dirname3, join as join6, resolve as resolve5 } from "node:path";
+import { dirname as dirname3, join as join7, resolve as resolve6 } from "node:path";
 
 // .typescript-build/src/installer/control-service.mjs
 import { createHash as createHash2 } from "node:crypto";
-import { chmodSync as chmodSync2, existsSync as existsSync2, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, realpathSync as realpathSync2, rmSync as rmSync2, rmdirSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { basename as basename2, dirname as dirname2, isAbsolute as isAbsolute2, join as join3, resolve as resolve4 } from "node:path";
+import { chmodSync as chmodSync2, existsSync as existsSync3, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, realpathSync as realpathSync3, rmSync as rmSync2, rmdirSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { basename as basename2, dirname as dirname2, isAbsolute as isAbsolute3, join as join4, resolve as resolve5 } from "node:path";
 
 // .typescript-build/hooks/runtime/process.mjs
 var import_cross_spawn = __toESM(require_cross_spawn(), 1);
@@ -856,14 +856,76 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
     await rm(keyPath, { force: true });
 }
 
+// .typescript-build/hooks/runtime/tool-paths.mjs
+import { existsSync as existsSync2, realpathSync as realpathSync2, readdirSync as readdirSync2, statSync as statSync3 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { isAbsolute as isAbsolute2, join as join3, parse, relative as relative2, resolve as resolve4, sep as sep2 } from "node:path";
+function resolved2(path) {
+  try {
+    return realpathSync2(path);
+  } catch {
+    return resolve4(path);
+  }
+}
+function within(path, root) {
+  const suffix = relative2(root, path);
+  return !isAbsolute2(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep2}`);
+}
+function customKiroProfile(home, configured) {
+  if (!configured || !isAbsolute2(configured))
+    return void 0;
+  const profile = resolved2(configured);
+  if (profile === parse(profile).root || within(resolved2(home), profile) || profile === resolved2(join3(home, ".kiro")))
+    return void 0;
+  return profile;
+}
+function vibeHome(home, value) {
+  if (!value)
+    return join3(home, ".vibe");
+  if (value === "~")
+    return home;
+  if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
+    return resolve4(home + value.slice(1));
+  return resolve4(value);
+}
+function installPaths(repo) {
+  const home = homedir2();
+  const env = process.env;
+  const config = resolve4(env.XDG_CONFIG_HOME ?? join3(home, ".config"));
+  const state = join3(resolve4(env.XDG_STATE_HOME ?? join3(home, ".local", "state")), "agentkit");
+  const data = join3(resolve4(env.XDG_DATA_HOME ?? join3(home, ".local", "share")), "agentkit");
+  const codex = resolve4(env.CODEX_HOME ?? join3(home, ".codex"));
+  const claude = resolve4(env.CLAUDE_CONFIG_DIR ?? join3(home, ".claude"));
+  const vibe = vibeHome(home, env.VIBE_HOME);
+  const toolPaths = {
+    codex,
+    claude,
+    "kiro-ide": join3(home, ".kiro"),
+    "kiro-cli": join3(home, ".kiro"),
+    crew: join3(home, ".kiro", "crew"),
+    cursor: join3(home, ".cursor"),
+    kilo: join3(home, ".kilo"),
+    opencode: join3(config, "opencode"),
+    vibe,
+    freehand: resolve4(env.FREEHAND_HOME || join3(home, ".freehand"))
+  };
+  const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
+  return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
+}
+
+// .typescript-build/src/installer/paths.mjs
+function profileEnvironment({ tools: tools2 }) {
+  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand };
+}
+
 // .typescript-build/src/installer/control-service.mjs
 function serviceRuntime(paths) {
   const normalizedEnvironment = {
     ...process.env,
     XDG_STATE_HOME: dirname2(paths.state),
-    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join3(paths.home, "AppData", "Local")
+    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join4(paths.home, "AppData", "Local")
   };
-  const directory = process.platform === "win32" ? dashboardServiceDirectory(normalizedEnvironment) : join3(paths.state, "dashboard-service");
+  const directory = process.platform === "win32" ? dashboardServiceDirectory(normalizedEnvironment) : join4(paths.state, "dashboard-service");
   return {
     assertStopped: () => assertDashboardServiceStopped(directory),
     removeState: () => removeDashboardServiceState(directory)
@@ -874,31 +936,31 @@ var quotePlist = (value) => `<string>${value.replaceAll("&", "&amp;").replaceAll
 var quoteSystemd = (value) => JSON.stringify(value.replaceAll("%", "%%").replaceAll("$", "$$"));
 function canonicalPath(path) {
   try {
-    return realpathSync2(path);
+    return realpathSync3(path);
   } catch {
     const parent = dirname2(path);
     if (parent === path)
-      return resolve4(path);
-    return join3(canonicalPath(parent), basename2(path));
+      return resolve5(path);
+    return join4(canonicalPath(parent), basename2(path));
   }
 }
 function controlServiceDefinition(paths, platform = process.platform) {
-  const directory = join3(paths.state, "control-service");
-  const id = createHash2("sha256").update(resolve4(paths.state)).digest("hex").slice(0, 12);
+  const directory = join4(paths.state, "control-service");
+  const id = createHash2("sha256").update(resolve5(paths.state)).digest("hex").slice(0, 12);
   const label = `io.github.vladbutacu.agentkit.control.${id}`;
   const task = `Agentkit Control ${id}`;
   const unit = `agentkit-control-${id}`;
   let registration;
   let shortcut;
   if (platform === "darwin") {
-    registration = join3(paths.home, "Library", "LaunchAgents", `${label}.plist`);
-    shortcut = join3(paths.home, "Applications", "Agentkit Control.app");
+    registration = join4(paths.home, "Library", "LaunchAgents", `${label}.plist`);
+    shortcut = join4(paths.home, "Applications", "Agentkit Control.app");
   } else if (platform === "win32") {
-    registration = join3(directory, "task.xml");
-    shortcut = join3(paths.home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", `Agentkit Control ${id}.cmd`);
+    registration = join4(directory, "task.xml");
+    shortcut = join4(paths.home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", `Agentkit Control ${id}.cmd`);
   } else {
-    registration = join3(paths.config, "systemd", "user", `${unit}.service`);
-    shortcut = join3(dirname2(paths.data), "applications", `agentkit-control-${id}.desktop`);
+    registration = join4(paths.config, "systemd", "user", `${unit}.service`);
+    shortcut = join4(dirname2(paths.data), "applications", `agentkit-control-${id}.desktop`);
   }
   return {
     platform,
@@ -907,10 +969,10 @@ function controlServiceDefinition(paths, platform = process.platform) {
     task,
     unit,
     directory,
-    launcher: join3(directory, "launcher.mjs"),
-    record: join3(directory, "service-registration.json"),
-    program: resolve4(process.execPath),
-    args: [join3(directory, "launcher.mjs"), "--service"],
+    launcher: join4(directory, "launcher.mjs"),
+    record: join4(directory, "service-registration.json"),
+    program: resolve5(process.execPath),
+    args: [join4(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut
   };
@@ -957,7 +1019,7 @@ function taskXml(definition) {
 function plist(definition, runtime = definition.program) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>Label</key>${quotePlist(definition.label)}<key>ProgramArguments</key><array>${[runtime, ...definition.args].map(quotePlist).join("")}</array><key>EnvironmentVariables</key><dict><key>AGENTKIT_CONTROL_OWNER</key>${quotePlist(definition.id)}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key>${quotePlist(join3(dirname2(definition.directory), "control-service.log"))}<key>StandardErrorPath</key>${quotePlist(join3(dirname2(definition.directory), "control-service.log"))}</dict></plist>
+<plist version="1.0"><dict><key>Label</key>${quotePlist(definition.label)}<key>ProgramArguments</key><array>${[runtime, ...definition.args].map(quotePlist).join("")}</array><key>EnvironmentVariables</key><dict><key>AGENTKIT_CONTROL_OWNER</key>${quotePlist(definition.id)}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key>${quotePlist(join4(dirname2(definition.directory), "control-service.log"))}<key>StandardErrorPath</key>${quotePlist(join4(dirname2(definition.directory), "control-service.log"))}</dict></plist>
 `;
 }
 function unitFile(definition) {
@@ -982,9 +1044,9 @@ function shortcutFiles(definition) {
     const app = definition.shortcut;
     const command = [definition.program, definition.launcher, "--open"].map((value) => `'${value.replaceAll("'", "'\\''")}'`).join(" ");
     return [
-      { path: join3(app, "Contents", "Info.plist"), content: `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Agentkit Control</string><key>CFBundleIdentifier</key><string>${definition.label}.shortcut</string><key>CFBundleExecutable</key><string>Agentkit Control</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+      { path: join4(app, "Contents", "Info.plist"), content: `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Agentkit Control</string><key>CFBundleIdentifier</key><string>${definition.label}.shortcut</string><key>CFBundleExecutable</key><string>Agentkit Control</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
 `, mode: 384 },
-      { path: join3(app, "Contents", "MacOS", "Agentkit Control"), content: `#!/bin/sh
+      { path: join4(app, "Contents", "MacOS", "Agentkit Control"), content: `#!/bin/sh
 ${line}
 exec ${command}
 `, mode: 448 }
@@ -1016,8 +1078,8 @@ function prepare(paths, definition, preserveEnvironment) {
     XDG_DATA_HOME: dirname2(paths.data),
     CODEX_HOME: paths.tools.codex,
     CLAUDE_CONFIG_DIR: paths.tools.claude,
-    VIBE_HOME: paths.tools.vibe,
-    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join3(paths.home, "AppData", "Local")
+    ...profileEnvironment(paths),
+    LOCALAPPDATA: process.env.LOCALAPPDATA ?? join4(paths.home, "AppData", "Local")
   };
   const old = readRecord(definition);
   if (old && (old.owner !== marker || old.id !== definition.id || old.platform !== definition.platform)) {
@@ -1025,7 +1087,7 @@ function prepare(paths, definition, preserveEnvironment) {
   }
   if (preserveEnvironment && isRecord(old?.environment)) {
     for (const [name, value] of Object.entries(old.environment)) {
-      if (Object.hasOwn(environment, name) && typeof value === "string" && isAbsolute2(value))
+      if (Object.hasOwn(environment, name) && typeof value === "string" && isAbsolute3(value))
         environment[name] = value;
     }
   }
@@ -1043,7 +1105,7 @@ function prepare(paths, definition, preserveEnvironment) {
     platform: definition.platform
   };
   const source = launcherSource(definition);
-  if (existsSync2(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
+  if (existsSync3(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
     throw new Error("Refusing to replace an unowned Agentkit Control launcher.");
   }
   writePrivate(definition.record, `${JSON.stringify(record, null, 2)}
@@ -1057,14 +1119,14 @@ function preflightInstall(paths, definition, command) {
   if (record && (record.owner !== marker || record.id !== definition.id || record.platform !== definition.platform || record.registration !== definition.registration || record.shortcut !== definition.shortcut)) {
     throw new Error("Agentkit Control service state belongs to another installation.");
   }
-  const previousRuntime = typeof record?.runtime === "string" && isAbsolute2(record.runtime) ? record.runtime : void 0;
+  const previousRuntime = typeof record?.runtime === "string" && isAbsolute3(record.runtime) ? record.runtime : void 0;
   if (record && !previousRuntime)
     throw new Error("Agentkit Control runtime ownership record is invalid.");
   const source = launcherSource(definition);
-  if (existsSync2(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
+  if (existsSync3(definition.launcher) && readFileSync2(definition.launcher, "utf8") !== source) {
     throw new Error("Refusing to replace an unowned Agentkit Control launcher.");
   }
-  if (definition.platform !== "win32" && existsSync2(definition.registration)) {
+  if (definition.platform !== "win32" && existsSync3(definition.registration)) {
     const current = readFileSync2(definition.registration, "utf8");
     const owned = definition.platform === "darwin" ? current === plist(definition, previousRuntime ?? definition.program) : current.includes(`${marker}:${definition.id}`);
     if (!owned)
@@ -1079,7 +1141,7 @@ function preflightInstall(paths, definition, command) {
     }
   }
   if (definition.platform === "win32") {
-    if (existsSync2(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
+    if (existsSync3(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
       throw new Error("The local Task Scheduler definition is not owned by this installation.");
     }
     const tasks = command("schtasks", ["/Query", "/FO", "CSV", "/NH"]);
@@ -1094,11 +1156,11 @@ function preflightInstall(paths, definition, command) {
     }
   }
   const shortcuts = shortcutFiles(definition);
-  if (definition.platform === "darwin" && existsSync2(definition.shortcut) && !existsSync2(join3(definition.shortcut, "Contents", "Info.plist"))) {
+  if (definition.platform === "darwin" && existsSync3(definition.shortcut) && !existsSync3(join4(definition.shortcut, "Contents", "Info.plist"))) {
     throw new Error(`Refusing to modify an unowned Agentkit Control shortcut: ${definition.shortcut}`);
   }
   for (const file of shortcuts) {
-    if (existsSync2(file.path)) {
+    if (existsSync3(file.path)) {
       const current = readFileSync2(file.path, "utf8");
       if (!current.includes(`${marker}:${definition.id}`) && !current.includes(definition.label)) {
         throw new Error(`Refusing to replace an unowned Agentkit Control shortcut: ${file.path}`);
@@ -1114,7 +1176,7 @@ function assertOwned(definition, command, strictFiles) {
   if (record.owner !== marker || record.id !== definition.id || record.platform !== definition.platform || record.registration !== definition.registration || record.shortcut !== definition.shortcut) {
     throw new Error("Agentkit Control service ownership check failed. Refusing to modify registrations.");
   }
-  if (definition.platform !== "win32" && existsSync2(definition.registration)) {
+  if (definition.platform !== "win32" && existsSync3(definition.registration)) {
     const content = readFileSync2(definition.registration, "utf8");
     const owned = definition.platform === "darwin" ? content === plist(definition, String(record.runtime)) : content.includes(`${marker}:${definition.id}`);
     if (!owned) {
@@ -1135,14 +1197,14 @@ function assertOwned(definition, command, strictFiles) {
     }
   }
   if (strictFiles) {
-    if (existsSync2(definition.launcher) && !readFileSync2(definition.launcher, "utf8").includes(marker)) {
+    if (existsSync3(definition.launcher) && !readFileSync2(definition.launcher, "utf8").includes(marker)) {
       throw new Error("The Agentkit Control launcher is not owned by this installation.");
     }
-    if (definition.platform === "win32" && existsSync2(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
+    if (definition.platform === "win32" && existsSync3(definition.registration) && !readFileSync2(definition.registration, "utf8").includes(`${marker}:${definition.id}`)) {
       throw new Error("The local Task Scheduler definition is not owned by this installation.");
     }
     for (const file of shortcutFiles(definition)) {
-      if (existsSync2(file.path)) {
+      if (existsSync3(file.path)) {
         const content = readFileSync2(file.path, "utf8");
         if (!content.includes(`${marker}:${definition.id}`) && !content.includes(definition.label)) {
           throw new Error(`The Agentkit Control shortcut is not owned by this installation: ${file.path}`);
@@ -1237,7 +1299,7 @@ function verifyLoadedLaunchAgent(definition, command, runtime) {
 }
 function installShortcut(definition) {
   for (const file of shortcutFiles(definition)) {
-    if (existsSync2(file.path)) {
+    if (existsSync3(file.path)) {
       const current = readFileSync2(file.path, "utf8");
       if (!current.includes(`${marker}:${definition.id}`) && !current.includes(definition.label)) {
         throw new Error(`Refusing to replace an unowned Agentkit Control shortcut: ${file.path}`);
@@ -1286,7 +1348,7 @@ function removeFiles(definition, command) {
   if (definition.platform === "linux")
     command("systemctl", ["--user", "daemon-reload"]);
   for (const file of shortcutFiles(definition)) {
-    if (existsSync2(file.path)) {
+    if (existsSync3(file.path)) {
       const content = readFileSync2(file.path, "utf8");
       if (!content.includes(`${marker}:${definition.id}`) && !content.includes(definition.label)) {
         throw new Error(`Refusing to remove an unowned Agentkit Control shortcut: ${file.path}`);
@@ -1297,7 +1359,7 @@ function removeFiles(definition, command) {
   rmSync2(definition.launcher, { force: true });
   rmSync2(definition.record, { force: true });
   if (definition.platform === "darwin") {
-    for (const directory of [join3(definition.shortcut, "Contents", "MacOS"), join3(definition.shortcut, "Contents"), definition.shortcut]) {
+    for (const directory of [join4(definition.shortcut, "Contents", "MacOS"), join4(definition.shortcut, "Contents"), definition.shortcut]) {
       try {
         rmdirSync(directory);
       } catch {
@@ -1417,7 +1479,7 @@ async function controlServiceAction(action, paths, platform = process.platform, 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 var taskIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 var taskName = (kind, id) => `Agentkit Control ${kind} ${id}`;
 function deleteControlWorkerTask(kind, id, command = run) {
@@ -1434,7 +1496,7 @@ function dispatchWindows(paths, kind, args, id, command) {
     throw new Error("Invalid Control worker arguments.");
   const name = taskName(kind, id);
   const definition = controlServiceDefinition(paths, "win32");
-  const file = join4(paths.state, `control-${kind}-${id}.xml`);
+  const file = join5(paths.state, `control-${kind}-${id}.xml`);
   const quoted = [...args, id].map((arg) => /[ \t]/.test(arg) ? `"${arg.replace(/\\+$/, "$&$&")}"` : arg).join(" ");
   writeFileSync3(file, controlTaskXml(definition, name, quoted), { flag: "wx", mode: 384 });
   let created = false;
@@ -1465,8 +1527,8 @@ function dispatchControlWorker(paths, kind, args, options = {}) {
 }
 
 // .typescript-build/src/installer/updates/writer-lock.mjs
-import { existsSync as existsSync3, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync2, readdirSync as readdirSync2, renameSync as renameSync2, rmSync as rmSync4, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename as basename3, join as join5 } from "node:path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync2, readdirSync as readdirSync3, renameSync as renameSync2, rmSync as rmSync4, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename as basename3, join as join6 } from "node:path";
 function processRunning(pid) {
   try {
     process.kill(pid, 0);
@@ -1506,19 +1568,19 @@ function installerLeasePreload(path, nonce, owner) {
 }
 function acquireWriterLock(state) {
   mkdirSync3(state, { recursive: true });
-  const path = join5(state, "update.lock");
-  const candidate = mkdtempSync2(join5(state, ".update-lock-"));
+  const path = join6(state, "update.lock");
+  const candidate = mkdtempSync2(join6(state, ".update-lock-"));
   const nonce = basename3(candidate);
   const owner = `${process.pid}-${nonce}`;
   return withCleanup(`update lock candidate at ${candidate}`, () => {
-    writeFileSync4(join5(candidate, owner), "");
+    writeFileSync4(join6(candidate, owner), "");
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         renameSync2(candidate, path);
         return {
           path,
           release: () => {
-            unlinkSync2(join5(path, owner));
+            unlinkSync2(join6(path, owner));
             removeEmptyLock(path);
           },
           preload: installerLeasePreload(path, nonce, owner)
@@ -1530,7 +1592,7 @@ function acquireWriterLock(state) {
       }
       let previous;
       try {
-        previous = readdirSync2(path);
+        previous = readdirSync3(path);
       } catch (error) {
         if (error.code !== "ENOENT")
           throw error;
@@ -1542,7 +1604,7 @@ function acquireWriterLock(state) {
       }))
         return void 0;
       for (const marker2 of previous)
-        rmSync4(join5(path, marker2), { force: true });
+        rmSync4(join6(path, marker2), { force: true });
       removeEmptyLock(path);
     }
     return void 0;
@@ -1551,7 +1613,7 @@ function acquireWriterLock(state) {
 
 // .typescript-build/src/installer/control-maintenance.mjs
 function dispatchControlMaintenance(paths, action, platform = process.platform, command = run) {
-  const entry = join6(paths.repo, "hooks", "runtime", "control-service.mjs");
+  const entry = join7(paths.repo, "hooks", "runtime", "control-service.mjs");
   const args = [entry, "--maintenance", action, paths.state];
   dispatchControlWorker(paths, "maintenance", args, {
     platform,
@@ -1559,63 +1621,6 @@ function dispatchControlMaintenance(paths, action, platform = process.platform, 
     env: [`--setenv=XDG_CONFIG_HOME=${paths.config}`, `--setenv=XDG_DATA_HOME=${dirname3(paths.data)}`],
     onError: () => console.error("Could not start Agentkit Control maintenance.")
   });
-}
-
-// .typescript-build/hooks/runtime/tool-paths.mjs
-import { existsSync as existsSync4, realpathSync as realpathSync3, readdirSync as readdirSync3, statSync as statSync3 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { isAbsolute as isAbsolute3, join as join7, parse, resolve as resolve6, sep as sep2 } from "node:path";
-import { relative as relative2 } from "node:path";
-function resolved2(path) {
-  try {
-    return realpathSync3(path);
-  } catch {
-    return resolve6(path);
-  }
-}
-function within(path, root) {
-  const suffix = relative2(root, path);
-  return !isAbsolute3(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep2}`);
-}
-function customKiroProfile(home, configured) {
-  if (!configured || !isAbsolute3(configured))
-    return void 0;
-  const profile = resolved2(configured);
-  if (profile === parse(profile).root || within(resolved2(home), profile) || profile === resolved2(join7(home, ".kiro")))
-    return void 0;
-  return profile;
-}
-function vibeHome(home, value) {
-  if (!value)
-    return join7(home, ".vibe");
-  if (value === "~")
-    return home;
-  if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
-    return resolve6(home + value.slice(1));
-  return resolve6(value);
-}
-function installPaths(repo) {
-  const home = homedir2();
-  const env = process.env;
-  const config = resolve6(env.XDG_CONFIG_HOME ?? join7(home, ".config"));
-  const state = join7(resolve6(env.XDG_STATE_HOME ?? join7(home, ".local", "state")), "agentkit");
-  const data = join7(resolve6(env.XDG_DATA_HOME ?? join7(home, ".local", "share")), "agentkit");
-  const codex = resolve6(env.CODEX_HOME ?? join7(home, ".codex"));
-  const claude = resolve6(env.CLAUDE_CONFIG_DIR ?? join7(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
-  const toolPaths = {
-    codex,
-    claude,
-    "kiro-ide": join7(home, ".kiro"),
-    "kiro-cli": join7(home, ".kiro"),
-    crew: join7(home, ".kiro", "crew"),
-    cursor: join7(home, ".cursor"),
-    kilo: join7(home, ".kilo"),
-    opencode: join7(config, "opencode"),
-    vibe
-  };
-  const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
-  return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
 }
 
 // .typescript-build/hooks/telemetry/control-settings-routes.mjs

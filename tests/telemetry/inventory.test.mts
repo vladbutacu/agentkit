@@ -87,6 +87,37 @@ test("a dashboard launched from a plugin copy locates the permanent release", as
   assert.equal(readInstallationInventory({ repo: plugin, state, toolPaths: { codex } }).agentkit.version, "0.26.0");
 });
 
+test("Freehand inventories linked skills and per-tool Vault at its configured home", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "agentkit freehand inventory "));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repo = join(root, "release");
+  const state = join(root, "state");
+  const freehand = join(root, "Freehand profile");
+  const design = join(repo, "skills", "design");
+  const vault = join(repo, "features", "obsidian", "vault");
+  await Promise.all([design, vault, state, join(repo, ".codex-plugin"), join(freehand, "skills")]
+    .map(path => mkdir(path, { recursive: true })));
+  await writeFile(join(design, "SKILL.md"), "# Design");
+  await writeFile(join(vault, "SKILL.md"), "# Vault");
+  await writeFile(join(repo, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "agentkit", version: "0.26.0" }));
+  const getFreehand = () => readInstallationInventory({ repo, state, toolPaths: { freehand } })
+    .tools.find(tool => tool.id === "freehand");
+  assert.equal(getFreehand()?.detected, true);
+  assert.deepEqual(getFreehand()?.actions, [{ id: "install" }]);
+
+  await symlink(design, join(freehand, "skills", "design"), "junction");
+  await symlink(vault, join(freehand, "skills", "vault"), "junction");
+  await writeFile(join(state, "delivery.json"), JSON.stringify({ resolved: { freehand: "links" }, complete: true }));
+  await writeFile(join(state, "vault-profiles.json"), JSON.stringify({ tools: { freehand: true } }));
+  const enrolled = getFreehand();
+  assert.equal(enrolled?.status, "current");
+  assert.equal(enrolled?.delivery, "links");
+  assert.deepEqual(enrolled?.features.find(feature => feature.id === "obsidian"), {
+    id: "obsidian", status: "enabled", managed: true, scope: "per-tool", configured: true,
+  });
+  assert.deepEqual(enrolled?.actions, [{ id: "repair" }, { id: "remove" }, { id: "delivery", value: "links" }]);
+});
+
 test("Crew and disabled Claude preserve distinct status with a custom install", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "agentkit inventory "));
   t.after(() => rm(root, { recursive: true, force: true }));

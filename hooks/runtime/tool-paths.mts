@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, parse, resolve, sep } from "node:path";
+import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { executable } from "./process.mts";
 
 function resolved(path: string): string {
@@ -11,8 +11,6 @@ function within(path: string, root: string): boolean {
   const suffix = relative(root, path);
   return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
 }
-
-import { relative } from "node:path";
 
 function customKiroProfile(home: string, configured: string | undefined): string | undefined {
   if (!configured || !isAbsolute(configured)) return undefined;
@@ -28,7 +26,7 @@ function vibeHome(home: string, value: string | undefined): string {
   return resolve(value);
 }
 
-export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe"] as const;
+export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"] as const;
 export type Tool = typeof tools[number];
 
 export function installPaths(repo: string) {
@@ -42,7 +40,7 @@ export function installPaths(repo: string) {
   const vibe = vibeHome(home, env.VIBE_HOME);
   const toolPaths = { codex, claude, "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"),
     crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
-    opencode: join(config, "opencode"), vibe };
+    opencode: join(config, "opencode"), vibe, freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand")) };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...(kiroCliProfile ? { kiroCliProfile } : {}) };
 }
