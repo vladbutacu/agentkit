@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rmdir, rm, unlink, writeFile } from "node:fs/promises";
@@ -8,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { controlRoute } from "./control-routes.mjs";
 import { controlReleaseRoute } from "./control-release-routes.mjs";
+import { createDashboardSessions } from "./dashboard-session.mjs";
 import { controlSettingsRoute } from "./control-settings-routes.mjs";
 import { dashboardInstallationStateDirectory, dashboardServiceDirectory, requestServiceOpen, startServiceTransport } from "./service-transport.mjs";
 import { readInstallationInventory } from "./inventory.mjs";
@@ -414,25 +414,12 @@ function json(response, status, value) {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     response.end(JSON.stringify(value));
 }
-export async function startDashboard({ stateDirectory, installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now } = {}) {
+export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now } = {}) {
     const catalog = referenceCatalog();
-    const token = randomBytes(32).toString("hex");
+    const sessions = createDashboardSessions(persistent, rememberedBrowserDirectory, now);
     let origin = "";
     let idle;
     let host = "";
-    const launchCredentials = new Map();
-    const bearerCredentials = new Map();
-    function createLaunchCredential() {
-        const currentTime = now();
-        for (const [credential, expiry] of launchCredentials)
-            if (expiry <= currentTime)
-                launchCredentials.delete(credential);
-        const credential = randomBytes(32).toString("hex");
-        if (launchCredentials.size >= 256)
-            launchCredentials.delete(launchCredentials.keys().next().value);
-        launchCredentials.set(credential, currentTime + 60_000);
-        return credential;
-    }
     function resetIdle() {
         if (!background || persistent)
             return;
@@ -459,40 +446,9 @@ export async function startDashboard({ stateDirectory, installationStateDirector
             response.writeHead(200, { "Content-Type": mime });
             return response.end(body);
         }
-        if (persistent && request.method === "POST" && path === "/api/session/exchange") {
-            if (request.headers.origin !== origin)
-                return json(response, 403, { error: "This request must come from the local dashboard." });
-            const body = await readRequestBody(request);
-            const credential = body && typeof body === "object" && "credential" in body ? body.credential : undefined;
-            if (typeof credential !== "string" || !/^[a-f0-9]{64}$/.test(credential))
-                return json(response, 401, { error: "This launch link has expired. Open the dashboard again." });
-            const expiry = launchCredentials.get(credential);
-            launchCredentials.delete(credential);
-            if (expiry === undefined || expiry <= now())
-                return json(response, 401, { error: "This launch link has expired. Open the dashboard again." });
-            const token = randomBytes(32).toString("hex");
-            if (bearerCredentials.size >= 256)
-                bearerCredentials.delete(bearerCredentials.keys().next().value);
-            bearerCredentials.set(token, now() + 12 * 60 * 60_000);
-            return json(response, 200, { token });
-        }
-        const requestTime = now();
-        for (const [credential, expiry] of bearerCredentials)
-            if (expiry <= requestTime)
-                bearerCredentials.delete(credential);
-        const authorization = request.headers.authorization;
-        const suppliedToken = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
-        if (persistent) {
-            const expiry = suppliedToken ? bearerCredentials.get(suppliedToken) : undefined;
-            if (expiry === undefined || expiry <= now()) {
-                if (suppliedToken)
-                    bearerCredentials.delete(suppliedToken);
-                return json(response, 403, { error: "Open the dashboard using its launch link." });
-            }
-        }
-        else if (request.headers.authorization !== `Bearer ${token}`) {
-            return json(response, 403, { error: "Open the dashboard using its launch link." });
-        }
+        const session = await sessions.authorize(request, path, origin, readRequestBody);
+        if (session)
+            return json(response, session.status, session.body);
         resetIdle();
         const control = await controlRoute(request, path, origin, readRequestBody, installationStateDirectory);
         if (control)
@@ -582,12 +538,8 @@ export async function startDashboard({ stateDirectory, installationStateDirector
     resetIdle();
     server.once("close", () => clearTimeout(idle));
     return {
-        url: `${origin}/#${persistent ? `launch-${createLaunchCredential()}` : token}`,
-        createLaunchCredential: () => {
-            if (!persistent)
-                throw new Error("Dashboard launch credentials are available only in service mode.");
-            return createLaunchCredential();
-        },
+        url: `${origin}/#${sessions.launchFragment()}`,
+        createLaunchCredential: sessions.createLaunchCredential,
         close: () => new Promise((resolve, reject) => server.close((error) => {
             if (error)
                 reject(error);
@@ -744,6 +696,7 @@ export async function startDashboardService(stateDirectory = dashboardServiceDir
         preferredPort,
         stateDirectory: join(installationStateDirectory, "telemetry"),
         installationStateDirectory,
+        rememberedBrowserDirectory: stateDirectory,
     });
     const address = new URL(dashboard.url).origin;
     const port = Number(new URL(address).port);

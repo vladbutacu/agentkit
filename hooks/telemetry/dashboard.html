@@ -58,6 +58,12 @@
             <div class="control-setting"><span>Install path</span><code id="control-install-path">—</code></div>
             <div class="control-setting"><span>Service maintenance</span><div class="control-actions"><button type="button" id="control-repair" disabled>Repair Control</button><button type="button" id="control-uninstall" disabled>Remove Control service</button></div></div>
           </section>
+          <section class="control-card" id="control-browser-access" hidden><h2>Browser access</h2>
+            <div class="control-setting">
+              <div><p>Remember a browser to open Control from a bookmark.</p><p id="control-browser-status" class="notice" role="status"></p></div>
+              <button type="button" id="control-remember-browser" disabled>Remember this browser</button>
+            </div>
+          </section>
           <section class="control-card" aria-labelledby="control-updates-title">
             <div class="control-setting control-update-heading"><h2 id="control-updates-title" tabindex="-1">Updates</h2><button type="button" class="control-button" id="control-check-releases" disabled>Check now</button></div>
             <div class="control-setting"><label for="control-policy">Update policy</label><select id="control-policy" disabled><option value="check">Check while open</option><option value="manual">Manual checks</option><option value="automatic">Automatic updates</option></select></div>

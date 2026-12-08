@@ -93,6 +93,73 @@ test("service launch credentials and bearer sessions expire", async (t) => {
   assert.equal((await fetch(new URL("/api/settings", instance.url), { headers: { authorization: `Bearer ${token}` } })).status, 403);
 });
 
+test("remembered browser access survives a service restart and can be revoked", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit remembered browser "));
+  const start = (preferredPort = 0) => startDashboard({ stateDirectory, installationStateDirectory: stateDirectory, persistent: true, preferredPort });
+  let instance = await start();
+  const bookmark = new URL(instance.url).origin;
+  t.after(async () => { await instance.close(); await rm(stateDirectory, { recursive: true, force: true }); });
+  const sessionRequest = (path: string, method: string, values: { token?: string; credential?: string; origin?: string | false } = {}) => {
+    const headers = new Headers({ connection: "close" });
+    if (values.origin !== false) headers.set("origin", values.origin ?? new URL(instance.url).origin);
+    if (values.token) headers.set("authorization", `Bearer ${values.token}`);
+    if (values.credential) headers.set("content-type", "application/json");
+    return fetch(new URL(`/api/session/${path}`, instance.url), {
+      method, headers, ...(values.credential ? { body: JSON.stringify({ credential: values.credential }) } : {}),
+    });
+  };
+  const launch = async () => {
+    const response = await sessionRequest("exchange", "POST", { credential: instance.createLaunchCredential() });
+    assert.equal(response.status, 200);
+    return (await response.json() as { token: string }).token;
+  };
+  const originalToken = await launch();
+  assert.equal((await sessionRequest("remember", "POST", { token: originalToken, origin: false })).status, 403);
+  assert.equal((await sessionRequest("remember", "POST")).status, 403);
+  const remembered = await sessionRequest("remember", "POST", { token: originalToken });
+  assert.equal(remembered.status, 200);
+  const { credential } = await remembered.json() as { credential: string };
+  assert.match(credential, /^[a-f0-9]{64}$/);
+  if (process.platform !== "win32") assert.equal((await stat(join(stateDirectory, "browser-trust.json"))).mode & 0o077, 0);
+  assert.ok(!(await readFile(join(stateDirectory, "browser-trust.json"), "utf8")).includes(credential));
+
+  await instance.close();
+  instance = await start(Number(new URL(bookmark).port));
+  assert.equal(new URL(instance.url).origin, bookmark);
+  assert.equal((await sessionRequest("resume", "POST", { credential, origin: "https://example.com" })).status, 403);
+  assert.equal((await sessionRequest("resume", "POST", { credential: "a".repeat(64) })).status, 401);
+  const resumed = await sessionRequest("resume", "POST", { credential });
+  assert.equal(resumed.status, 200);
+  const { token } = await resumed.json() as { token: string };
+  assert.match(token, /^[a-f0-9]{64}$/);
+  const readSettings = (token: string) => fetch(new URL("/api/settings", instance.url), { headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await readSettings(originalToken)).status, 403);
+  assert.equal((await readSettings(token)).status, 200);
+  assert.deepEqual(await (await sessionRequest("remember", "GET", { token })).json(), { remembered: true });
+
+  const otherShortcut = await launch();
+  const replaced = await sessionRequest("remember", "POST", { token: otherShortcut });
+  assert.equal(replaced.status, 200);
+  const { credential: replacementCredential } = await replaced.json() as { credential: string };
+  assert.equal((await readSettings(token)).status, 403);
+  assert.equal((await sessionRequest("resume", "POST", { credential })).status, 401);
+  const replacementSession = await sessionRequest("resume", "POST", { credential: replacementCredential });
+  assert.equal(replacementSession.status, 200);
+  const { token: resumedReplacementToken } = await replacementSession.json() as { token: string };
+
+  const independentShortcut = await launch();
+  const revoked = await sessionRequest("remember", "DELETE", { token: resumedReplacementToken });
+  assert.equal(revoked.status, 200);
+  const { token: replacementToken } = await revoked.json() as { token: string };
+  assert.equal((await readSettings(token)).status, 403);
+  assert.equal((await readSettings(otherShortcut)).status, 403);
+  assert.equal((await readSettings(resumedReplacementToken)).status, 403);
+  assert.equal((await readSettings(independentShortcut)).status, 200);
+  assert.equal((await readSettings(replacementToken)).status, 200);
+  assert.deepEqual(await (await sessionRequest("remember", "GET", { token: replacementToken })).json(), { remembered: false });
+  assert.equal((await sessionRequest("resume", "POST", { credential: replacementCredential })).status, 401);
+});
+
 test("browser exchange removes its one-use credential from the URL before sending it", async () => {
   const location = { hash: `#launch-${"c".repeat(64)}`, pathname: "/", search: "?theme=dark", href: "http://127.0.0.1:4321/#launch-credential" } as Location;
   let replacement = "";
@@ -107,6 +174,48 @@ test("browser exchange removes its one-use credential from the URL before sendin
   assert.equal(result, token);
   assert.equal(sent, JSON.stringify({ credential: "c".repeat(64) }));
   assert.equal(replacement.includes(token), false);
+});
+
+test("the browser reuses a Control session after refreshing the dashboard tab", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit browser refresh "));
+  let now = 1_000;
+  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory, persistent: true, now: () => now });
+  t.after(async () => { await instance.close(); await rm(stateDirectory, { recursive: true, force: true }); });
+  const origin = new URL(instance.url).origin;
+  const credential = instance.createLaunchCredential();
+  const location = new URL(`/?view=settings#launch-${credential}`, origin);
+  const browserHistory = {
+    state: null,
+    replaceState(_state: unknown, _title: string, url?: string | URL | null) {
+      location.href = new URL(String(url), origin).href;
+    },
+  } as History;
+  const contents = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => contents.get(key) ?? null,
+    setItem: (key: string, value: string) => { contents.set(key, value); },
+  };
+  let exchanges = 0;
+  const browserFetch: typeof fetch = (url, init) => {
+    exchanges++;
+    const headers = new Headers(init?.headers);
+    headers.set("origin", origin);
+    return fetch(url, { ...init, headers });
+  };
+  const first = await exchangeDashboardCredential(location as unknown as Location, browserHistory, browserFetch, storage);
+  assert.match(first ?? "", /^[a-f0-9]{64}$/);
+  assert.equal(location.href, `${origin}/?view=settings`);
+  const reloaded = await exchangeDashboardCredential(location as unknown as Location, browserHistory, browserFetch, storage);
+  assert.ok(reloaded === first, "Refreshing must reuse the tab's authenticated session");
+  assert.equal(exchanges, 1);
+  const settings = () => fetch(new URL("/api/settings", origin), { headers: { authorization: `Bearer ${reloaded}` } });
+  assert.equal((await settings()).status, 200);
+  location.hash = `#launch-${credential}`;
+  const restored = await exchangeDashboardCredential(location as unknown as Location, browserHistory, browserFetch, storage);
+  assert.ok(restored === first, "An already exchanged link must preserve a valid session in its own tab");
+  assert.equal(location.hash, "");
+  now += 12 * 60 * 60_000;
+  assert.equal((await settings()).status, 403);
 });
 
 test("browser launch hands off only a private file path and cleans only expired Agentkit launch directories", async (t) => {
@@ -208,14 +317,29 @@ test("service state cleanup refuses live instances and preserves unrelated files
     if (!closed) await service.close();
     await rm(root, { recursive: true, force: true });
   });
+  const launch = new URL(await requestServiceOpen(serviceDirectory));
+  const signedIn = await fetch(new URL("/api/session/exchange", launch), {
+    method: "POST", headers: { "content-type": "application/json", origin: launch.origin },
+    body: JSON.stringify({ credential: launch.hash.slice("#launch-".length) }),
+  });
+  assert.equal(signedIn.status, 200);
+  const { token } = await signedIn.json() as { token: string };
+  const remembered = await fetch(new URL("/api/session/remember", launch), {
+    method: "POST", headers: { origin: launch.origin, authorization: `Bearer ${token}` },
+  });
+  assert.equal(remembered.status, 200);
+  const trustRecord = join(serviceDirectory, "browser-trust.json");
+  assert.ok((await stat(trustRecord)).isFile());
   await assert.rejects(removeDashboardServiceState(serviceDirectory), /running/);
   await service.close();
+  assert.ok((await stat(trustRecord)).isFile());
   closed = true;
   const unrelated = join(serviceDirectory, "keep.txt");
   await writeFile(unrelated, "keep");
   await removeDashboardServiceState(serviceDirectory);
   assert.equal(await readFile(unrelated, "utf8"), "keep");
   await assert.rejects(stat(join(serviceDirectory, "dashboard-service.key")), { code: "ENOENT" });
+  await assert.rejects(stat(trustRecord), { code: "ENOENT" });
 });
 
 async function dashboard(t: TestContext, events: readonly TelemetryEvent[] = []) {

@@ -58,7 +58,7 @@ test("native Codex and Claude coexist with host-specific Kilo skills", { skip: p
   assert.deepEqual(readJson(state).resolved, { codex: "plugin", claude: "plugin" });
   for (const host of [kit.codex, kit.claude]) {
     assert.equal(existsSync(join(host, "skills", "example")), false);
-    assert.equal(existsSync(join(host, "skills", "vault", "SKILL.md")), true);
+    assert.equal(existsSync(join(host, "skills", "vault", "SKILL.md")), host === kit.codex);
   }
   assert.equal(existsSync(shared), false);
   const installed = readFileSync(log, "utf8");

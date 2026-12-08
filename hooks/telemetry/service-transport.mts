@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 
 const recordName = "dashboard-service.json";
+export const rememberedBrowserFile = "browser-trust.json";
 const keyName = "dashboard-service.key";
 const maxMessage = 2048;
 const timeoutMs = 5_000;
@@ -299,6 +300,11 @@ export async function removeDashboardServiceState(stateDirectory = dashboardServ
     throw error;
   });
   if (key && key.length !== 32) throw new Error("Dashboard service authentication is invalid.");
+  const rememberedPath = join(directory, rememberedBrowserFile);
+  const remembered = await readRegularFile(rememberedPath, 128).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
   await assertDashboardServiceStopped(directory);
   if (process.platform !== "win32") {
     const socketInfo = await lstat(endpoint).catch(error => {
@@ -312,4 +318,5 @@ export async function removeDashboardServiceState(stateDirectory = dashboardServ
   }
   if (metadata) await rm(metadataPath, { force: true });
   if (key) await rm(keyPath, { force: true });
+  if (remembered) await rm(rememberedPath, { force: true });
 }

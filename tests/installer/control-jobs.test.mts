@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { acceptVaultPlan, createInstallerPlan, createVaultPlan, parseControlChoice, parseVaultChoice, readVaultJob, runVaultJob, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
+import { ManagedTargetConflict } from "../../src/installer/files.mts";
 import { installPaths } from "../../hooks/runtime/tool-paths.mts";
 
 function fixture(t: TestContext) {
@@ -105,4 +106,27 @@ test("a Vault plan is stale when an existing managed projection file changes", (
   const plan = createVaultPlan(context, { tool: "codex", enabled: false });
   writeFileSync(file, "edited");
   assert.throws(() => acceptVaultPlan(context, plan.id, plan.revision), /expired or the installation changed/);
+});
+
+test("Control rejects a second Vault owner while allowing the old owner to be turned off", (t) => {
+  const context = fixture(t);
+  writeFileSync(join(context.state, "delivery.json"), JSON.stringify({ complete: true, resolved: { codex: "links", freehand: "links" } }));
+  writeFileSync(join(context.state, "vault-profiles.json"), JSON.stringify({ tools: { codex: true, freehand: false } }));
+  assert.throws(() => createVaultPlan(context, { tool: "freehand", enabled: true }), /Vault is already enabled in codex/);
+  assert.equal(createVaultPlan(context, { tool: "codex", enabled: false }).choice.enabled, false);
+});
+
+test("setup reports a conflicting skill without exposing unexpected exception details", async (t) => {
+  const context = fixture(t);
+  for (const [failure, expected] of [
+    [new ManagedTargetConflict("existing skill"), "Refusing to replace existing content: existing skill"],
+    [new Error("unexpected details"), undefined],
+  ] as const) {
+    const plan = createInstallerPlan(context, { tool: "codex", action: "repair" });
+    const job = acceptVaultPlan(context, plan.id, plan.revision);
+    await runVaultJob(context, job.id, () => { throw failure; });
+    const result = readVaultJob(context, job.id);
+    assert.equal(result?.status, "failed");
+    assert.equal(result?.message, expected);
+  }
 });

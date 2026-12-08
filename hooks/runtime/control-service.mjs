@@ -785,6 +785,7 @@ import { homedir as homedir2 } from "node:os";
 import { createHash } from "node:crypto";
 import { join as join3, resolve as resolve4 } from "node:path";
 var recordName = "dashboard-service.json";
+var rememberedBrowserFile = "browser-trust.json";
 var keyName = "dashboard-service.key";
 function dashboardInstallationStateDirectory(env = process.env) {
   return join3(resolve4(env.XDG_STATE_HOME ?? join3(homedir2(), ".local", "state")), "agentkit");
@@ -902,6 +903,12 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
   });
   if (key && key.length !== 32)
     throw new Error("Dashboard service authentication is invalid.");
+  const rememberedPath = join3(directory, rememberedBrowserFile);
+  const remembered = await readRegularFile(rememberedPath, 128).catch((error) => {
+    if (error.code === "ENOENT")
+      return void 0;
+    throw error;
+  });
   await assertDashboardServiceStopped(directory);
   if (process.platform !== "win32") {
     const socketInfo = await lstat(endpoint).catch((error) => {
@@ -919,6 +926,8 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
     await rm(metadataPath, { force: true });
   if (key)
     await rm(keyPath, { force: true });
+  if (remembered)
+    await rm(rememberedPath, { force: true });
 }
 
 // .typescript-build/src/installer/control-service.mjs

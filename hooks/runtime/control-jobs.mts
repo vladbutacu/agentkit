@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installPaths, isTool, type InstallPaths, type Tool } from "./tool-paths.mts";
-import { assertVaultToolRemovalSafe, readVaultProfiles, vaultEvidence } from "../../src/installer/vault-profile.mts";
+import { assertVaultToolRemovalSafe, readVaultProfiles, vaultEvidence, vaultOwnerConflict } from "../../src/installer/vault-profile.mts";
+import { ManagedTargetConflict } from "../../src/installer/files.mts";
 import { vaultProjectionSignature } from "../../src/installer/vault-rollback.mts";
 import { isRecord } from "./value.mts";
 
@@ -13,7 +14,7 @@ type Context = { state: string; revision: (choice: ControlChoice) => string; pro
 type Plan = { id: string; choice: ControlChoice; revision: string; expiresAt: number; warnings?: string[] };
 type VaultPlan = Omit<Plan, "choice"> & { choice: VaultChoice };
 type InstallerPlan = Omit<Plan, "choice"> & { choice: InstallerChoice; sharedScope?: "kiro" };
-type Job = { id: string; status: "queued" | "running" | "succeeded" | "failed"; outcome?: "stale" | "partial" | "interrupted" };
+type Job = { id: string; status: "queued" | "running" | "succeeded" | "failed"; outcome?: "stale" | "partial" | "interrupted"; message?: string };
 type Outcome = { verified: boolean; changed: boolean };
 
 const validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -150,6 +151,11 @@ export function createVaultPlan(context: Context, choice: VaultChoice): VaultPla
     const explicit = effective?.[tool] ?? (isRecord(profiles) ? profiles[tool] : undefined);
     return explicit === true || (explicit !== false && legacy.includes("obsidian"));
   };
+  if (choice.enabled) {
+    const owners = Object.fromEntries(Object.keys(receipt.resolved).filter(isTool).map(tool => [tool, configured(tool)]));
+    const conflict = vaultOwnerConflict(owners, choice.tool);
+    if (conflict) throw new VaultJobError(conflict);
+  }
   const relevant = !choice.enabled && typeof runner === "string" && runner !== "none" &&
     (runner === choice.tool || !Object.keys(receipt.resolved).some((tool) => tool !== choice.tool && configured(tool)));
   if (relevant) {
@@ -224,6 +230,7 @@ export function readVaultJob(context: Context, id: string): Job | undefined {
   }
   return {
     id, status: job.status as Job["status"],
+    ...(typeof job.message === "string" ? { message: job.message } : {}),
     ...(job.outcome === "stale" || job.outcome === "partial" || job.outcome === "interrupted" ? { outcome: job.outcome } : {}),
   };
 }
@@ -256,8 +263,9 @@ export async function runVaultJob(context: Context, id: string, apply: (choice: 
       : { id, status: "failed", outcome: "partial" } as const;
     saveJob(context, finished);
     return finished;
-  } catch {
-    const failed = { id, status: "failed", outcome: "partial" } satisfies Job;
+  } catch (error) {
+    const failed = { id, status: "failed", outcome: "partial",
+      ...(error instanceof ManagedTargetConflict ? { message: error.message } : {}) } satisfies Job;
     saveJob(context, failed);
     return failed;
   }
