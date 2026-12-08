@@ -504,16 +504,21 @@ test("counts every reference read inside a compound shell command, from any Agen
 
 test("expands the home directory in shell read paths", t => {
   const stateDirectory = directory(t);
-  const previous = process.env.HOME;
+  const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   const home = mkdtempSync(join(tmpdir(), "agentkit-home-"));
   t.after(() => {
-    process.env.HOME = previous;
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     rmSync(home, { recursive: true, force: true });
   });
   const reference = fileURLToPath(new URL("../../skills/writing/references/prose.md", import.meta.url));
   mkdirSync(join(home, "kit"));
-  symlinkSync(fileURLToPath(new URL("../../skills", import.meta.url)), join(home, "kit", "skills"));
+  symlinkSync(fileURLToPath(new URL("../../skills", import.meta.url)), join(home, "kit", "skills"), "junction");
+  // os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   assert.ok(existsSync(reference));
   recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat", turn_id: "turn", tool_name: "Bash", tool_use_id: "home",
     tool_input: { command: "head -45 ~/kit/skills/writing/references/prose.md; cat $HOME/kit/skills/writing/references/prose.md" },

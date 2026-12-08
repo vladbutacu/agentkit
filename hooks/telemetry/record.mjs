@@ -115,17 +115,20 @@ function expandBraces(word) {
     }
     return results;
 }
-/** Split a shell line into words, honouring quotes. A word is undefined when it needs expansion beyond `~`, `$HOME` or braces. */
+/** Split a shell line into words, honouring quotes. A word is undefined when it needs expansion beyond `~`, `$HOME` or braces.
+ * On Windows a backslash separates path parts, so it is kept rather than read as an escape. */
 function shellWords(segment) {
+    const windows = process.platform === "win32";
+    const pattern = windows ? /'([^']*)'|"([^"]*)"|([^\s'"]+)/g : /'([^']*)'|"((?:[^"\\]|\\.)*)"|((?:[^\s'"\\]|\\.)+)/g;
     const words = [];
-    for (const [, single, double, bare] of segment.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|((?:[^\s'"\\]|\\.)+)/g)) {
+    for (const [, single, double, bare] of segment.matchAll(pattern)) {
         if (single !== undefined) {
             words.push(single);
             continue;
         }
-        const word = (double ?? bare ?? "").replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, homedir());
+        const word = (double ?? bare ?? "").replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
         for (const item of bare === undefined ? [word] : expandBraces(word)) {
-            words.push(/[$`*?]/.test(item) ? undefined : item.replace(/\\(.)/g, "$1"));
+            words.push(/[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
         }
     }
     return words;
