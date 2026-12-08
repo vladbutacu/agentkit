@@ -17,7 +17,6 @@
     "@opencode/theme": "2.4.5",
     "@opentui/core": "0.9.13",
     "@opentui/solid": "0.9.13",
-    "@types/cross-spawn": "6.0.6",
     "@types/node": "26.6.11",
     "cross-spawn": "8.0.0",
     "esbuild": "0.28.2",

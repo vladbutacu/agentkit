@@ -1,7 +1,7 @@
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 
 export function executable(command: string, searchPath = process.env.PATH): string | undefined {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command)
@@ -32,7 +32,7 @@ export function spawnOnHost(command: string, args: readonly string[], options: S
   if ([program, ...args].some((argument) => /[\r\n]/.test(argument))) {
     throw new Error("Windows command interpreters cannot safely receive multiline arguments.");
   }
-  return crossSpawn.sync(program, args, options);
+  return crossSpawnSync(program, [...args], options);
 }
 
 export function splitCommand(command: string, windows = process.platform === "win32"): string[] {

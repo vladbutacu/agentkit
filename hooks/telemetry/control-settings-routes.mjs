@@ -5,13 +5,7 @@ var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
-  get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
-}) : x)(function(x) {
-  if (typeof require !== "undefined") return require.apply(this, arguments);
-  throw Error('Dynamic require of "' + x + '" is not supported');
-});
-var __commonJS = (cb, mod) => function __require2() {
+var __commonJS = (cb, mod) => function __require() {
   try {
     return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
   } catch (e) {
@@ -35,351 +29,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/isexe/windows.js
-var require_windows = __commonJS({
-  "node_modules/isexe/windows.js"(exports, module) {
-    module.exports = isexe;
-    isexe.sync = sync;
-    var fs = __require("fs");
-    function checkPathExt(path, options) {
-      var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
-      if (!pathext) {
-        return true;
-      }
-      pathext = pathext.split(";");
-      if (pathext.indexOf("") !== -1) {
-        return true;
-      }
-      for (var i = 0; i < pathext.length; i++) {
-        var p = pathext[i].toLowerCase();
-        if (p && path.substr(-p.length).toLowerCase() === p) {
-          return true;
-        }
-      }
-      return false;
-    }
-    function checkStat(stat2, path, options) {
-      if (!stat2.isSymbolicLink() && !stat2.isFile()) {
-        return false;
-      }
-      return checkPathExt(path, options);
-    }
-    function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat2) {
-        cb(er, er ? false : checkStat(stat2, path, options));
-      });
-    }
-    function sync(path, options) {
-      return checkStat(fs.statSync(path), path, options);
-    }
-  }
-});
-
-// node_modules/isexe/mode.js
-var require_mode = __commonJS({
-  "node_modules/isexe/mode.js"(exports, module) {
-    module.exports = isexe;
-    isexe.sync = sync;
-    var fs = __require("fs");
-    function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat2) {
-        cb(er, er ? false : checkStat(stat2, options));
-      });
-    }
-    function sync(path, options) {
-      return checkStat(fs.statSync(path), options);
-    }
-    function checkStat(stat2, options) {
-      return stat2.isFile() && checkMode(stat2, options);
-    }
-    function checkMode(stat2, options) {
-      var mod = stat2.mode;
-      var uid = stat2.uid;
-      var gid = stat2.gid;
-      var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
-      var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
-      var u = parseInt("100", 8);
-      var g = parseInt("010", 8);
-      var o = parseInt("001", 8);
-      var ug = u | g;
-      var ret = mod & o || mod & g && gid === myGid || mod & u && uid === myUid || mod & ug && myUid === 0;
-      return ret;
-    }
-  }
-});
-
-// node_modules/isexe/index.js
-var require_isexe = __commonJS({
-  "node_modules/isexe/index.js"(exports, module) {
-    var fs = __require("fs");
-    var core;
-    if (process.platform === "win32" || global.TESTING_WINDOWS) {
-      core = require_windows();
-    } else {
-      core = require_mode();
-    }
-    module.exports = isexe;
-    isexe.sync = sync;
-    function isexe(path, options, cb) {
-      if (typeof options === "function") {
-        cb = options;
-        options = {};
-      }
-      if (!cb) {
-        if (typeof Promise !== "function") {
-          throw new TypeError("callback not provided");
-        }
-        return new Promise(function(resolve7, reject) {
-          isexe(path, options || {}, function(er, is) {
-            if (er) {
-              reject(er);
-            } else {
-              resolve7(is);
-            }
-          });
-        });
-      }
-      core(path, options || {}, function(er, is) {
-        if (er) {
-          if (er.code === "EACCES" || options && options.ignoreErrors) {
-            er = null;
-            is = false;
-          }
-        }
-        cb(er, is);
-      });
-    }
-    function sync(path, options) {
-      try {
-        return core.sync(path, options || {});
-      } catch (er) {
-        if (options && options.ignoreErrors || er.code === "EACCES") {
-          return false;
-        } else {
-          throw er;
-        }
-      }
-    }
-  }
-});
-
-// node_modules/which/which.js
-var require_which = __commonJS({
-  "node_modules/which/which.js"(exports, module) {
-    var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path = __require("path");
-    var COLON = isWindows ? ";" : ":";
-    var isexe = require_isexe();
-    var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
-    var getPathInfo = (cmd, opt) => {
-      const colon = opt.colon || COLON;
-      const pathEnv = cmd.match(/\//) || isWindows && cmd.match(/\\/) ? [""] : [
-        // windows always checks the cwd first
-        ...isWindows ? [process.cwd()] : [],
-        ...(opt.path || process.env.PATH || /* istanbul ignore next: very unusual */
-        "").split(colon)
-      ];
-      const pathExtExe = isWindows ? opt.pathExt || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM" : "";
-      const pathExt = isWindows ? pathExtExe.split(colon) : [""];
-      if (isWindows) {
-        if (cmd.indexOf(".") !== -1 && pathExt[0] !== "")
-          pathExt.unshift("");
-      }
-      return {
-        pathEnv,
-        pathExt,
-        pathExtExe
-      };
-    };
-    var which = (cmd, opt, cb) => {
-      if (typeof opt === "function") {
-        cb = opt;
-        opt = {};
-      }
-      if (!opt)
-        opt = {};
-      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
-      const found = [];
-      const step = (i) => new Promise((resolve7, reject) => {
-        if (i === pathEnv.length)
-          return opt.all && found.length ? resolve7(found) : reject(getNotFoundError(cmd));
-        const ppRaw = pathEnv[i];
-        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path.join(pathPart, cmd);
-        const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        resolve7(subStep(p, i, 0));
-      });
-      const subStep = (p, i, ii) => new Promise((resolve7, reject) => {
-        if (ii === pathExt.length)
-          return resolve7(step(i + 1));
-        const ext = pathExt[ii];
-        isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
-          if (!er && is) {
-            if (opt.all)
-              found.push(p + ext);
-            else
-              return resolve7(p + ext);
-          }
-          return resolve7(subStep(p, i, ii + 1));
-        });
-      });
-      return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
-    };
-    var whichSync = (cmd, opt) => {
-      opt = opt || {};
-      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
-      const found = [];
-      for (let i = 0; i < pathEnv.length; i++) {
-        const ppRaw = pathEnv[i];
-        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path.join(pathPart, cmd);
-        const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        for (let j = 0; j < pathExt.length; j++) {
-          const cur = p + pathExt[j];
-          try {
-            const is = isexe.sync(cur, { pathExt: pathExtExe });
-            if (is) {
-              if (opt.all)
-                found.push(cur);
-              else
-                return cur;
-            }
-          } catch (ex) {
-          }
-        }
-      }
-      if (opt.all && found.length)
-        return found;
-      if (opt.nothrow)
-        return null;
-      throw getNotFoundError(cmd);
-    };
-    module.exports = which;
-    which.sync = whichSync;
-  }
-});
-
-// node_modules/path-key/index.js
-var require_path_key = __commonJS({
-  "node_modules/path-key/index.js"(exports, module) {
-    "use strict";
-    var pathKey = (options = {}) => {
-      const environment = options.env || process.env;
-      const platform = options.platform || process.platform;
-      if (platform !== "win32") {
-        return "PATH";
-      }
-      return Object.keys(environment).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
-    };
-    module.exports = pathKey;
-    module.exports.default = pathKey;
-  }
-});
-
-// node_modules/cross-spawn/lib/util/resolveCommand.js
-var require_resolveCommand = __commonJS({
-  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
-    "use strict";
-    var path = __require("path");
-    var which = require_which();
-    var getPathKey = require_path_key();
-    function getPathExt(env) {
-      const key = Object.keys(env).find((name) => name.toUpperCase() === "PATHEXT");
-      return key ? env[key] : void 0;
-    }
-    function resolveCommandAttempt(parsed, withoutPathExt) {
-      const env = parsed.options.env || process.env;
-      const cwd = process.cwd();
-      const hasCustomCwd = parsed.options.cwd != null;
-      const shouldSwitchCwd = hasCustomCwd && process.chdir !== void 0 && !process.chdir.disabled;
-      if (shouldSwitchCwd) {
-        try {
-          process.chdir(parsed.options.cwd);
-        } catch (err) {
-        }
-      }
-      let resolved3;
-      try {
-        resolved3 = which.sync(parsed.command, {
-          path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path.delimiter : getPathExt(env)
-        });
-      } catch (e) {
-      } finally {
-        if (shouldSwitchCwd) {
-          process.chdir(cwd);
-        }
-      }
-      if (resolved3) {
-        resolved3 = path.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved3);
-      }
-      return resolved3;
-    }
-    function resolveCommand(parsed) {
-      return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
-    }
-    module.exports = resolveCommand;
-  }
-});
-
-// node_modules/cross-spawn/lib/util/escape.js
-var require_escape = __commonJS({
-  "node_modules/cross-spawn/lib/util/escape.js"(exports, module) {
-    "use strict";
-    var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
-    var lineBreakRegExp = /[\r\n]/;
-    function assertNoLineBreaks(arg) {
-      if (lineBreakRegExp.test(arg)) {
-        throw new TypeError("The command and its arguments cannot contain line breaks when executed through cmd.exe");
-      }
-    }
-    function escapePercent(arg) {
-      return arg.replace(/%/g, "%%cd:~,%");
-    }
-    function quoteArgument(arg, escapedQuote) {
-      let quoted = '"';
-      let backslashes = 0;
-      for (const char of arg) {
-        if (char === "\\") {
-          backslashes += 1;
-          continue;
-        }
-        if (char === '"') {
-          quoted += "\\".repeat(backslashes * 2) + escapedQuote;
-        } else {
-          quoted += "\\".repeat(backslashes) + char;
-        }
-        backslashes = 0;
-      }
-      return `${quoted}${"\\".repeat(backslashes * 2)}"`;
-    }
-    function escapeCommand(arg) {
-      assertNoLineBreaks(arg);
-      return `"${escapePercent(arg)}"`;
-    }
-    function escapeArgument(arg) {
-      arg = `${arg}`;
-      assertNoLineBreaks(arg);
-      arg = quoteArgument(arg, '\\"');
-      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
-      return arg;
-    }
-    function escapeBatchCommand(arg) {
-      assertNoLineBreaks(arg);
-      return `"${escapePercent(arg)}"`;
-    }
-    function escapeBatchArgument(arg) {
-      arg = `${arg}`;
-      assertNoLineBreaks(arg);
-      return escapePercent(quoteArgument(arg, '""'));
-    }
-    module.exports.command = escapeCommand;
-    module.exports.argument = escapeArgument;
-    module.exports.batchCommand = escapeBatchCommand;
-    module.exports.batchArgument = escapeBatchArgument;
-  }
-});
-
 // node_modules/shebang-regex/index.js
 var require_shebang_regex = __commonJS({
   "node_modules/shebang-regex/index.js"(exports, module) {
@@ -398,194 +47,13 @@ var require_shebang_command = __commonJS({
       if (!match) {
         return null;
       }
-      const [path, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path.split("/").pop();
+      const [path3, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path3.split("/").pop();
       if (binary === "env") {
         return argument;
       }
       return argument ? `${binary} ${argument}` : binary;
     };
-  }
-});
-
-// node_modules/cross-spawn/lib/util/readShebang.js
-var require_readShebang = __commonJS({
-  "node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
-    "use strict";
-    var fs = __require("fs");
-    var shebangCommand = require_shebang_command();
-    function readShebang(command) {
-      const size = 150;
-      const buffer = Buffer.alloc(size);
-      let fd;
-      try {
-        fd = fs.openSync(command, "r");
-        fs.readSync(fd, buffer, 0, size, 0);
-      } catch (e) {
-      } finally {
-        if (fd !== void 0) {
-          try {
-            fs.closeSync(fd);
-          } catch (e) {
-          }
-        }
-      }
-      return shebangCommand(buffer.toString());
-    }
-    module.exports = readShebang;
-  }
-});
-
-// node_modules/cross-spawn/lib/parse.js
-var require_parse = __commonJS({
-  "node_modules/cross-spawn/lib/parse.js"(exports, module) {
-    "use strict";
-    var path = __require("path");
-    var resolveCommand = require_resolveCommand();
-    var escape = require_escape();
-    var readShebang = require_readShebang();
-    var isWin = process.platform === "win32";
-    var isExecutableRegExp = /\.(?:com|exe)$/i;
-    var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
-    var trailingDotsAndSpacesRegExp = /[.\s]+$/;
-    function detectShebang(parsed) {
-      parsed.file = resolveCommand(parsed);
-      const shebang = parsed.file && readShebang(parsed.file);
-      if (shebang) {
-        parsed.args.unshift(parsed.file);
-        parsed.command = shebang;
-        return resolveCommand(parsed);
-      }
-      return parsed.file;
-    }
-    function isBatchFile(parsed, commandFile) {
-      if (commandFile) {
-        return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
-      }
-      const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
-      const file = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
-      return isBatchFileRegExp.test(file || command);
-    }
-    function parseNonShell(parsed) {
-      if (!isWin) {
-        return parsed;
-      }
-      parsed.command = parsed.command.replace(/"/g, "");
-      const commandFile = detectShebang(parsed);
-      const needsShell = !isExecutableRegExp.test(commandFile);
-      if (parsed.options.forceShell || needsShell) {
-        parsed.command = path.normalize(parsed.command);
-        if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape.batchCommand(commandFile ? path.normalize(commandFile) : parsed.command);
-          parsed.args = parsed.args.map((arg) => escape.batchArgument(arg));
-        } else {
-          parsed.command = escape.command(parsed.command);
-          parsed.args = parsed.args.map((arg) => escape.argument(arg));
-        }
-        const shellCommand = [parsed.command].concat(parsed.args).join(" ");
-        parsed.args = ["/d", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
-        parsed.command = process.env.comspec || "cmd.exe";
-        parsed.options.windowsVerbatimArguments = true;
-      }
-      return parsed;
-    }
-    function parse2(command, args, options) {
-      if (args && !Array.isArray(args)) {
-        options = args;
-        args = null;
-      }
-      args = args ? args.slice(0) : [];
-      options = Object.assign({}, options);
-      const parsed = {
-        command,
-        args,
-        options,
-        file: void 0,
-        original: {
-          command,
-          args
-        }
-      };
-      return options.shell ? parsed : parseNonShell(parsed);
-    }
-    module.exports = parse2;
-  }
-});
-
-// node_modules/cross-spawn/lib/enoent.js
-var require_enoent = __commonJS({
-  "node_modules/cross-spawn/lib/enoent.js"(exports, module) {
-    "use strict";
-    var isWin = process.platform === "win32";
-    function notFoundError(original, syscall) {
-      return Object.assign(new Error(`${syscall} ${original.command} ENOENT`), {
-        code: "ENOENT",
-        errno: "ENOENT",
-        syscall: `${syscall} ${original.command}`,
-        path: original.command,
-        spawnargs: original.args
-      });
-    }
-    function hookChildProcess(cp, parsed) {
-      if (!isWin) {
-        return;
-      }
-      const originalEmit = cp.emit;
-      cp.emit = function(name, arg1) {
-        if (name === "exit") {
-          const err = verifyENOENT(arg1, parsed);
-          if (err) {
-            return originalEmit.call(cp, "error", err);
-          }
-        }
-        return originalEmit.apply(cp, arguments);
-      };
-    }
-    function verifyENOENT(status, parsed) {
-      if (isWin && status === 1 && !parsed.file) {
-        return notFoundError(parsed.original, "spawn");
-      }
-      return null;
-    }
-    function verifyENOENTSync(status, parsed) {
-      if (isWin && status === 1 && !parsed.file) {
-        return notFoundError(parsed.original, "spawnSync");
-      }
-      return null;
-    }
-    module.exports = {
-      hookChildProcess,
-      verifyENOENT,
-      verifyENOENTSync,
-      notFoundError
-    };
-  }
-});
-
-// node_modules/cross-spawn/index.js
-var require_cross_spawn = __commonJS({
-  "node_modules/cross-spawn/index.js"(exports, module) {
-    "use strict";
-    var cp = __require("child_process");
-    var parse2 = require_parse();
-    var enoent = require_enoent();
-    function spawn2(command, args, options) {
-      const parsed = parse2(command, args, options);
-      const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
-      enoent.hookChildProcess(spawned, parsed);
-      return spawned;
-    }
-    function spawnSync2(command, args, options) {
-      const parsed = parse2(command, args, options);
-      const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
-      result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
-      return result;
-    }
-    module.exports = spawn2;
-    module.exports.spawn = spawn2;
-    module.exports.sync = spawnSync2;
-    module.exports._parse = parse2;
-    module.exports._enoent = enoent;
   }
 });
 
@@ -598,10 +66,263 @@ import { chmodSync as chmodSync2, existsSync as existsSync3, lstatSync as lstatS
 import { basename as basename2, dirname as dirname2, isAbsolute as isAbsolute3, join as join4, resolve as resolve5 } from "node:path";
 
 // .typescript-build/hooks/runtime/process.mjs
-var import_cross_spawn = __toESM(require_cross_spawn(), 1);
-import { spawnSync } from "node:child_process";
+import { spawnSync as spawnSync2 } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
+
+// node_modules/cross-spawn/src/index.js
+import cp from "child_process";
+
+// node_modules/cross-spawn/src/parse.js
+import path2 from "path";
+
+// node_modules/cross-spawn/src/util/command.js
+import fs from "fs";
+import path from "path";
+import url from "url";
+
+// node_modules/path-key/index.js
+function pathKey(options = {}) {
+  const {
+    env = process.env,
+    platform = process.platform
+  } = options;
+  if (platform !== "win32") {
+    return "PATH";
+  }
+  return Object.keys(env).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
+}
+
+// node_modules/cross-spawn/src/util/command.js
+var isWin = process.platform === "win32";
+var pathSeparatorRegExp = isWin ? /[\\/]/ : /\//;
+var defaultPathExt = ".EXE;.CMD;.BAT;.COM";
+function isUrl(value) {
+  return value != null && typeof value === "object" && typeof value.href === "string" && typeof value.protocol === "string";
+}
+function getCwd(options) {
+  if (isUrl(options.cwd)) {
+    return options.cwd.protocol === "file:" ? url.fileURLToPath(options.cwd.href) : null;
+  }
+  return options.cwd ?? process.cwd();
+}
+function getSearchDirs(command, cwd, env) {
+  if (pathSeparatorRegExp.test(command)) {
+    return [""];
+  }
+  const pathEnv = env[pathKey({ env })] || process.env[pathKey()] || "";
+  const pathEntries = pathEnv.split(path.delimiter);
+  return isWin ? [cwd, ...pathEntries] : pathEntries;
+}
+function getPathExt(env) {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATHEXT");
+  return (key && env[key] || process.env.PATHEXT || defaultPathExt).split(path.delimiter);
+}
+function getExtensions(command, pathExt, withoutPathExt) {
+  if (!isWin || withoutPathExt) {
+    return [""];
+  }
+  return path.basename(command).includes(".") && pathExt[0] !== "" ? ["", ...pathExt] : pathExt;
+}
+function isExecutable(file, pathExt, withoutPathExt) {
+  const stat2 = fs.statSync(file, { throwIfNoEntry: false });
+  if (!stat2 || !stat2.isFile()) {
+    return false;
+  }
+  if (!isWin) {
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return withoutPathExt || pathExt.some((ext) => ext === "" || file.toLowerCase().endsWith(ext.toLowerCase()));
+}
+function resolveCommandAttempt(parsed, withoutPathExt) {
+  const cwd = getCwd(parsed.options);
+  if (cwd == null) {
+    return void 0;
+  }
+  const env = parsed.options.env || process.env;
+  const pathExt = getPathExt(env);
+  const extensions = getExtensions(parsed.command, pathExt, withoutPathExt);
+  for (const dir of getSearchDirs(parsed.command, cwd, env)) {
+    const base = path.resolve(cwd, dir.replace(/^"(.*)"$/, "$1"), parsed.command);
+    const file = extensions.map((ext) => base + ext).find((candidate) => isExecutable(candidate, pathExt, withoutPathExt));
+    if (file) {
+      return file;
+    }
+  }
+  return void 0;
+}
+function resolveCommand(parsed) {
+  return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
+}
+
+// node_modules/cross-spawn/src/util/escape.js
+var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
+function escapePercent(arg) {
+  return arg.replace(/%/g, "%%cd:~,%");
+}
+function quoteArgument(arg, escapedQuote) {
+  let quoted = '"';
+  let backslashes = 0;
+  for (const char of arg) {
+    if (char === "\\") {
+      backslashes += 1;
+      continue;
+    }
+    if (char === '"') {
+      quoted += "\\".repeat(backslashes * 2) + escapedQuote;
+    } else {
+      quoted += "\\".repeat(backslashes) + char;
+    }
+    backslashes = 0;
+  }
+  return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+}
+function escapeCommand(arg) {
+  return `"${arg}"`;
+}
+function escapeArgument(arg) {
+  arg = `${arg}`;
+  arg = quoteArgument(arg, '\\"');
+  arg = arg.replace(metaCharsRegExp, "^$1");
+  arg = escapePercent(arg);
+  return arg;
+}
+function escapeBatchArgument(arg) {
+  arg = `${arg}`;
+  arg = quoteArgument(arg, '""');
+  arg = escapePercent(arg);
+  return arg;
+}
+
+// node_modules/cross-spawn/src/util/validate.js
+var lineBreakRegExp = /[\r\n]/;
+var doubleQuoteRegExp = /"/;
+var caretOrPercentRegExp = /[\^%]/;
+var trailingDotOrWhitespaceRegExp = /[.\s]$/;
+function createInvalidValueError(message) {
+  return Object.assign(new TypeError(message), { code: "ERR_INVALID_ARG_VALUE" });
+}
+function assertValidCommand(command) {
+  if (lineBreakRegExp.test(command)) {
+    throw createInvalidValueError("The command cannot contain line breaks on Windows");
+  }
+  if (doubleQuoteRegExp.test(command)) {
+    throw createInvalidValueError("The command cannot contain double quotes on Windows, pass its path without quotes");
+  }
+  if (caretOrPercentRegExp.test(command)) {
+    throw createInvalidValueError("The command and the file it resolves to cannot contain ^ or % on Windows");
+  }
+  if (trailingDotOrWhitespaceRegExp.test(command)) {
+    throw createInvalidValueError("The command cannot end with a dot or whitespace on Windows");
+  }
+}
+function assertValidArgument(arg) {
+  if (lineBreakRegExp.test(`${arg}`)) {
+    throw createInvalidValueError("Arguments cannot contain line breaks when executed through cmd.exe");
+  }
+}
+
+// node_modules/cross-spawn/src/util/shebang.js
+var import_shebang_command = __toESM(require_shebang_command(), 1);
+import fs2 from "fs";
+function readShebang(command) {
+  const size = 150;
+  const buffer = Buffer.alloc(size);
+  let fd;
+  let bytesRead = 0;
+  try {
+    fd = fs2.openSync(command, "r");
+    bytesRead = fs2.readSync(fd, buffer, 0, size, 0);
+  } catch (e) {
+  } finally {
+    if (fd !== void 0) {
+      try {
+        fs2.closeSync(fd);
+      } catch (e) {
+      }
+    }
+  }
+  return (0, import_shebang_command.default)(buffer.subarray(0, bytesRead).toString());
+}
+
+// node_modules/cross-spawn/src/parse.js
+var isWin2 = process.platform === "win32";
+var isExecutableRegExp = /\.(?:com|exe)$/i;
+var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
+function resolveFiles(parsed) {
+  parsed.commandFile = resolveCommand(parsed);
+  parsed.executableFile = parsed.commandFile;
+  const shebang = parsed.commandFile && readShebang(parsed.commandFile);
+  if (shebang) {
+    parsed.args.unshift(parsed.commandFile);
+    parsed.command = shebang;
+    parsed.executableFile = resolveCommand(parsed);
+  }
+}
+function isBatchFile(file) {
+  return Boolean(file) && isBatchFileRegExp.test(file);
+}
+function parseNonShell(parsed) {
+  if (!isWin2) {
+    return parsed;
+  }
+  assertValidCommand(parsed.command);
+  resolveFiles(parsed);
+  if (!parsed.commandFile) {
+    return parsed;
+  }
+  [parsed.command, parsed.commandFile, parsed.executableFile].filter(Boolean).forEach((file) => assertValidCommand(file));
+  const needsShell = !isExecutableRegExp.test(parsed.executableFile);
+  if (parsed.options.forceShell || needsShell) {
+    parsed.command = path2.normalize(parsed.command);
+    parsed.args.forEach((arg) => assertValidArgument(arg));
+    if (isBatchFile(parsed.executableFile)) {
+      parsed.command = escapeCommand(parsed.executableFile);
+      parsed.args = parsed.args.map((arg) => escapeBatchArgument(arg));
+    } else {
+      parsed.command = escapeCommand(parsed.command);
+      parsed.args = parsed.args.map((arg) => escapeArgument(arg));
+    }
+    const shellCommand = [parsed.command].concat(parsed.args).join(" ");
+    parsed.args = ["/d", "/q", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
+    parsed.command = process.env.comspec || "cmd.exe";
+    parsed.options.windowsVerbatimArguments = true;
+  }
+  return parsed;
+}
+function parse(command, args, options) {
+  if (args && !Array.isArray(args)) {
+    options = args;
+    args = null;
+  }
+  args = args ? args.slice(0) : [];
+  options = Object.assign({}, options);
+  const parsed = {
+    command,
+    args,
+    options,
+    commandFile: void 0,
+    executableFile: void 0,
+    original: {
+      command,
+      args
+    }
+  };
+  return options.shell ? parsed : parseNonShell(parsed);
+}
+
+// node_modules/cross-spawn/src/index.js
+function spawnSync(command, args, options) {
+  const parsed = parse(command, args, options);
+  return cp.spawnSync(parsed.command, parsed.args, parsed.options);
+}
+
+// .typescript-build/hooks/runtime/process.mjs
 function executable(command, searchPath = process.env.PATH) {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
   for (const directory of (searchPath ?? "").split(delimiter).filter(Boolean)) {
@@ -621,14 +342,14 @@ function executable(command, searchPath = process.env.PATH) {
 var isWindowsExecutable = (program) => /\.(?:exe|com)$/i.test(program);
 function spawnOnHost(command, args, options) {
   if (process.platform !== "win32")
-    return spawnSync(command, args, options);
+    return spawnSync2(command, args, options);
   const program = executable(command) ?? command;
   if (isWindowsExecutable(program))
-    return spawnSync(program, args, options);
+    return spawnSync2(program, args, options);
   if ([program, ...args].some((argument) => /[\r\n]/.test(argument))) {
     throw new Error("Windows command interpreters cannot safely receive multiline arguments.");
   }
-  return import_cross_spawn.default.sync(program, args, options);
+  return spawnSync(program, [...args], options);
 }
 
 // .typescript-build/src/installer/installer-commands.mjs
@@ -704,11 +425,11 @@ function withCleanup(context, operation, cleanup) {
 }
 
 // .typescript-build/src/installer/files.mjs
-function resolved(path) {
+function resolved(path3) {
   try {
-    return realpathSync(path);
+    return realpathSync(path3);
   } catch {
-    return resolve2(path);
+    return resolve2(path3);
   }
 }
 
@@ -741,12 +462,12 @@ function endpointFor(directory) {
   const privatePath = join2(stableDirectory, "dashboard-service.sock");
   return Buffer.byteLength(privatePath) < 100 ? privatePath : join2("/tmp", `agentkit-dashboard-${identity}.sock`);
 }
-async function readRegularFile(path, maximumBytes = 2048) {
-  const before = await lstat(path);
+async function readRegularFile(path3, maximumBytes = 2048) {
+  const before = await lstat(path3);
   if (!before.isFile() || before.isSymbolicLink())
     throw new Error("Dashboard service state is invalid.");
   const flags = constants2.O_RDONLY | (process.platform === "win32" ? 0 : constants2.O_NOFOLLOW);
-  const file = await open(path, flags);
+  const file = await open(path3, flags);
   try {
     const opened = await file.stat();
     if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size > maximumBytes)
@@ -868,23 +589,23 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
 // .typescript-build/hooks/runtime/tool-paths.mjs
 import { existsSync as existsSync2, realpathSync as realpathSync2, readdirSync as readdirSync2, statSync as statSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { isAbsolute as isAbsolute2, join as join3, parse, relative as relative2, resolve as resolve4, sep as sep2 } from "node:path";
-function resolved2(path) {
+import { isAbsolute as isAbsolute2, join as join3, parse as parse2, relative as relative2, resolve as resolve4, sep as sep2 } from "node:path";
+function resolved2(path3) {
   try {
-    return realpathSync2(path);
+    return realpathSync2(path3);
   } catch {
-    return resolve4(path);
+    return resolve4(path3);
   }
 }
-function within(path, root) {
-  const suffix = relative2(root, path);
+function within(path3, root) {
+  const suffix = relative2(root, path3);
   return !isAbsolute2(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep2}`);
 }
 function customKiroProfile(home, configured) {
   if (!configured || !isAbsolute2(configured))
     return void 0;
   const profile = resolved2(configured);
-  if (profile === parse(profile).root || within(resolved2(home), profile) || profile === resolved2(join3(home, ".kiro")))
+  if (profile === parse2(profile).root || within(resolved2(home), profile) || profile === resolved2(join3(home, ".kiro")))
     return void 0;
   return profile;
 }
@@ -943,14 +664,14 @@ function serviceRuntime(paths) {
 var marker = "Agentkit Control managed service";
 var quotePlist = (value) => `<string>${value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</string>`;
 var quoteSystemd = (value) => JSON.stringify(value.replaceAll("%", "%%").replaceAll("$", "$$"));
-function canonicalPath(path) {
+function canonicalPath(path3) {
   try {
-    return realpathSync3(path);
+    return realpathSync3(path3);
   } catch {
-    const parent = dirname2(path);
-    if (parent === path)
-      return resolve5(path);
-    return join4(canonicalPath(parent), basename2(path));
+    const parent = dirname2(path3);
+    if (parent === path3)
+      return resolve5(path3);
+    return join4(canonicalPath(parent), basename2(path3));
   }
 }
 function controlServiceDefinition(paths, platform = process.platform) {
@@ -986,10 +707,10 @@ function controlServiceDefinition(paths, platform = process.platform) {
     shortcut
   };
 }
-function writePrivate(path, value, mode) {
-  mkdirSync2(dirname2(path), { recursive: true, mode: 448 });
-  writeFileSync2(path, value, { mode });
-  chmodSync2(path, mode);
+function writePrivate(path3, value, mode) {
+  mkdirSync2(dirname2(path3), { recursive: true, mode: 448 });
+  writeFileSync2(path3, value, { mode });
+  chmodSync2(path3, mode);
 }
 function readRecord(definition) {
   const file = lstatSync2(definition.record, { throwIfNoEntry: false });
@@ -1551,20 +1272,20 @@ function processRunning(pid) {
     throw error;
   }
 }
-function removeEmptyLock(path) {
+function removeEmptyLock(path3) {
   try {
-    rmdirSync2(path);
+    rmdirSync2(path3);
   } catch (error) {
     const code = error.code;
     if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST")
       throw error;
   }
 }
-function installerLeasePreload(path, nonce, owner) {
+function installerLeasePreload(path3, nonce, owner) {
   return "data:text/javascript," + encodeURIComponent(`
     import { existsSync, rmSync, writeFileSync } from "node:fs";
     import { join, resolve } from "node:path";
-    const path = ${JSON.stringify(path)};
+    const path = ${JSON.stringify(path3)};
     const state = resolve(path, "..");
     const owner = join(path, ${JSON.stringify(owner)});
     const child = join(path, process.pid + "-${nonce}");
@@ -1577,7 +1298,7 @@ function installerLeasePreload(path, nonce, owner) {
 }
 function acquireWriterLock(state) {
   mkdirSync3(state, { recursive: true });
-  const path = join6(state, "update.lock");
+  const path3 = join6(state, "update.lock");
   const candidate = mkdtempSync2(join6(state, ".update-lock-"));
   const nonce = basename3(candidate);
   const owner = `${process.pid}-${nonce}`;
@@ -1585,14 +1306,14 @@ function acquireWriterLock(state) {
     writeFileSync4(join6(candidate, owner), "");
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        renameSync2(candidate, path);
+        renameSync2(candidate, path3);
         return {
-          path,
+          path: path3,
           release: () => {
-            unlinkSync2(join6(path, owner));
-            removeEmptyLock(path);
+            unlinkSync2(join6(path3, owner));
+            removeEmptyLock(path3);
           },
-          preload: installerLeasePreload(path, nonce, owner)
+          preload: installerLeasePreload(path3, nonce, owner)
         };
       } catch (error) {
         const code = error.code;
@@ -1601,7 +1322,7 @@ function acquireWriterLock(state) {
       }
       let previous;
       try {
-        previous = readdirSync3(path);
+        previous = readdirSync3(path3);
       } catch (error) {
         if (error.code !== "ENOENT")
           throw error;
@@ -1613,8 +1334,8 @@ function acquireWriterLock(state) {
       }))
         return void 0;
       for (const marker2 of previous)
-        rmSync4(join6(path, marker2), { force: true });
-      removeEmptyLock(path);
+        rmSync4(join6(path3, marker2), { force: true });
+      removeEmptyLock(path3);
     }
     return void 0;
   }, () => rmSync4(candidate, { recursive: true, force: true }));
@@ -1651,11 +1372,11 @@ function maintenanceChoice(value) {
   if (isRecord2(value) && Object.keys(value).length === 2 && value.confirmed === true && (value.action === "repair" || value.action === "remove"))
     return value.action;
 }
-async function controlSettingsRoute(request, path, origin, readBody, state, afterReply, ops = defaultOperations) {
-  const isSettings = path === "/api/control/settings";
+async function controlSettingsRoute(request, path3, origin, readBody, state, afterReply, ops = defaultOperations) {
+  const isSettings = path3 === "/api/control/settings";
   const read = isSettings && request.method === "GET";
   const write = isSettings && request.method === "PUT";
-  const maintain = path === "/api/control/service" && request.method === "POST";
+  const maintain = path3 === "/api/control/service" && request.method === "POST";
   if (!read && !write && !maintain)
     return;
   if (!read && request.headers.origin !== origin) {
