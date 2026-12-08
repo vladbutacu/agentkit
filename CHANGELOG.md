@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.3](https://github.com/vladbutacu/agentkit/compare/v0.27.2...v0.27.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* count skill reference reads inside compound shell commands ([#114](https://github.com/vladbutacu/agentkit/issues/114)) ([5cbac88](https://github.com/vladbutacu/agentkit/commit/5cbac884fc4f909b1407cf88d3da240959cac7e2))
+
 ## [0.27.2](https://github.com/vladbutacu/agentkit/compare/v0.27.1...v0.27.2) (2026-12-08)
 
 

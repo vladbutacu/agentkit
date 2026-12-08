@@ -1,6 +1,6 @@
 {
   "name": "agentkit",
-  "version": "0.27.2",
+  "version": "0.27.3",
   "description": "Baseline agent skills: prose, generators, planning and review workflows.",
   "author": {
     "name": "Vlad Butacu"
