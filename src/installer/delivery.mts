@@ -145,11 +145,11 @@ export function applyDeliveryPreferences(
   for (const [tool, wanted] of desired) preferences[tool] = wanted;
   const sorted = (entries: Partial<Record<Tool, string>>) => Object.fromEntries(Object.entries(entries).sort());
   const state = () => ({ preference, preferences: sorted(preferences), resolved: sorted(resolved) });
-  writer.writeStateJson("delivery.json", { ...state(), complete: false });
+  if (!scoped) writer.writeStateJson("delivery.json", { ...state(), complete: false });
   for (const tool of deliveryTools) {
     const wanted = desired.get(tool)!;
     resolved[tool] = reconcileTool(writer, paths, tool, wanted, resolved[tool], repository, refreshNative, strictNative);
-    writer.writeStateJson("delivery.json", { ...state(), complete: false });
+    if (!scoped) writer.writeStateJson("delivery.json", { ...state(), complete: false });
   }
   const completedState = state();
   return { modes: resolved, deliveryTools, complete: () => writer.writeStateJson("delivery.json", { ...completedState, complete: true }) };

@@ -110,6 +110,10 @@ function unavailableLink(error: unknown): boolean {
     typeof error.code === "string" && linkFallbackCodes.has(error.code);
 }
 
+export class ManagedTargetConflict extends Error {
+  constructor(target: string) { super(`Refusing to replace existing content: ${target}`); }
+}
+
 export class InstallerFiles {
   readonly backup: string;
 
@@ -238,7 +242,7 @@ export class InstallerFiles {
   syncManagedTargets(root: string, sources: Readonly<Record<string, string>>): void {
     for (const name of Object.keys(sources)) {
       const target = join(root, name);
-      if (present(target) && !this.owned(target)) throw new Error(`Refusing to replace existing content: ${target}`);
+      if (present(target) && !this.owned(target)) throw new ManagedTargetConflict(target);
     }
     const keep = new Set(Object.keys(sources));
     if (existsSync(root)) {
@@ -253,7 +257,7 @@ export class InstallerFiles {
   }
 
   syncManagedTarget(target: string, source: string, delivery: "link" | "copy" = "link"): void {
-    if (present(target) && !this.owned(target)) throw new Error(`Refusing to replace existing content: ${target}`);
+    if (present(target) && !this.owned(target)) throw new ManagedTargetConflict(target);
     if (delivery === "link" && isLink(target) && readTargetSource(target) === resolved(source)) return;
     console.log(`${delivery === "link" ? "Link" : "Copy"} ${target}`);
     if (this.dryRun) return;
@@ -289,7 +293,7 @@ export class InstallerFiles {
       }
       const previous = join(temporary, "previous");
       if (present(target)) {
-        if (!this.owned(target)) throw new Error(`Refusing to replace existing content: ${target}`);
+        if (!this.owned(target)) throw new ManagedTargetConflict(target);
         renameSync(target, previous);
       }
       try {

@@ -1,6 +1,7 @@
 import { deliveryLabels, installationHelp, renderInventory, toolLabel, vaultHelp } from "./inventory-view.js";
 import { startVisualSetup } from "./control-setup.js";
 import { startReleaseControls } from "./control-updates.js";
+import { cacheDashboardBearer, forgetDashboardBrowser, rememberDashboardBrowser } from "./session-token.js";
 
 const screens = ["overview", "analytics", "settings", "setup"];
 const activeStatus = { current: "Current", missing: "Missing", drifted: "Drifted", disabled: "Disabled", unmanaged: "Unmanaged", unknown: "Unknown" };
@@ -73,7 +74,7 @@ function toolInventoryNode(tool, selected) {
   return row;
 }
 
-export function startControlUi(token, defaultView) {
+export function startControlUi(token, defaultView, browserAccess = true) {
   const review = byId("control-review");
   const details = byId("inventory-tools");
   byId("control-install-help").append(installationHelp(document, "control-install-methods"));
@@ -86,6 +87,10 @@ export function startControlUi(token, defaultView) {
   let confirm;
   let focusAfterClose;
   let settingsVersion = 0;
+  let browserRemembered;
+  let browserUpdating = false;
+  const rememberButton = byId("control-remember-browser");
+  byId("control-browser-access").hidden = !browserAccess;
 
   async function request(path, body, method = body === undefined ? "GET" : "POST") {
     const headers = { authorization: `Bearer ${token}` };
@@ -123,13 +128,20 @@ export function startControlUi(token, defaultView) {
 
   async function loadSettings() {
     const version = ++settingsVersion;
-    const [service, retention] = await Promise.allSettled([request("/api/control/settings"), request("/api/settings")]);
+    const [service, retention, browser] = await Promise.allSettled([
+      request("/api/control/settings"), request("/api/settings"),
+      browserAccess && request("/api/session/remember"),
+    ]);
     if (version !== settingsVersion) return;
     if (service.status === "fulfilled") drawSettings(service.value);
     else show("control-settings-status", service.reason.message);
     if (retention.status === "fulfilled") {
       const days = retention.value.retentionDays;
       show("control-retention", days === null ? "Keep activity indefinitely" : `Keep the last ${days} ${days === 1 ? "day" : "days"}`);
+    }
+    if (browserAccess && !browserUpdating) {
+      if (browser.status === "fulfilled") drawBrowserAccess(browser.value.remembered);
+      else show("control-browser-status", browser.reason.message);
     }
   }
   byId("settings").addEventListener("close", () => { if (currentView === "settings") void loadSettings(); });
@@ -144,6 +156,44 @@ export function startControlUi(token, defaultView) {
     byId("control-repair").disabled = !supported || !service.installed;
     byId("control-uninstall").disabled = !supported || !service.installed;
   }
+
+  function drawBrowserAccess(remembered) {
+    browserRemembered = remembered;
+    rememberButton.textContent = remembered ? "Revoke remembered browser" : "Remember this browser";
+    rememberButton.disabled = typeof remembered !== "boolean";
+    show("control-browser-status", remembered ? "A browser is remembered." : "");
+  }
+
+  rememberButton.addEventListener("click", async () => {
+    browserUpdating = true;
+    rememberButton.disabled = true;
+    let reopen = false;
+    try {
+      if (browserRemembered) {
+        const { token: nextToken } = await request("/api/session/remember", undefined, "DELETE");
+        forgetDashboardBrowser();
+        drawBrowserAccess(false);
+        reopen = true;
+        if (cacheDashboardBearer(nextToken)) location.reload();
+        else show("control-browser-status", "Browser access revoked. Reopen Agentkit Control from the shortcut.");
+        return;
+      }
+      const { credential } = await request("/api/session/remember", {});
+      try { rememberDashboardBrowser(credential); }
+      catch (error) {
+        const { token: nextToken } = await request("/api/session/remember", undefined, "DELETE");
+        cacheDashboardBearer(nextToken);
+        throw error;
+      }
+      drawBrowserAccess(true);
+      show("control-browser-status", "This browser is remembered. Bookmark this page to open Control again.");
+    } catch (error) {
+      show("control-browser-status", error instanceof Error ? error.message : "Could not change browser access.");
+    } finally {
+      browserUpdating = false;
+      rememberButton.disabled = reopen;
+    }
+  });
 
   byId("control-startup").addEventListener("change", async (event) => {
     const toggle = event.currentTarget;

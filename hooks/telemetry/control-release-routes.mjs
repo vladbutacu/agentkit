@@ -745,6 +745,11 @@ var linkFallbackCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "ENOSYS", "E
 function unavailableLink(error) {
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && linkFallbackCodes.has(error.code);
 }
+var ManagedTargetConflict = class extends Error {
+  constructor(target) {
+    super(`Refusing to replace existing content: ${target}`);
+  }
+};
 var InstallerFiles = class {
   backup;
   home;
@@ -875,7 +880,7 @@ var InstallerFiles = class {
     for (const name of Object.keys(sources)) {
       const target = join(root, name);
       if (present(target) && !this.owned(target))
-        throw new Error(`Refusing to replace existing content: ${target}`);
+        throw new ManagedTargetConflict(target);
     }
     const keep = new Set(Object.keys(sources));
     if (existsSync(root)) {
@@ -891,7 +896,7 @@ var InstallerFiles = class {
   }
   syncManagedTarget(target, source, delivery = "link") {
     if (present(target) && !this.owned(target))
-      throw new Error(`Refusing to replace existing content: ${target}`);
+      throw new ManagedTargetConflict(target);
     if (delivery === "link" && isLink(target) && readTargetSource(target) === resolved(source))
       return;
     console.log(`${delivery === "link" ? "Link" : "Copy"} ${target}`);
@@ -933,7 +938,7 @@ var InstallerFiles = class {
       const previous = join(temporary, "previous");
       if (present(target)) {
         if (!this.owned(target))
-          throw new Error(`Refusing to replace existing content: ${target}`);
+          throw new ManagedTargetConflict(target);
         renameSync(target, previous);
       }
       try {
@@ -1092,8 +1097,27 @@ function profileEnvironment({ tools: tools2 }) {
 }
 
 // .typescript-build/src/installer/updates/control-releases.mjs
-import { lstatSync as lstatSync3, mkdirSync as mkdirSync4, mkdtempSync as mkdtempSync4, readFileSync as readFileSync3, renameSync as renameSync4, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname5, join as join7 } from "node:path";
+import { lstatSync as lstatSync4, readFileSync as readFileSync3 } from "node:fs";
+import { join as join8 } from "node:path";
+
+// .typescript-build/hooks/runtime/control-record.mjs
+import { lstatSync as lstatSync2, mkdirSync as mkdirSync2, mkdtempSync as mkdtempSync2, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2, join as join3 } from "node:path";
+function writeControlRecord(file, value) {
+  const existing = lstatSync2(file, { throwIfNoEntry: false });
+  if (existing && !existing.isFile())
+    throw new Error("Cannot replace non-file Control state.");
+  const directory = dirname2(file);
+  mkdirSync2(directory, { recursive: true, mode: 448 });
+  const stage = mkdtempSync2(join3(directory, ".control-"));
+  try {
+    const temporary = join3(stage, "state.json");
+    writeFileSync2(temporary, JSON.stringify(value) + "\n", { flag: "wx", mode: 384 });
+    renameSync2(temporary, file);
+  } finally {
+    rmSync2(stage, { recursive: true, force: true });
+  }
+}
 
 // .typescript-build/src/installer/installer-commands.mjs
 function run(command, args) {
@@ -1130,13 +1154,13 @@ function compareVersions(a, b) {
 
 // .typescript-build/src/installer/updates/schedule.mjs
 import { createHash as createHash3 } from "node:crypto";
-import { dirname as dirname4, join as join5, resolve as resolve5 } from "node:path";
+import { dirname as dirname5, join as join6, resolve as resolve5 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
 // .typescript-build/src/installer/updates/archive-update.mjs
 import { createHash as createHash2 } from "node:crypto";
-import { chmodSync as chmodSync2, lstatSync as lstatSync2, mkdirSync as mkdirSync2, mkdtempSync as mkdtempSync2, readFileSync as readFileSync2, readdirSync as readdirSync3, realpathSync as realpathSync3, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { basename as basename2, dirname as dirname2, join as join3 } from "node:path";
+import { chmodSync as chmodSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync3, readFileSync as readFileSync2, readdirSync as readdirSync3, realpathSync as realpathSync3, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { basename as basename2, dirname as dirname3, join as join4 } from "node:path";
 
 // .typescript-build/src/installer/updates/archive-assets.mjs
 var repository = "VladButacu/agentkit";
@@ -1146,23 +1170,23 @@ var maxTarSize = 64 * 1024 * 1024;
 
 // .typescript-build/src/installer/updates/archive-update.mjs
 var marker2 = ".agentkit-package";
-var archiveEntry = join3("hooks", "runtime", "install.mjs");
+var archiveEntry = join4("hooks", "runtime", "install.mjs");
 function stat(path) {
-  return lstatSync2(path, { throwIfNoEntry: false });
+  return lstatSync3(path, { throwIfNoEntry: false });
 }
 function isArchiveInstall(repo) {
-  const file = join3(repo, marker2);
-  return stat(repo)?.isDirectory() === true && !stat(join3(repo, ".git")) && stat(file)?.isFile() === true && readFileSync2(file, "utf8") === "agentkit\n";
+  const file = join4(repo, marker2);
+  return stat(repo)?.isDirectory() === true && !stat(join4(repo, ".git")) && stat(file)?.isFile() === true && readFileSync2(file, "utf8") === "agentkit\n";
 }
 function archiveBackup(repo) {
   return repo + ".agentkit-previous";
 }
 function archiveJournal(state, repo) {
-  return join3(state, `archive-update-${createHash2("sha256").update(repo).digest("hex")}.json`);
+  return join4(state, `archive-update-${createHash2("sha256").update(repo).digest("hex")}.json`);
 }
 
 // .typescript-build/src/installer/schedule.mjs
-import { delimiter as delimiter2, dirname as dirname3, join as join4, resolve as resolve4 } from "node:path";
+import { delimiter as delimiter2, dirname as dirname4, join as join5, resolve as resolve4 } from "node:path";
 function throwRegistrationFailure(error, subject, cleanup) {
   const failures = [];
   for (const action of cleanup) {
@@ -1178,11 +1202,11 @@ function throwRegistrationFailure(error, subject, cleanup) {
   throw error;
 }
 function searchPath(config) {
-  const first = typeof config.executable === "string" ? [dirname3(config.executable)] : [];
+  const first = typeof config.executable === "string" ? [dirname4(config.executable)] : [];
   return [.../* @__PURE__ */ new Set([...first, ...(process.env.PATH ?? "").split(delimiter2)])].join(delimiter2);
 }
 function labelPath(paths, job) {
-  return join4(paths.home, "Library", "LaunchAgents", `${job.label}.plist`);
+  return join5(paths.home, "Library", "LaunchAgents", `${job.label}.plist`);
 }
 function guiSession() {
   return `gui/${process.getuid?.() ?? 0}`;
@@ -1192,14 +1216,14 @@ function scheduleFiles(paths, platform, job) {
     return [labelPath(paths, job)];
   if (platform === "win32")
     return [];
-  const units = join4(paths.config, "systemd", "user");
-  return ["service", "timer"].map((suffix) => join4(units, `${job.unit}.${suffix}`));
+  const units = join5(paths.config, "systemd", "user");
+  return ["service", "timer"].map((suffix) => join5(units, `${job.unit}.${suffix}`));
 }
 function register(files, paths, platform, time, program, environment, command, job) {
   if (platform === "darwin") {
     const [hour, minute] = time.split(":").map(Number);
     const path = labelPath(paths, job);
-    const logs = join4(paths.state, job.log);
+    const logs = join5(paths.state, job.log);
     const escape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const string = (value) => `<string>${escape(value)}</string>`;
     const variables = Object.entries(environment).map(([name, value]) => `<key>${name}</key>${string(value)}`);
@@ -1234,19 +1258,19 @@ function register(files, paths, platform, time, program, environment, command, j
       program.map(quote).join(" ")
     ]);
   } else {
-    const units = join4(paths.config, "systemd", "user");
+    const units = join5(paths.config, "systemd", "user");
     const quote = (value) => JSON.stringify(value.replaceAll("%", "%%"));
     const launch = program.map((part) => quote(part.replaceAll("$", () => "$$"))).join(" ");
     const variables = Object.entries(environment).map(([name, value]) => `Environment=${quote(`${name}=${value}`)}
 `).join("");
-    files.writeText(join4(units, `${job.unit}.service`), `[Unit]
+    files.writeText(join5(units, `${job.unit}.service`), `[Unit]
 Description=${job.description}
 
 [Service]
 Type=oneshot
 ` + variables + `ExecStart=${launch}
 `);
-    files.writeText(join4(units, `${job.unit}.timer`), `[Unit]
+    files.writeText(join5(units, `${job.unit}.timer`), `[Unit]
 Description=${job.timerDescription}
 
 [Timer]
@@ -1311,7 +1335,7 @@ function unregister(files, paths, platform, command, job) {
 // .typescript-build/src/installer/updates/schedule.mjs
 var updateRecord = "update-schedule.json";
 function updateScheduleChoice(paths) {
-  const current = readJson(join5(paths.state, updateRecord));
+  const current = readJson(join6(paths.state, updateRecord));
   if (current.repo !== resolved(paths.repo) || typeof current.enabled !== "boolean")
     return void 0;
   return current.enabled;
@@ -1332,7 +1356,7 @@ function updateJob(paths) {
   };
 }
 function archiveLauncher(repo, state) {
-  const entry = (root) => join5(root, "hooks", "runtime", "install.mjs");
+  const entry = (root) => join6(root, "hooks", "runtime", "install.mjs");
   return [
     'const { existsSync, lstatSync, readFileSync, realpathSync } = require("node:fs");',
     'const { spawnSync } = require("node:child_process");',
@@ -1357,14 +1381,14 @@ function archiveLauncher(repo, state) {
     `  args.splice(0, 1, previous);`,
     `  args.push("--recover-archive", ${JSON.stringify(repo)});`,
     "}",
-    `const result = spawnSync(process.execPath, args, { cwd: ${JSON.stringify(dirname4(repo))}, stdio: "inherit", windowsHide: true });`,
+    `const result = spawnSync(process.execPath, args, { cwd: ${JSON.stringify(dirname5(repo))}, stdio: "inherit", windowsHide: true });`,
     "if (result.error) throw result.error;",
     "process.exitCode = result.status ?? 1;",
     ""
   ].join("\n");
 }
 function syncUpdateSchedule(files, paths, enabled, platform = process.platform, command = run) {
-  const recordPath = join5(paths.state, updateRecord);
+  const recordPath = join6(paths.state, updateRecord);
   const previous = readJson(recordPath);
   const repo = resolved(paths.repo);
   if (!enabled && previous.repo !== repo)
@@ -1373,9 +1397,9 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
     throw new Error("Automatic updates are already configured for another Agentkit installation.");
   }
   const job = updateJob(paths);
-  const preload = join5(paths.state, "update-environment.cjs");
-  const launcher = join5(paths.state, "update-launcher.cjs");
-  const entry = join5(repo, "hooks", "runtime", "install.mjs");
+  const preload = join6(paths.state, "update-environment.cjs");
+  const launcher = join6(paths.state, "update-launcher.cjs");
+  const entry = join6(repo, "hooks", "runtime", "install.mjs");
   const archive = enabled && isArchiveInstall(repo);
   if (archive && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
@@ -1389,8 +1413,8 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
     CLAUDE_CONFIG_DIR: paths.tools.claude,
     ...profileEnvironment(paths),
     XDG_CONFIG_HOME: paths.config,
-    XDG_STATE_HOME: dirname4(paths.state),
-    XDG_DATA_HOME: dirname4(paths.data),
+    XDG_STATE_HOME: dirname5(paths.state),
+    XDG_DATA_HOME: dirname5(paths.data),
     ...paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {},
     ...kiroAgents !== void 0 ? { KIRO_AGENT_CONFIG_DIR: resolve5(kiroAgents) } : {}
   };
@@ -1456,8 +1480,8 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
 }
 
 // .typescript-build/src/installer/updates/writer-lock.mjs
-import { existsSync as existsSync3, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync3, readdirSync as readdirSync4, renameSync as renameSync3, rmSync as rmSync3, rmdirSync, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { basename as basename3, join as join6 } from "node:path";
+import { existsSync as existsSync3, mkdirSync as mkdirSync4, mkdtempSync as mkdtempSync4, readdirSync as readdirSync4, renameSync as renameSync4, rmSync as rmSync4, rmdirSync, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename as basename3, join as join7 } from "node:path";
 function processRunning(pid) {
   try {
     process.kill(pid, 0);
@@ -1496,20 +1520,20 @@ function installerLeasePreload(path, nonce, owner) {
   `);
 }
 function acquireWriterLock(state) {
-  mkdirSync3(state, { recursive: true });
-  const path = join6(state, "update.lock");
-  const candidate = mkdtempSync3(join6(state, ".update-lock-"));
+  mkdirSync4(state, { recursive: true });
+  const path = join7(state, "update.lock");
+  const candidate = mkdtempSync4(join7(state, ".update-lock-"));
   const nonce = basename3(candidate);
   const owner = `${process.pid}-${nonce}`;
   return withCleanup(`update lock candidate at ${candidate}`, () => {
-    writeFileSync3(join6(candidate, owner), "");
+    writeFileSync4(join7(candidate, owner), "");
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        renameSync3(candidate, path);
+        renameSync4(candidate, path);
         return {
           path,
           release: () => {
-            unlinkSync2(join6(path, owner));
+            unlinkSync2(join7(path, owner));
             removeEmptyLock(path);
           },
           preload: installerLeasePreload(path, nonce, owner)
@@ -1533,11 +1557,11 @@ function acquireWriterLock(state) {
       }))
         return void 0;
       for (const marker4 of previous)
-        rmSync3(join6(path, marker4), { force: true });
+        rmSync4(join7(path, marker4), { force: true });
       removeEmptyLock(path);
     }
     return void 0;
-  }, () => rmSync3(candidate, { recursive: true, force: true }));
+  }, () => rmSync4(candidate, { recursive: true, force: true }));
 }
 
 // .typescript-build/src/installer/updates/control-releases.mjs
@@ -1550,7 +1574,7 @@ var releaseApi = "https://api.github.com/repos/VladButacu/agentkit/releases";
 var knownScopes = /* @__PURE__ */ new Set(["core", "feature:vault", "feature:obsidian", "feature:desloppify", ...tools.map((tool) => `tool:${tool}`)]);
 var inflight = /* @__PURE__ */ new Map();
 function readControlRecord(file) {
-  const stat2 = lstatSync3(file, { throwIfNoEntry: false });
+  const stat2 = lstatSync4(file, { throwIfNoEntry: false });
   if (!stat2?.isFile() || stat2.size > maxResponse)
     return {};
   try {
@@ -1562,23 +1586,8 @@ function readControlRecord(file) {
     throw error;
   }
 }
-function writeControlRecord(file, value) {
-  const existing = lstatSync3(file, { throwIfNoEntry: false });
-  if (existing && !existing.isFile())
-    throw new Error("Cannot replace non-file Control state.");
-  const directory = dirname5(file);
-  mkdirSync4(directory, { recursive: true, mode: 448 });
-  const stage = mkdtempSync4(join7(directory, ".control-"));
-  try {
-    const temporary = join7(stage, "state.json");
-    writeFileSync4(temporary, JSON.stringify(value) + "\n", { flag: "wx", mode: 384 });
-    renameSync4(temporary, file);
-  } finally {
-    rmSync4(stage, { recursive: true, force: true });
-  }
-}
 function readCache(state) {
-  const value = readControlRecord(join7(state, cacheFile));
+  const value = readControlRecord(join8(state, cacheFile));
   return {
     checkedAt: typeof value.checkedAt === "number" && Number.isFinite(value.checkedAt) ? value.checkedAt : null,
     attemptedAt: typeof value.attemptedAt === "number" && Number.isFinite(value.attemptedAt) ? value.attemptedAt : 0,
@@ -1587,7 +1596,7 @@ function readCache(state) {
   };
 }
 function controlInstalledVersion(repo) {
-  const manifest = readControlRecord(join7(repo, ".codex-plugin", "plugin.json"));
+  const manifest = readControlRecord(join8(repo, ".codex-plugin", "plugin.json"));
   return manifest.name === "agentkit" && typeof manifest.version === "string" && version(manifest.version) ? manifest.version : null;
 }
 function controlPaths(context) {
@@ -1599,7 +1608,7 @@ function isReleasePolicy(value) {
 function getControlReleasePolicy(context) {
   if (updateScheduleEnabled(controlPaths(context)))
     return "automatic";
-  const { policy } = readControlRecord(join7(context.state, policyFile));
+  const { policy } = readControlRecord(join8(context.state, policyFile));
   return policy === "manual" ? "manual" : "check";
 }
 function configureControlReleasePolicy(context, policy) {
@@ -1615,7 +1624,7 @@ function configureControlReleasePolicy(context, policy) {
       const files = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
       syncUpdateSchedule(files, paths, policy === "automatic");
     }
-    writeControlRecord(join7(context.state, policyFile), { policy });
+    writeControlRecord(join8(context.state, policyFile), { policy });
   } finally {
     lock.release();
   }
@@ -1735,10 +1744,10 @@ function checkControlReleases(context, { fetcher = fetch, now = Date.now(), forc
     try {
       const releases2 = await loadNotes(installed, fetcher);
       const next = readCache(context.state);
-      writeControlRecord(join7(context.state, cacheFile), { ...next, releases: releases2, checkedAt: now, attemptedAt: now, error: null });
+      writeControlRecord(join8(context.state, cacheFile), { ...next, releases: releases2, checkedAt: now, attemptedAt: now, error: null });
     } catch {
       const next = readCache(context.state);
-      writeControlRecord(join7(context.state, cacheFile), {
+      writeControlRecord(join8(context.state, cacheFile), {
         ...next,
         attemptedAt: now,
         error: "Release information is unavailable. Showing the last successful check."
@@ -1752,13 +1761,13 @@ function checkControlReleases(context, { fetcher = fetch, now = Date.now(), forc
 
 // .typescript-build/src/installer/updates/control-update-jobs.mjs
 import { createHash as createHash5, randomUUID as randomUUID2 } from "node:crypto";
-import { copyFileSync as copyFileSync2, lstatSync as lstatSync7, mkdirSync as mkdirSync7, mkdtempSync as mkdtempSync5, realpathSync as realpathSync6, rmSync as rmSync7 } from "node:fs";
-import { dirname as dirname8, isAbsolute as isAbsolute5, join as join12, relative as relative3, resolve as resolve8, sep as sep3 } from "node:path";
+import { copyFileSync as copyFileSync2, lstatSync as lstatSync8, mkdirSync as mkdirSync7, mkdtempSync as mkdtempSync5, realpathSync as realpathSync6, rmSync as rmSync7 } from "node:fs";
+import { dirname as dirname8, isAbsolute as isAbsolute5, join as join13, relative as relative3, resolve as resolve8, sep as sep3 } from "node:path";
 
 // .typescript-build/hooks/telemetry/inventory.mjs
-import { closeSync as closeSync2, constants as constants2, existsSync as existsSync5, fstatSync, lstatSync as lstatSync6, openSync as openSync2, readSync, readlinkSync as readlinkSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync4 } from "node:fs";
+import { closeSync as closeSync2, constants as constants2, existsSync as existsSync5, fstatSync, lstatSync as lstatSync7, openSync as openSync2, readSync, readlinkSync as readlinkSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync4 } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { basename as basename5, dirname as dirname7, isAbsolute as isAbsolute4, join as join10, resolve as resolve7 } from "node:path";
+import { basename as basename5, dirname as dirname7, isAbsolute as isAbsolute4, join as join11, resolve as resolve7 } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -2520,8 +2529,8 @@ var HAS_WELLFORMED = !!"".isWellFormed;
 
 // .typescript-build/src/installer/control-service.mjs
 import { createHash as createHash4 } from "node:crypto";
-import { chmodSync as chmodSync3, existsSync as existsSync4, lstatSync as lstatSync4, mkdirSync as mkdirSync5, readFileSync as readFileSync4, realpathSync as realpathSync4, rmSync as rmSync5, rmdirSync as rmdirSync2, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename4, dirname as dirname6, isAbsolute as isAbsolute3, join as join8, resolve as resolve6 } from "node:path";
+import { chmodSync as chmodSync3, existsSync as existsSync4, lstatSync as lstatSync5, mkdirSync as mkdirSync5, readFileSync as readFileSync4, realpathSync as realpathSync4, rmSync as rmSync5, rmdirSync as rmdirSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import { basename as basename4, dirname as dirname6, isAbsolute as isAbsolute3, join as join9, resolve as resolve6 } from "node:path";
 
 // .typescript-build/src/installer/control-task-xml.mjs
 function controlTaskXml(definition, marker4, maintenance) {
@@ -2549,7 +2558,7 @@ var marker3 = "Agentkit Control managed service";
 var quotePlist = (value) => `<string>${value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</string>`;
 var quoteSystemd = (value) => JSON.stringify(value.replaceAll("%", "%%").replaceAll("$", "$$"));
 function controlServiceDefinition(paths, platform = process.platform) {
-  const directory = join8(paths.state, "control-service");
+  const directory = join9(paths.state, "control-service");
   const id = createHash4("sha256").update(resolve6(paths.state)).digest("hex").slice(0, 12);
   const label = `io.github.vladbutacu.agentkit.control.${id}`;
   const task = `Agentkit Control ${id}`;
@@ -2557,14 +2566,14 @@ function controlServiceDefinition(paths, platform = process.platform) {
   let registration;
   let shortcut;
   if (platform === "darwin") {
-    registration = join8(paths.home, "Library", "LaunchAgents", `${label}.plist`);
-    shortcut = join8(paths.home, "Applications", "Agentkit Control.app");
+    registration = join9(paths.home, "Library", "LaunchAgents", `${label}.plist`);
+    shortcut = join9(paths.home, "Applications", "Agentkit Control.app");
   } else if (platform === "win32") {
-    registration = join8(directory, "task.xml");
-    shortcut = join8(paths.home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", `Agentkit Control ${id}.cmd`);
+    registration = join9(directory, "task.xml");
+    shortcut = join9(paths.home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", `Agentkit Control ${id}.cmd`);
   } else {
-    registration = join8(paths.config, "systemd", "user", `${unit}.service`);
-    shortcut = join8(dirname6(paths.data), "applications", `agentkit-control-${id}.desktop`);
+    registration = join9(paths.config, "systemd", "user", `${unit}.service`);
+    shortcut = join9(dirname6(paths.data), "applications", `agentkit-control-${id}.desktop`);
   }
   return {
     platform,
@@ -2573,16 +2582,16 @@ function controlServiceDefinition(paths, platform = process.platform) {
     task,
     unit,
     directory,
-    launcher: join8(directory, "launcher.mjs"),
-    record: join8(directory, "service-registration.json"),
+    launcher: join9(directory, "launcher.mjs"),
+    record: join9(directory, "service-registration.json"),
     program: resolve6(process.execPath),
-    args: [join8(directory, "launcher.mjs"), "--service"],
+    args: [join9(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut
   };
 }
 function readRecord(definition) {
-  const file = lstatSync4(definition.record, { throwIfNoEntry: false });
+  const file = lstatSync5(definition.record, { throwIfNoEntry: false });
   if (!file)
     return void 0;
   try {
@@ -2619,7 +2628,7 @@ function ownsControlServiceLauncher(paths) {
     if (record?.owner !== marker3 || record.id !== definition.id || record.platform !== definition.platform || record.repo !== resolved(paths.repo) || typeof record.runtime !== "string" || !isAbsolute3(record.runtime) || typeof record.registration !== "string" || !isAbsolute3(record.registration) || basename4(record.registration) !== basename4(definition.registration))
       return false;
     for (const path of [definition.record, definition.launcher, record.registration]) {
-      const file = lstatSync4(path);
+      const file = lstatSync5(path);
       if (!file.isFile() || file.size > 64 * 1024 || process.platform !== "win32" && (file.uid !== process.getuid?.() || (file.mode & 18) !== 0))
         return false;
     }
@@ -2638,7 +2647,7 @@ function taskXml(definition) {
 function plist(definition, runtime = definition.program) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>Label</key>${quotePlist(definition.label)}<key>ProgramArguments</key><array>${[runtime, ...definition.args].map(quotePlist).join("")}</array><key>EnvironmentVariables</key><dict><key>AGENTKIT_CONTROL_OWNER</key>${quotePlist(definition.id)}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key>${quotePlist(join8(dirname6(definition.directory), "control-service.log"))}<key>StandardErrorPath</key>${quotePlist(join8(dirname6(definition.directory), "control-service.log"))}</dict></plist>
+<plist version="1.0"><dict><key>Label</key>${quotePlist(definition.label)}<key>ProgramArguments</key><array>${[runtime, ...definition.args].map(quotePlist).join("")}</array><key>EnvironmentVariables</key><dict><key>AGENTKIT_CONTROL_OWNER</key>${quotePlist(definition.id)}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key>${quotePlist(join9(dirname6(definition.directory), "control-service.log"))}<key>StandardErrorPath</key>${quotePlist(join9(dirname6(definition.directory), "control-service.log"))}</dict></plist>
 `;
 }
 function unitFile(definition) {
@@ -2659,9 +2668,9 @@ WantedBy=default.target
 }
 
 // .typescript-build/hooks/telemetry/store.mjs
-import { closeSync, lstatSync as lstatSync5, mkdirSync as mkdirSync6, openSync } from "node:fs";
+import { closeSync, lstatSync as lstatSync6, mkdirSync as mkdirSync6, openSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { join as join9 } from "node:path";
+import { join as join10 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // .typescript-build/hooks/telemetry/contracts.mjs
@@ -2750,25 +2759,25 @@ function includes(values, value) {
   return typeof value === "string" && values.includes(value);
 }
 function requirePrivateState(path, directory) {
-  const state = lstatSync5(path);
+  const state = lstatSync6(path);
   if (state.isSymbolicLink() || (directory ? !state.isDirectory() : !state.isFile()) || process.platform !== "win32" && (state.uid !== process.getuid?.() || (state.mode & 63) !== 0)) {
     throw new Error(`unsafe telemetry state permissions: ${path}`);
   }
 }
 function lstatIfPresent(path) {
   try {
-    return lstatSync5(path);
+    return lstatSync6(path);
   } catch (error) {
     if (isRecord(error) && error.code === "ENOENT")
       return void 0;
     throw error;
   }
 }
-function openExistingStore(directory = join9(process.env.XDG_STATE_HOME ?? join9(homedir2(), ".local", "state"), "agentkit", "telemetry")) {
+function openExistingStore(directory = join10(process.env.XDG_STATE_HOME ?? join10(homedir2(), ".local", "state"), "agentkit", "telemetry")) {
   if (!lstatIfPresent(directory))
     return void 0;
   requirePrivateState(directory, true);
-  const path = join9(directory, "telemetry.sqlite");
+  const path = join10(directory, "telemetry.sqlite");
   if (!lstatIfPresent(path))
     return void 0;
   requirePrivateState(path, false);
@@ -2881,7 +2890,7 @@ function* iterateEvents(filters = {}, stateDirectory) {
 // .typescript-build/hooks/telemetry/inventory.mjs
 function smallFile(path) {
   const sizeLimit = 1024 * 1024;
-  const entry = lstatSync6(path);
+  const entry = lstatSync7(path);
   if (!entry.isFile() || entry.size > sizeLimit)
     throw new RangeError("Unsafe inventory evidence");
   const file = openSync2(path, constants2.O_RDONLY | constants2.O_NONBLOCK);
@@ -2913,21 +2922,21 @@ function readRecord2(path) {
   }
 }
 function matchesCopy(target, source, root = true) {
-  const actual = lstatSync6(target);
+  const actual = lstatSync7(target);
   const expected = statSync4(source);
   if (actual.isDirectory() && expected.isDirectory()) {
     const names2 = readdirSync5(target).filter((name) => !root || name !== ".agentkit-source").sort();
     const expectedNames = readdirSync5(source).sort();
-    return names2.length === expectedNames.length && names2.every((name, i) => name === expectedNames[i] && matchesCopy(join10(target, name), join10(source, name), false));
+    return names2.length === expectedNames.length && names2.every((name, i) => name === expectedNames[i] && matchesCopy(join11(target, name), join11(source, name), false));
   }
   return actual.isFile() && expected.isFile() && actual.size === expected.size && smallFile(target).equals(smallFile(source));
 }
 function projectionStatus(target, expectedSource) {
   try {
-    const info = lstatSync6(target, { throwIfNoEntry: false });
+    const info = lstatSync7(target, { throwIfNoEntry: false });
     if (!info)
       return "missing";
-    const source = info.isSymbolicLink() ? resolve7(dirname7(target), readlinkSync2(target)) : smallFile(join10(target, ".agentkit-source")).toString("utf8").trim();
+    const source = info.isSymbolicLink() ? resolve7(dirname7(target), readlinkSync2(target)) : smallFile(join11(target, ".agentkit-source")).toString("utf8").trim();
     if (!isAbsolute4(source))
       return "unmanaged";
     if (!existsSync5(source) || !existsSync5(expectedSource) || realpathSync5(source) !== realpathSync5(expectedSource)) {
@@ -2945,7 +2954,7 @@ function packageVersion(value) {
   return typeof value === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(value) ? value : void 0;
 }
 function crewRoots(path) {
-  const skills = readRecord2(join10(path, "config.json")).skills;
+  const skills = readRecord2(join11(path, "config.json")).skills;
   const roots = isRecord(skills) && Array.isArray(skills.extra_paths) ? skills.extra_paths : [];
   return roots.filter((root) => typeof root === "string" && isAbsolute4(root)).map((root) => {
     try {
@@ -2957,16 +2966,16 @@ function crewRoots(path) {
 }
 function targetSource(target) {
   try {
-    return lstatSync6(target).isSymbolicLink() ? resolve7(dirname7(target), readlinkSync2(target)) : smallFile(join10(target, ".agentkit-source")).toString("utf8").trim();
+    return lstatSync7(target).isSymbolicLink() ? resolve7(dirname7(target), readlinkSync2(target)) : smallFile(join11(target, ".agentkit-source")).toString("utf8").trim();
   } catch {
     return void 0;
   }
 }
 function linkedCoreStatus(path, repo) {
   try {
-    const root = join10(repo, "skills");
-    const names2 = readdirSync5(root).filter((name) => statSync4(join10(root, name, "SKILL.md"), { throwIfNoEntry: false })?.isFile());
-    const evidence = names2.map((name) => projectionStatus(join10(path, "skills", name), join10(root, name)));
+    const root = join11(repo, "skills");
+    const names2 = readdirSync5(root).filter((name) => statSync4(join11(root, name, "SKILL.md"), { throwIfNoEntry: false })?.isFile());
+    const evidence = names2.map((name) => projectionStatus(join11(path, "skills", name), join11(root, name)));
     if (!evidence.length || evidence.includes("unknown"))
       return "unknown";
     if (evidence.every((status) => status === "enabled"))
@@ -2980,7 +2989,7 @@ function linkedCoreStatus(path, repo) {
 }
 function codexEvidence(path, repo) {
   try {
-    const settings = parse2(smallFile(join10(path, "config.toml")).toString("utf8"));
+    const settings = parse2(smallFile(join11(path, "config.toml")).toString("utf8"));
     const plugin = isRecord(settings.plugins) ? settings.plugins["agentkit@agentkit"] : void 0;
     if (!isRecord(plugin))
       return { status: "missing" };
@@ -2989,9 +2998,9 @@ function codexEvidence(path, repo) {
     const source = isRecord(settings.marketplaces) ? settings.marketplaces.agentkit : void 0;
     if (!isRecord(source) || source.source_type !== "local" || typeof source.source !== "string" || !isAbsolute4(source.source) || realpathSync5(source.source) !== realpathSync5(repo))
       return { status: "unmanaged" };
-    const cache = join10(path, "plugins", "cache", "agentkit", "agentkit");
+    const cache = join11(path, "plugins", "cache", "agentkit", "agentkit");
     const versions = readdirSync5(cache).flatMap((name) => {
-      const manifest = readRecord2(join10(cache, name, ".codex-plugin", "plugin.json"));
+      const manifest = readRecord2(join11(cache, name, ".codex-plugin", "plugin.json"));
       const value = manifest.name === "agentkit" ? packageVersion(manifest.version) : void 0;
       return value ? [value] : [];
     });
@@ -3002,8 +3011,8 @@ function codexEvidence(path, repo) {
 }
 function toolEvidence(path, id, mode, repo, current) {
   if (mode === "links") {
-    const skillsRoot = join10(repo, "skills");
-    const hasCrewCore = id === "crew" && crewRoots(path).includes(skillsRoot) && existsSync5(join10(skillsRoot, "design", "SKILL.md"));
+    const skillsRoot = join11(repo, "skills");
+    const hasCrewCore = id === "crew" && crewRoots(path).includes(skillsRoot) && existsSync5(join11(skillsRoot, "design", "SKILL.md"));
     const status2 = id === "crew" ? hasCrewCore ? "current" : "missing" : linkedCoreStatus(path, repo);
     return { status: status2, version: status2 === "current" && current ? { value: current, status: status2 } : null };
   }
@@ -3016,14 +3025,14 @@ function toolEvidence(path, id, mode, repo, current) {
     version2 = observed.version;
   }
   if (id === "cursor") {
-    const manifest = readRecord2(join10(path, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
+    const manifest = readRecord2(join11(path, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
     if (manifest.name === "agentkit")
       version2 = packageVersion(manifest.version);
   }
   if (id === "claude") {
-    const enabled = readRecord2(join10(path, "settings.json")).enabledPlugins;
+    const enabled = readRecord2(join11(path, "settings.json")).enabledPlugins;
     disabled = isRecord(enabled) && enabled["agentkit@agentkit"] === false;
-    const plugins = readRecord2(join10(path, "plugins", "installed_plugins.json")).plugins;
+    const plugins = readRecord2(join11(path, "plugins", "installed_plugins.json")).plugins;
     const entries = plugins?.["agentkit@agentkit"];
     if (Array.isArray(entries) && entries.length === 1 && typeof entries[0]?.installPath === "string" && existsSync5(entries[0].installPath)) {
       version2 = packageVersion(entries[0].version);
@@ -3045,21 +3054,21 @@ function observedVersions(directory) {
   return versions;
 }
 function installationRoot(fallback, state, home, toolPaths) {
-  const recorded = readRecord2(join10(state, "installation.json")).repo ?? managedInstallationRoot(state);
-  const configured = readRecord2(join10(state, "update-schedule.json")).repo;
+  const recorded = readRecord2(join11(state, "installation.json")).repo ?? managedInstallationRoot(state);
+  const configured = readRecord2(join11(state, "update-schedule.json")).repo;
   const skillsRoots = Object.entries(toolPaths).flatMap(([tool, path]) => {
     if (!path)
       return [];
     if (tool === "crew")
       return crewRoots(path).filter((root) => basename5(root) === "skills");
-    const source = targetSource(join10(path, "skills", "design"));
+    const source = targetSource(join11(path, "skills", "design"));
     return source && isAbsolute4(source) && basename5(source) === "design" && basename5(dirname7(source)) === "skills" ? [dirname7(source)] : [];
   });
-  const candidates = [recorded, configured, ...skillsRoots.map(dirname7), join10(home, ".agentkit")];
+  const candidates = [recorded, configured, ...skillsRoots.map(dirname7), join11(home, ".agentkit")];
   for (const candidate of candidates) {
     if (typeof candidate !== "string" || !isAbsolute4(candidate))
       continue;
-    const manifest = readRecord2(join10(candidate, ".codex-plugin", "plugin.json"));
+    const manifest = readRecord2(join11(candidate, ".codex-plugin", "plugin.json"));
     if (manifest.name === "agentkit" && packageVersion(manifest.version))
       return realpathSync5(candidate);
   }
@@ -3069,16 +3078,16 @@ function managedInstallationRoot(stateOverride) {
   const local = fileURLToPath(new URL("../../", import.meta.url));
   const paths = installPaths(local);
   const state = stateOverride ?? paths.state;
-  const receipt = join10(state, "installation.json");
+  const receipt = join11(state, "installation.json");
   try {
-    const repo = lstatSync6(receipt, { throwIfNoEntry: false }) ? readRecord2(receipt).repo : ownsControlServiceLauncher({ ...paths, state }) ? local : void 0;
+    const repo = lstatSync7(receipt, { throwIfNoEntry: false }) ? readRecord2(receipt).repo : ownsControlServiceLauncher({ ...paths, state }) ? local : void 0;
     if (typeof repo !== "string" || !isAbsolute4(repo))
       return;
-    const manifest = readRecord2(join10(repo, ".codex-plugin", "plugin.json"));
+    const manifest = readRecord2(join11(repo, ".codex-plugin", "plugin.json"));
     if (manifest.name !== "agentkit" || !packageVersion(manifest.version))
       return;
     const source = realpathSync5(repo);
-    const worker = lstatSync6(join10(source, "hooks", "runtime", "install.mjs"));
+    const worker = lstatSync7(join11(source, "hooks", "runtime", "install.mjs"));
     return worker.isFile() ? source : void 0;
   } catch {
     return;
@@ -3097,14 +3106,14 @@ function readInstallationInventory(options = {}) {
       detectedTools = detectTools(paths);
   } catch {
   }
-  const runtime = observedVersions(options.telemetry ?? join10(state, "telemetry"));
-  const selection = readRecord2(join10(state, "plugins.json"));
+  const runtime = observedVersions(options.telemetry ?? join11(state, "telemetry"));
+  const selection = readRecord2(join11(state, "plugins.json"));
   const selected = strings(selection.selected);
-  const savedDelivery = readRecord2(join10(state, "delivery.json"));
+  const savedDelivery = readRecord2(join11(state, "delivery.json"));
   const resolvedDelivery = savedDelivery.resolved !== null && typeof savedDelivery.resolved === "object" ? savedDelivery.resolved : {};
-  const savedProfiles = readRecord2(join10(state, "vault-profiles.json")).tools;
-  const current = packageVersion(readRecord2(join10(repo, ".codex-plugin", "plugin.json")).version);
-  const cachedPlugins = Object.entries(readRecord2(join10(state, "checkouts.json"))).flatMap(([id, value]) => {
+  const savedProfiles = readRecord2(join11(state, "vault-profiles.json")).tools;
+  const current = packageVersion(readRecord2(join11(repo, ".codex-plugin", "plugin.json")).version);
+  const cachedPlugins = Object.entries(readRecord2(join11(state, "checkouts.json"))).flatMap(([id, value]) => {
     if (!value || typeof value !== "object")
       return [];
     const { ref, sha } = value;
@@ -3127,10 +3136,10 @@ function readInstallationInventory(options = {}) {
         else if (feature === "desloppify")
           status = selected.includes(feature) ? "enabled" : "missing";
         else if (feature === "obsidian" && id === "crew") {
-          const expected = join10(repo, "features", "obsidian");
-          status = crewRoots(path).includes(expected) && existsSync5(join10(expected, "vault", "SKILL.md")) ? "enabled" : "missing";
+          const expected = join11(repo, "features", "obsidian");
+          status = crewRoots(path).includes(expected) && existsSync5(join11(expected, "vault", "SKILL.md")) ? "enabled" : "missing";
         } else if (feature === "obsidian") {
-          status = projectionStatus(join10(path, "skills", "vault"), join10(repo, "features", "obsidian", "vault"));
+          status = projectionStatus(join11(path, "skills", "vault"), join11(repo, "features", "obsidian", "vault"));
         }
         const configured = feature === "obsidian" && isRecord(savedProfiles) && typeof savedProfiles[id] === "boolean" ? savedProfiles[id] : void 0;
         const managed = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand"].includes(id);
@@ -3169,7 +3178,7 @@ function readInstallationInventory(options = {}) {
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync as rmSync6, writeFileSync as writeFileSync6 } from "node:fs";
-import { join as join11 } from "node:path";
+import { join as join12 } from "node:path";
 var taskIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 var taskName = (kind, id) => `Agentkit Control ${kind} ${id}`;
 function deleteControlWorkerTask(kind, id, command = run) {
@@ -3186,7 +3195,7 @@ function dispatchWindows(paths, kind, args, id, command) {
     throw new Error("Invalid Control worker arguments.");
   const name = taskName(kind, id);
   const definition = controlServiceDefinition(paths, "win32");
-  const file = join11(paths.state, `control-${kind}-${id}.xml`);
+  const file = join12(paths.state, `control-${kind}-${id}.xml`);
   const quoted = [...args, id].map((arg) => /[ \t]/.test(arg) ? `"${arg.replace(/\\+$/, "$&$&")}"` : arg).join(" ");
   writeFileSync6(file, controlTaskXml(definition, name, quoted), { flag: "wx", mode: 384 });
   let created = false;
@@ -3241,7 +3250,7 @@ function controlUpdateBaseline(context) {
   return createHash5("sha256").update(JSON.stringify([controlInstalledVersion(context.repo), projection])).digest("hex");
 }
 function readControlUpdateJob(context, id) {
-  const data = readControlRecord(join12(context.state, jobFile));
+  const data = readControlRecord(join13(context.state, jobFile));
   if (data.repo !== context.repo || typeof data.id !== "string" || !uuid.test(data.id) || id !== void 0 && data.id !== id || typeof data.version !== "string" || !version(data.version) || typeof data.installed !== "string" || !version(data.installed) || typeof data.baseline !== "string" || !/^[a-f0-9]{64}$/.test(data.baseline) || !Array.isArray(data.tools) || !data.tools.every(isTool) || typeof data.updatedAt !== "number" || data.status !== "queued" && data.status !== "running" && data.status !== "done" && data.status !== "failed")
     return;
   const job = {
@@ -3276,7 +3285,7 @@ function readControlUpdateJob(context, id) {
   return job;
 }
 function writeControlUpdateJob(context, job) {
-  writeControlRecord(join12(context.state, jobFile), { ...job, repo: context.repo });
+  writeControlRecord(join13(context.state, jobFile), { ...job, repo: context.repo });
 }
 function createControlUpdatePlan(context, target) {
   const release = readControlReleases(context);
@@ -3348,8 +3357,8 @@ function failQueuedJob(context, id) {
 }
 function startControlUpdateJob(context, job) {
   try {
-    const source = join12(context.repo, "hooks", "runtime", "control-update.mjs");
-    if (!lstatSync7(source, { throwIfNoEntry: false })?.isFile() || realpathSync6(source) !== source) {
+    const source = join13(context.repo, "hooks", "runtime", "control-update.mjs");
+    if (!lstatSync8(source, { throwIfNoEntry: false })?.isFile() || realpathSync6(source) !== source) {
       throw new Error("The Control update worker is unavailable. Repair Agentkit Control first.");
     }
     const state = realpathSync6(context.state);
@@ -3357,16 +3366,16 @@ function startControlUpdateJob(context, job) {
     if (!isAbsolute5(fromRepo) && fromRepo !== ".." && !fromRepo.startsWith(".." + sep3)) {
       throw new Error("The Control update state must be outside the installation.");
     }
-    const root = join12(state, "control-update-worker");
+    const root = join13(state, "control-update-worker");
     mkdirSync7(root, { recursive: true, mode: 448 });
     if (realpathSync6(root) !== root)
       throw new Error("The Control worker directory is not a real directory.");
-    const directory = mkdtempSync5(join12(root, "job-"));
-    const worker = join12(directory, "worker.mjs");
+    const directory = mkdtempSync5(join13(root, "job-"));
+    const worker = join13(directory, "worker.mjs");
     try {
       copyFileSync2(source, worker);
       const paths = { ...installPaths(context.repo), state };
-      writeControlRecord(join12(directory, "environment.json"), {
+      writeControlRecord(join13(directory, "environment.json"), {
         XDG_STATE_HOME: dirname8(state),
         XDG_CONFIG_HOME: paths.config,
         XDG_DATA_HOME: dirname8(paths.data),

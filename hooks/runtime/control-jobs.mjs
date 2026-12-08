@@ -721,6 +721,11 @@ function readTargetSource(target) {
     return resolved2(readText(origin).trim());
   return void 0;
 }
+var ManagedTargetConflict = class extends Error {
+  constructor(target) {
+    super(`Refusing to replace existing content: ${target}`);
+  }
+};
 
 // .typescript-build/src/installer/vault-rollback.mjs
 import { createHash } from "node:crypto";
@@ -782,6 +787,10 @@ function readVaultProfiles(state, selected, legacyFeatures, evidence = {}) {
     if (profiles[tool] === void 0)
       profiles[tool] = evidence[tool] ?? enabled;
   return profiles;
+}
+function vaultOwnerConflict(profiles, requested) {
+  const owner = Object.keys(profiles).find((tool) => isTool(tool) && tool !== requested && profiles[tool] === true);
+  return owner ? `Vault is already enabled in ${owner}. Turn it off there before enabling it here.` : void 0;
 }
 function vaultEvidence(paths, selected) {
   const evidence = {};
@@ -955,6 +964,12 @@ function createVaultPlan(context, choice) {
     const explicit = effective?.[tool] ?? (isRecord2(profiles) ? profiles[tool] : void 0);
     return explicit === true || explicit !== false && legacy.includes("obsidian");
   };
+  if (choice.enabled) {
+    const owners = Object.fromEntries(Object.keys(receipt.resolved).filter(isTool).map((tool) => [tool, configured(tool)]));
+    const conflict = vaultOwnerConflict(owners, choice.tool);
+    if (conflict)
+      throw new VaultJobError(conflict);
+  }
   const relevant = !choice.enabled && typeof runner === "string" && runner !== "none" && (runner === choice.tool || !Object.keys(receipt.resolved).some((tool) => tool !== choice.tool && configured(tool)));
   if (relevant) {
     if (!choice.dream || choice.dream === choice.tool)
@@ -1035,6 +1050,7 @@ function readVaultJob(context, id) {
   return {
     id,
     status: job.status,
+    ...typeof job.message === "string" ? { message: job.message } : {},
     ...job.outcome === "stale" || job.outcome === "partial" || job.outcome === "interrupted" ? { outcome: job.outcome } : {}
   };
 }
@@ -1064,8 +1080,13 @@ async function runVaultJob(context, id, apply) {
     const finished = result.verified ? { id, status: "succeeded" } : { id, status: "failed", outcome: "partial" };
     saveJob(context, finished);
     return finished;
-  } catch {
-    const failed = { id, status: "failed", outcome: "partial" };
+  } catch (error) {
+    const failed = {
+      id,
+      status: "failed",
+      outcome: "partial",
+      ...error instanceof ManagedTargetConflict ? { message: error.message } : {}
+    };
     saveJob(context, failed);
     return failed;
   }

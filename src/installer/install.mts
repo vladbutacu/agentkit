@@ -39,7 +39,7 @@ import {
 } from "./subagent-preferences.mts";
 import { removeVaultHooks } from "./vault-wiring.mts";
 import { nextStep } from "./wizard.mts";
-import { assertVaultToolRemovalSafe, readVaultProfiles, saveVaultProfiles, vaultEvidence, withVaultInstruction } from "./vault-profile.mts";
+import { assertVaultToolRemovalSafe, exclusiveVaultProfiles, readVaultProfiles, saveVaultProfiles, vaultEvidence, withVaultInstruction } from "./vault-profile.mts";
 import { applyVaultChoice } from "./vault-profile.mts";
 import { acquireWriterLock, joinWriterLock } from "./updates/writer-lock.mts";
 import { runVaultJob, vaultJobContext, type InstallerChoice, type VaultChoice } from "../../hooks/runtime/control-jobs.mts";
@@ -74,7 +74,7 @@ async function withWriterLock<T>(state: string, operation: () => Promise<T> | T,
 async function install(
   paths: InstallPaths, writer: InstallerFiles, selected: Set<Tool>,
   answers: { plugins?: string; mode?: InstructionMode; dream?: DreamAnswer; delivery?: Preference; refreshNative?: boolean; autoUpdate?: boolean;
-    codexSubagents?: CodexSubagentPreferences; scoped?: boolean; strictNative?: boolean },
+    codexSubagents?: CodexSubagentPreferences; scoped?: boolean; strictNative?: boolean; newTool?: Tool },
 ): Promise<void> {
   if (!selected.size) {
     console.log("No supported tool found, so there is nothing to install. Choose tools with --tools.");
@@ -95,17 +95,30 @@ async function install(
     try {
       const defaults = answers.scoped ? "core" : answers.refreshNative && !prompt ? "saved" : undefined;
       const plugins = await selectPlugins(manifest, answers.plugins, writer, prompt, defaults);
-      const profiles = readVaultProfiles(paths.state, [...selected], [...plugins.selected], vaultEvidence(paths, [...selected]));
+      const profileTools = answers.scoped ? [...selected] : [...new Set([...selected, ...installedDeliveryTools(paths)])];
+      let profiles = readVaultProfiles(paths.state, profileTools, [...plugins.selected], vaultEvidence(paths, profileTools));
+      const previousVaultOwner = Object.keys(profiles).filter(isTool).find(tool => profiles[tool] === true);
+      if (answers.newTool) profiles[answers.newTool] = false;
       if (answers.plugins !== undefined) for (const tool of selected) profiles[tool] = plugins.selected.has("obsidian");
+      if (!answers.scoped) {
+        const schedule = readJson(join(paths.state, "dream-schedule.json")).config;
+        const runner = schedule && typeof schedule === "object" && "runner" in schedule ? schedule.runner : undefined;
+        const preferred = isTool(answers.dream?.runner) ? answers.dream.runner
+          : isTool(runner) ? runner : previousVaultOwner;
+        profiles = exclusiveVaultProfiles(profiles, selected, preferred);
+      }
       const hasVault = Object.values(profiles).some(Boolean);
       if (answers.dream && answers.dream.runner !== "none" && !hasVault) throw new Error("Dream options require Vault in at least one selected tool.");
       if (answers.dream?.runner === "codex" || answers.dream?.runner === "claude") {
         if (profiles[answers.dream.runner] === false) throw new Error("The nightly Vault dream runner cannot use a tool with Vault explicitly disabled.");
       }
       const modes = await chooseInstructionModes([...instructions.keys()], answers.mode, writer, prompt, dirname);
-      const dream = hasVault
+      const dream = answers.scoped ? undefined : hasVault
         ? await chooseDream(answers.dream, availableRunners(paths), writer, prompt)
         : { runner: "none" as const };
+      if ((dream?.runner === "codex" || dream?.runner === "claude") && profiles[dream.runner] !== true) {
+        throw new Error("The nightly Vault dream runner must be the tool with Vault enabled.");
+      }
       return { plugins, modes, dream, profiles };
     } finally {
       tty?.close();
@@ -118,7 +131,7 @@ async function install(
   const active = Object.entries(manifest).filter(([name]) => choices.plugins.selected.has(name) ||
     name === "obsidian" && Object.values(vaultProfiles).some(Boolean));
   instructions = withVaultInstruction(instructions, paths, vaultProfiles);
-  localNotes(writer, paths);
+  if (!answers.scoped) localNotes(writer, paths);
   const sources: Record<string, string> = {};
   const features: Record<string, string> = {};
   const allPluginSkills: Record<string, string> = {};
@@ -130,7 +143,7 @@ async function install(
       Object.assign(features, skills(join(paths.repo, item.feature)));
       if (name !== "obsidian" || vaultProfiles.crew) crewRoots.push(join(paths.repo, item.feature));
     }
-    if (item.skills || item.opencode || item.cli) {
+    if (item.skills || item.opencode || (item.cli && !answers.scoped)) {
       const source = checkout(writer, {
         name, repository: item.repository ?? "", ref: item.ref ?? "HEAD", target: join(paths.data, "plugins", name),
         replaceStaleCache: true, receiptKey: name,
@@ -195,7 +208,7 @@ async function install(
   if (!answers.scoped) writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
     const source = sources[name];
-    if (item.cli && source) installDesloppify(writer, source, item.ref);
+    if (item.cli && source && !answers.scoped) installDesloppify(writer, source, item.ref);
   }
   const codexPreferences = answers.codexSubagents ??
     (deliveryTools.has("codex") ? selectedCodexSubagentPreferences(writer, undefined) : {});
@@ -204,16 +217,16 @@ async function install(
   }
   saveVaultProfiles(writer, paths.state, vaultProfiles);
   persistInstructionModes(writer, choices.modes);
-  if (choices.plugins.selected.has("obsidian") || answers.dream !== undefined || Object.values(vaultProfiles).some(Boolean)) {
+  if (choices.dream && (choices.plugins.selected.has("obsidian") || answers.dream !== undefined || Object.values(vaultProfiles).some(Boolean))) {
     persistDream(writer, choices.dream);
   }
   syncAgents(writer, paths, deliveryTools, modes, false, codexPreferences);
   if (answers.codexSubagents) saveCodexSubagentPreferences(writer, answers.codexSubagents);
   if (!answers.scoped) removeVaultHooks(writer, paths);
-  syncVaultSchedule(writer, paths, choices.dream);
+  if (choices.dream) syncVaultSchedule(writer, paths, choices.dream);
   if (answers.autoUpdate) syncUpdateSchedule(writer, paths, true);
   completeDelivery();
-  if (present(legacy) && !legacyLauncherReferenced(writer, paths, legacy)) writer.removeFile(legacy);
+  if (!answers.scoped && present(legacy) && !legacyLauncherReferenced(writer, paths, legacy)) writer.removeFile(legacy);
 }
 
 function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
@@ -314,22 +327,13 @@ async function applyInstallerChoice(paths: InstallPaths, choice: InstallerChoice
   }
   const writer = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
   const previousDelivery = readJson(join(paths.state, "delivery.json"));
-  const previousDeliveryExists = present(join(paths.state, "delivery.json"));
   const currentResolved = previousDelivery.resolved && typeof previousDelivery.resolved === "object"
     ? (previousDelivery.resolved as Record<string, unknown>)[choice.tool] : undefined;
   const strictNative = choice.action === "delivery" && choice.value === "native" || choice.action === "repair" && currentResolved === "plugin";
-  try {
-    await install(paths, writer, new Set([choice.tool as Tool]), {
-      refreshNative: true, mode: "keep", delivery: choice.action === "delivery" ? choice.value : undefined,
-      scoped: true, strictNative,
-    });
-  } catch (error) {
-    if (strictNative) {
-      if (previousDeliveryExists) writer.writeStateJson("delivery.json", previousDelivery);
-      else writer.removeFile(join(paths.state, "delivery.json"));
-    }
-    throw error;
-  }
+  await install(paths, writer, new Set([choice.tool]), {
+    refreshNative: true, mode: "keep", delivery: choice.action === "delivery" ? choice.value : undefined,
+    scoped: true, strictNative, ...(choice.action === "install" ? { newTool: choice.tool } : {}),
+  });
   writer.writeStateJson("installation.json", { repo: resolved(paths.repo) });
   const receipt = readJson(join(paths.state, "delivery.json"));
   const resolvedDelivery = receipt.resolved && typeof receipt.resolved === "object"

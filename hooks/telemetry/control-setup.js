@@ -12,6 +12,7 @@ const element = (tag, text, className) => {
 };
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const available = tool => tool.detected || tool.enrolled;
+const vaultFeature = tool => tool.features.find(item => item.id === "obsidian");
 
 function loadDraft() {
   try {
@@ -34,9 +35,18 @@ export function startVisualSetup({ request, refreshInventory }) {
   }
   const eligible = id => tools.find(tool => tool.id === id && available(tool));
   const choiceFor = tool => {
-    const vault = tool.features.find(item => item.id === "obsidian");
+    const vault = vaultFeature(tool);
     return draft.choices[tool.id] ??= { delivery: tool.delivery === "plugin" ? "native" : tool.delivery || "", vault: vault?.managed ? (vault.configured ?? vault.status === "enabled") : null };
   };
+
+  function otherVaultOwner(id) {
+    return tools.find(tool => {
+      if (tool.id === id) return false;
+      const vault = vaultFeature(tool);
+      return (tool.enrolled && (vault?.configured === true || vault?.status === "enabled")) ||
+        (draft.selected.includes(tool.id) && draft.choices[tool.id]?.vault === true);
+    });
+  }
 
   function move(step) {
     draft.step = step;
@@ -115,7 +125,17 @@ export function startVisualSetup({ request, refreshInventory }) {
       toggle.id = `setup-vault-${tool.id}`;
       featureLabel.htmlFor = toggle.id;
       toggle.checked = choice.vault;
-      toggle.addEventListener("change", () => { choice.vault = toggle.checked; save(); });
+      toggle.addEventListener("change", () => {
+        const owner = toggle.checked ? otherVaultOwner(tool.id) : undefined;
+        if (owner) {
+          toggle.checked = false;
+          notice.textContent = `Turn off Vault in ${toolLabel(owner.id)} before enabling it in ${toolLabel(tool.id)}.`;
+          return;
+        }
+        choice.vault = toggle.checked;
+        notice.textContent = "";
+        save();
+      });
       featureRow.append(featureLabel, vaultHelp(document, `setup-vault-help-${tool.id}`), toggle);
       group.append(featureRow);
     }
@@ -134,7 +154,6 @@ export function startVisualSetup({ request, refreshInventory }) {
         if (!source) return;
         const settings = choiceFor(source);
         choice.delivery = settings.delivery === "native" && !nativeTools.has(tool.id) ? "links" : settings.delivery;
-        if (choice.vault !== null && settings.vault !== null) choice.vault = settings.vault;
         save();
         draw();
         notice.textContent = `Copied compatible settings from ${toolLabel(source.id)}. Review them before continuing.`;
@@ -267,7 +286,8 @@ export function startVisualSetup({ request, refreshInventory }) {
         draft.job = null;
         save();
         if (status.status === "succeeded") return;
-        throw new Error(`The integration could not be verified${status.outcome ? ` (${status.outcome})` : ""}.`);
+        const message = typeof status.message === "string" ? status.message.trim() : "";
+        throw new Error(message || `The integration could not be verified${status.outcome ? ` (${status.outcome})` : ""}.`);
       }
       await delay(500);
     }
@@ -310,7 +330,7 @@ export function startVisualSetup({ request, refreshInventory }) {
           if (!current?.enrolled) throw new Error("Agentkit integration was not verified.");
           const expected = choice.delivery === "native" ? "plugin" : choice.delivery;
           if (expected && expected !== current.delivery) await change({ tool: id, action: "delivery", value: choice.delivery });
-          const vault = current.features.find(feature => feature.id === "obsidian");
+          const vault = vaultFeature(current);
           if (choice.vault !== null && vault?.managed && (vault.configured ?? vault.status === "enabled") !== choice.vault) {
             await change({ tool: id, enabled: choice.vault });
           }

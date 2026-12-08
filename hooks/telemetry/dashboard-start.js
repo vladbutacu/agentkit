@@ -22,13 +22,13 @@ if (theme instanceof HTMLSelectElement) {
 }
 
 const legacyToken = /^#[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(1) : undefined;
-void exchangeDashboardCredential().then(exchangeToken => {
-  const token = exchangeToken ?? legacyToken;
+void (async () => {
+  const token = legacyToken ?? await exchangeDashboardCredential();
   if (!token) throw new Error("Open Agentkit Control from its operating system shortcut.");
   if (legacyToken) history.replaceState(history.state, "", `${location.pathname}${location.search}`);
-  const onInventory = startControlUi(token, legacyToken ? "analytics" : "overview");
+  const onInventory = startControlUi(token, legacyToken ? "analytics" : "overview", !legacyToken);
   startDashboardClient({ token, onInventory });
-}).catch(error => {
+})().catch(error => {
   const notice = document.querySelector("#control-auth-status");
   if (notice) {
     notice.textContent = error instanceof Error ? error.message : "Could not authenticate the dashboard launch.";

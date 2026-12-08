@@ -156,8 +156,9 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
 
   assertSuccess(kit.invoke(...flags));
   for (const skillFile of hostSkills) assert.equal(existsSync(skillFile), true, skillFile);
-  assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), true);
-  assert.ok(existsSync(join(kit.home, ".freehand", "skills", "vault", "SKILL.md")));
+  assert.equal(existsSync(join(kit.claude, "skills", "vault", "SKILL.md")), true);
+  assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), false);
+  assert.equal(existsSync(join(kit.home, ".freehand", "skills", "vault", "SKILL.md")), false);
   assert.equal(existsSync(retiredNotes), false);
   assert.equal(existsSync(updateMarker), true);
   assert.deepEqual(readJson(updateMarker), { offered: "v0" });
@@ -165,7 +166,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   assert.equal(readFileSync(codexConfig, "utf8"), 'approval_policy = "on-request"\n');
   assert.deepEqual(readJson(claudeSettings).permissions, { deny: ["Bash(git push *)"] });
   assert.deepEqual(readJson(claudeSettings).skillOverrides, { mine: "off" });
-  assert.deepEqual(readJson(crewConfig).skills, { extra_paths: ["/outside/skills", join(kit.repo, "skills"), vault] });
+  assert.deepEqual(readJson(crewConfig).skills, { extra_paths: ["/outside/skills", join(kit.repo, "skills")] });
   assert.deepEqual(readJson(opencodeConfig).plugins, ["package-for-me", join(kit.repo, "hooks", "opencode")]);
   const codex = readJson(codexHooks);
   assert.ok(isRecord(codex.hooks) && Array.isArray(codex.hooks.SessionStart));
@@ -426,4 +427,17 @@ test("Freehand leaves a conflicting personal skill in the default profile intact
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Refusing to replace existing content/);
   assert.equal(readFileSync(example, "utf8"), "My skill\n");
+});
+
+test("a subset install preserves an existing legacy Vault owner outside the selected tools", (t) => {
+  const kit = installerFixture(t);
+  skill(join(kit.repo, "features", "obsidian", "vault"), "vault");
+  const flags = ["--plugins", "obsidian", "--dream", "none", "--delivery", "links"];
+  assertSuccess(kit.invoke("--tools", "claude", ...flags));
+  const profiles = join(kit.state, "vault-profiles.json");
+  rmSync(profiles);
+  assertSuccess(kit.invoke("--tools", "codex", ...flags));
+  assert.equal(existsSync(join(kit.claude, "skills", "vault", "SKILL.md")), true);
+  assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), false);
+  assert.deepEqual(readJson(profiles).tools, { codex: false, claude: true });
 });

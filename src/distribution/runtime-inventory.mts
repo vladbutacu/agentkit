@@ -25,6 +25,7 @@ export const runtimeArtifacts: readonly (readonly [string, string, boolean?, str
   ["hooks/telemetry/control-settings-routes.mjs", "hooks/telemetry/control-settings-routes.mjs", true, ["./inventory.mjs", "../runtime/value.mjs"]],
   ["hooks/telemetry/control-release-routes.mjs", "hooks/telemetry/control-release-routes.mjs", true],
   ["src/installer/updates/control-update-entry.mjs", "hooks/runtime/control-update.mjs", true],
+  ["hooks/telemetry/dashboard-session.mjs", "hooks/telemetry/dashboard-session.mjs", true, ["./service-transport.mjs"]],
   ["hooks/telemetry/dashboard.mjs", "hooks/telemetry/dashboard.mjs"],
   ["hooks/engineering/session-stats.mjs", "hooks/engineering/session-stats.mjs"],
   ["hooks/band/stats.mjs", "hooks/band/stats.mjs"],

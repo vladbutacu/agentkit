@@ -43,12 +43,14 @@ test("Cursor Vault changes stay scoped to Cursor's owned skill projection", (t) 
   writeFileSync(join(state, "delivery.json"), JSON.stringify({ complete: true, resolved: { cursor: "links", codex: "links" } }));
   writeFileSync(join(state, "vault-profiles.json"), JSON.stringify({ version: 1, tools: { codex: true } }));
   const paths = { ...installPaths(repo), state, tools: { ...installPaths(repo).tools, cursor } };
+  assert.throws(() => applyVaultChoice(paths, { tool: "cursor", enabled: true }), /Vault is already enabled in codex/);
+  writeFileSync(join(state, "vault-profiles.json"), JSON.stringify({ version: 1, tools: { codex: false } }));
   applyVaultChoice(paths, { tool: "cursor", enabled: true });
   assert.equal(vaultEvidence(paths, ["cursor"]).cursor, true);
   assert.equal(readVaultProfiles(state, ["cursor"], []).cursor, true);
   applyVaultChoice(paths, { tool: "cursor", enabled: false });
   assert.equal(vaultEvidence(paths, ["cursor"]).cursor, undefined);
-  assert.deepEqual(readVaultProfiles(state, ["cursor"], []), { cursor: false, codex: true });
+  assert.deepEqual(readVaultProfiles(state, ["cursor"], []), { cursor: false, codex: false });
   assert.deepEqual(JSON.parse(readFileSync(join(state, "delivery.json"), "utf8")).resolved, { cursor: "links", codex: "links" });
 });
 

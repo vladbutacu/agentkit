@@ -48,6 +48,20 @@ export function readVaultProfiles(state: string, selected: readonly Tool[], lega
   return profiles;
 }
 
+export function exclusiveVaultProfiles(profiles: VaultProfiles, selected: ReadonlySet<Tool>, preferred: unknown): VaultProfiles {
+  const enabled = Object.keys(profiles).filter(isTool).filter(tool => profiles[tool] === true);
+  const owner = enabled.find(tool => !selected.has(tool))
+    ?? (isTool(preferred) && profiles[preferred] ? preferred : enabled[0]);
+  const next = { ...profiles };
+  for (const tool of selected) next[tool] = tool === owner;
+  return next;
+}
+
+export function vaultOwnerConflict(profiles: VaultProfiles, requested: Tool): string | undefined {
+  const owner = Object.keys(profiles).find(tool => isTool(tool) && tool !== requested && profiles[tool] === true);
+  return owner ? `Vault is already enabled in ${owner}. Turn it off there before enabling it here.` : undefined;
+}
+
 export function vaultEvidence(paths: InstallPaths, selected: readonly Tool[]): VaultProfiles {
   const evidence: VaultProfiles = {};
   const source = join(paths.repo, "features/obsidian/vault");
@@ -104,6 +118,8 @@ function applyAdditionalVaultChoice(paths: InstallPaths, choice: { tool: Tool; e
   const savedPlugins = readJson(join(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value): value is string => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
+  const conflict = choice.enabled ? vaultOwnerConflict(profiles, choice.tool) : undefined;
+  if (conflict) throw new Error(conflict);
   const next = { ...profiles, [choice.tool]: choice.enabled };
   const schedule = readJson(join(paths.state, "dream-schedule.json"));
   const currentRunner = isRecord(schedule.config) && typeof schedule.config.runner === "string" ? schedule.config.runner : "none";
@@ -204,6 +220,8 @@ export function applyVaultChoice(paths: InstallPaths, choice: { tool: Tool; enab
   const savedPlugins = readJson(join(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value): value is string => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
+  const conflict = choice.enabled ? vaultOwnerConflict(profiles, choice.tool) : undefined;
+  if (conflict) throw new Error(conflict);
   const next = { ...profiles, [choice.tool]: choice.enabled };
   const schedule = readJson(join(paths.state, "dream-schedule.json"));
   const currentRunner = typeof schedule.config === "object" && schedule.config !== null && "runner" in schedule.config

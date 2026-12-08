@@ -1,20 +1,21 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { acceptVaultPlan, createInstallerPlan, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
 import { installPaths } from "../../hooks/runtime/tool-paths.mts";
-import { assertSuccess, installerFixture, put, putJson, snapshot } from "./installer-fixture.mts";
+import { assertSuccess, installerFixture, put, putJson, skill, snapshot } from "./installer-fixture.mts";
 
 function installerContext(kit: ReturnType<typeof installerFixture>) {
   const paths = installPaths(kit.repo);
   return vaultJobContext(kit.repo, kit.state, {
     ...paths, home: kit.home, state: kit.state,
-    tools: { ...paths.tools, codex: kit.codex, claude: kit.claude },
+    tools: { ...paths.tools, codex: kit.codex, claude: kit.claude,
+      vibe: kit.env.VIBE_HOME!, freehand: kit.env.FREEHAND_HOME! },
   });
 }
 
@@ -37,6 +38,77 @@ test("the first visual enrollment installs core and saves defaults for later upd
   assert.deepEqual(JSON.parse(readFileSync(join(kit.state, "plugins.json"), "utf8")), { selected: [], offered: [] });
   assert.equal(readFileSync(join(kit.codex, "AGENTS.md"), "utf8"), "# Personal Codex instructions\n");
   assert.deepEqual(snapshot(kit.claude), claudeBefore);
+});
+
+test("visual setup leaves the shared Desloppify CLI alone when it is off PATH", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  const vendor = join(kit.root, "desloppify");
+  const repository = "https://agentkit.invalid/vendor/desloppify.git";
+  kit.init(vendor);
+  put(join(vendor, "LICENSE"), "Synthetic fixture\n");
+  const ref = kit.commit(vendor, "Synthetic Desloppify");
+  kit.mirror(vendor, repository);
+  putJson(kit.manifest, { desloppify: { repository, ref, cli: true } });
+  skill(join(kit.repo, "features", "obsidian", "vault"), "vault");
+  putJson(join(kit.state, "plugins.json"), { selected: ["desloppify", "obsidian"], offered: ["desloppify", "obsidian"] });
+  putJson(join(kit.state, "vault-profiles.json"), { version: 1, tools: { codex: true } });
+  putJson(join(kit.state, "delivery.json"), { resolved: { codex: "links" }, complete: true });
+  putJson(join(kit.state, "dream.json"), { runner: "none" });
+
+  const localCli = join(kit.home, ".local", "bin", "desloppify");
+  const script = "#!/bin/sh\nexit 0\n";
+  put(localCli, script);
+  chmodSync(localCli, 0o755);
+  kit.env.PATH = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter);
+  const context = installerContext(kit);
+  for (const [tool, home] of [["vibe", kit.env.VIBE_HOME!], ["freehand", kit.env.FREEHAND_HOME!]] as const) {
+    const plan = createInstallerPlan(context, { tool, action: "install" });
+    const job = acceptVaultPlan(context, plan.id, plan.revision);
+    const result = kit.invoke("--run-control-job", job.id);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /"status":"succeeded"/);
+    assert.equal(existsSync(join(home, "skills", "example")), true);
+    assert.equal(existsSync(join(home, "skills", "vault")), false);
+  }
+  assert.equal(readFileSync(localCli, "utf8"), script);
+  assert.equal(existsSync(join(kit.data, "plugins", "desloppify")), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(kit.state, "delivery.json"), "utf8")).resolved,
+    { codex: "links", freehand: "links", vibe: "links" });
+  assert.deepEqual(JSON.parse(readFileSync(join(kit.state, "vault-profiles.json"), "utf8")).tools,
+    { codex: true, freehand: false, vibe: false });
+});
+
+test("a conflicting Vibe skill preserves other tools' delivery and allows a retry after removal", (t) => {
+  const kit = installerFixture(t);
+  const delivery = join(kit.state, "delivery.json");
+  const saved = { resolved: { codex: "links" }, complete: true };
+  putJson(delivery, saved);
+  const personal = join(kit.home, "development", "example");
+  const skills = join(kit.env.VIBE_HOME!, "skills");
+  put(join(personal, "SKILL.md"), "Personal skill\n");
+  put(join(skills, "keep"), "Personal settings\n");
+  const target = join(skills, "example");
+  symlinkSync(personal, target, "junction");
+  const context = installerContext(kit);
+  const plan = createInstallerPlan(context, { tool: "vibe", action: "install" });
+  const job = acceptVaultPlan(context, plan.id, plan.revision);
+  const result = kit.invoke("--run-control-job", job.id);
+  assert.equal(result.status, 1, result.stderr + result.stdout);
+  assert.match(result.stdout, /"status":"failed","outcome":"partial"/);
+  assert.equal(realpathSync(target), realpathSync(personal));
+  assert.equal(readFileSync(join(target, "SKILL.md"), "utf8"), "Personal skill\n");
+  assert.deepEqual(JSON.parse(readFileSync(delivery, "utf8")), saved);
+  rmSync(target, { recursive: true, force: true });
+  const retry = createInstallerPlan(context, { tool: "vibe", action: "install" });
+  const accepted = acceptVaultPlan(context, retry.id, retry.revision);
+  const recovered = kit.invoke("--run-control-job", accepted.id);
+  assertSuccess(recovered);
+  assert.match(recovered.stdout, /"status":"succeeded"/);
+  assert.equal(readFileSync(join(personal, "SKILL.md"), "utf8"), "Personal skill\n");
+  assert.equal(realpathSync(target), realpathSync(join(kit.repo, "skills", "example")));
+  const receipt = JSON.parse(readFileSync(delivery, "utf8"));
+  assert.equal(receipt.complete, true);
+  assert.deepEqual(receipt.resolved, { codex: "links", vibe: "links" });
 });
 
 test("visual repair preserves a damaged plugin receipt and leaves the tool alone", (t) => {

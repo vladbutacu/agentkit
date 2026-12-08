@@ -592,7 +592,7 @@ var require_cross_spawn = __commonJS({
 // .typescript-build/src/installer/updates/control-update-entry.mjs
 import { spawn } from "node:child_process";
 import { realpathSync as realpathSync8, rmSync as rmSync8 } from "node:fs";
-import { dirname as dirname8, isAbsolute as isAbsolute6, join as join14 } from "node:path";
+import { dirname as dirname8, isAbsolute as isAbsolute6, join as join15 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -605,6 +605,7 @@ import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 var recordName = "dashboard-service.json";
+var rememberedBrowserFile = "browser-trust.json";
 var keyName = "dashboard-service.key";
 var maxMessage = 2048;
 var timeoutMs = 5e3;
@@ -819,6 +820,12 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
   });
   if (key && key.length !== 32)
     throw new Error("Dashboard service authentication is invalid.");
+  const rememberedPath = join(directory, rememberedBrowserFile);
+  const remembered = await readRegularFile(rememberedPath, 128).catch((error) => {
+    if (error.code === "ENOENT")
+      return void 0;
+    throw error;
+  });
   await assertDashboardServiceStopped(directory);
   if (process.platform !== "win32") {
     const socketInfo = await lstat(endpoint).catch((error) => {
@@ -836,6 +843,8 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
     await rm(metadataPath, { force: true });
   if (key)
     await rm(keyPath, { force: true });
+  if (remembered)
+    await rm(rememberedPath, { force: true });
 }
 
 // .typescript-build/hooks/runtime/value.mjs
@@ -1676,8 +1685,27 @@ function recoveryDiagnostic(error) {
 }
 
 // .typescript-build/src/installer/updates/control-releases.mjs
-import { lstatSync as lstatSync6, mkdirSync as mkdirSync5, mkdtempSync as mkdtempSync4, readFileSync as readFileSync5, renameSync as renameSync4, rmSync as rmSync6, writeFileSync as writeFileSync6 } from "node:fs";
-import { dirname as dirname4, join as join9 } from "node:path";
+import { lstatSync as lstatSync7, readFileSync as readFileSync5 } from "node:fs";
+import { join as join10 } from "node:path";
+
+// .typescript-build/hooks/runtime/control-record.mjs
+import { lstatSync as lstatSync4, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync2, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname3, join as join6 } from "node:path";
+function writeControlRecord(file, value) {
+  const existing = lstatSync4(file, { throwIfNoEntry: false });
+  if (existing && !existing.isFile())
+    throw new Error("Cannot replace non-file Control state.");
+  const directory = dirname3(file);
+  mkdirSync3(directory, { recursive: true, mode: 448 });
+  const stage = mkdtempSync2(join6(directory, ".control-"));
+  try {
+    const temporary = join6(stage, "state.json");
+    writeFileSync3(temporary, JSON.stringify(value) + "\n", { flag: "wx", mode: 384 });
+    renameSync2(temporary, file);
+  } finally {
+    rmSync3(stage, { recursive: true, force: true });
+  }
+}
 
 // .typescript-build/src/installer/updates/releases.mjs
 function version(value) {
@@ -1718,13 +1746,13 @@ function latestPublishedRelease(git, releases2 = publishedReleases(git)) {
 
 // .typescript-build/src/installer/updates/archive-update.mjs
 import { createHash as createHash4 } from "node:crypto";
-import { chmodSync as chmodSync3, lstatSync as lstatSync5, mkdirSync as mkdirSync3, mkdtempSync as mkdtempSync2, readFileSync as readFileSync4, readdirSync as readdirSync4, realpathSync as realpathSync5, renameSync as renameSync2, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename as basename3, dirname as dirname3, join as join7 } from "node:path";
+import { chmodSync as chmodSync3, lstatSync as lstatSync6, mkdirSync as mkdirSync4, mkdtempSync as mkdtempSync3, readFileSync as readFileSync4, readdirSync as readdirSync4, realpathSync as realpathSync5, renameSync as renameSync3, rmSync as rmSync5, writeFileSync as writeFileSync5 } from "node:fs";
+import { basename as basename3, dirname as dirname4, join as join8 } from "node:path";
 
 // .typescript-build/src/installer/updates/archive-assets.mjs
 import { createHash as createHash3 } from "node:crypto";
-import { lstatSync as lstatSync4, readdirSync as readdirSync3, readFileSync as readFileSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join6, resolve as resolve6 } from "node:path";
+import { lstatSync as lstatSync5, readdirSync as readdirSync3, readFileSync as readFileSync3, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join7, resolve as resolve6 } from "node:path";
 import { gunzipSync } from "node:zlib";
 var repository = "VladButacu/agentkit";
 var releases = `https://api.github.com/repos/${repository}/releases`;
@@ -1849,7 +1877,7 @@ async function stageArchive(release, directory, fetcher = fetch) {
     throw new Error("The Agentkit archive metadata is invalid.");
   }
   const stage = resolve6(directory);
-  if (!lstatSync4(stage, { throwIfNoEntry: false })?.isDirectory() || readdirSync3(stage).length) {
+  if (!lstatSync5(stage, { throwIfNoEntry: false })?.isDirectory() || readdirSync3(stage).length) {
     throw new Error("The Agentkit archive needs an empty staging directory.");
   }
   const asset = new URL(`https://github.com/${repository}/releases/download/v${release.version}/${archive}`);
@@ -1859,15 +1887,15 @@ async function stageArchive(release, directory, fetcher = fetch) {
   if (`sha256:${createHash3("sha256").update(contents).digest("hex")}` !== release.digest) {
     throw new Error("The downloaded Agentkit archive did not match its SHA-256 digest.");
   }
-  const file = join6(stage, "verified.tar");
-  writeFileSync3(file, gunzipSync(contents, { maxOutputLength: maxTarSize }), { flag: "wx", mode: 384 });
-  const root = join6(stage, "agentkit");
+  const file = join7(stage, "verified.tar");
+  writeFileSync4(file, gunzipSync(contents, { maxOutputLength: maxTarSize }), { flag: "wx", mode: 384 });
+  const root = join7(stage, "agentkit");
   let stagingError;
   try {
     checkTar(stage, file);
     tar(stage, ["--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "-xkf", file]);
-    const manifest = JSON.parse(readFileSync3(join6(root, ".codex-plugin", "plugin.json"), "utf8"));
-    if (readFileSync3(join6(root, ".agentkit-package"), "utf8").trim() !== "agentkit" || !isRecord(manifest) || manifest.name !== "agentkit" || manifest.version !== release.version) {
+    const manifest = JSON.parse(readFileSync3(join7(root, ".codex-plugin", "plugin.json"), "utf8"));
+    if (readFileSync3(join7(root, ".agentkit-package"), "utf8").trim() !== "agentkit" || !isRecord(manifest) || manifest.name !== "agentkit" || manifest.version !== release.version) {
       throw new Error("The archive package version did not match the Agentkit release.");
     }
     return root;
@@ -1876,7 +1904,7 @@ async function stageArchive(release, directory, fetcher = fetch) {
     throw error;
   } finally {
     try {
-      rmSync3(file, { force: true });
+      rmSync4(file, { force: true });
     } catch (cleanupError) {
       const path = `Could not remove staged Agentkit archive ${file}`;
       if (stagingError === void 0)
@@ -1889,14 +1917,14 @@ async function stageArchive(release, directory, fetcher = fetch) {
 
 // .typescript-build/src/installer/updates/archive-update.mjs
 var marker2 = ".agentkit-package";
-var archiveEntry = join7("hooks", "runtime", "install.mjs");
+var archiveEntry = join8("hooks", "runtime", "install.mjs");
 var official = { latest: latestArchive, published: publishedArchive, stage: stageArchive };
 function stat2(path) {
-  return lstatSync5(path, { throwIfNoEntry: false });
+  return lstatSync6(path, { throwIfNoEntry: false });
 }
 function isArchiveInstall(repo) {
-  const file = join7(repo, marker2);
-  return stat2(repo)?.isDirectory() === true && !stat2(join7(repo, ".git")) && stat2(file)?.isFile() === true && readFileSync4(file, "utf8") === "agentkit\n";
+  const file = join8(repo, marker2);
+  return stat2(repo)?.isDirectory() === true && !stat2(join8(repo, ".git")) && stat2(file)?.isFile() === true && readFileSync4(file, "utf8") === "agentkit\n";
 }
 function archiveBackup(repo) {
   return repo + ".agentkit-previous";
@@ -1911,7 +1939,7 @@ function newer(candidate, current) {
 function installedVersion(root) {
   if (!isArchiveInstall(root))
     throw new Error(`Not an Agentkit release archive: ${root}`);
-  const manifest = join7(root, ".codex-plugin", "plugin.json");
+  const manifest = join8(root, ".codex-plugin", "plugin.json");
   if (realpathSync5(manifest) !== manifest)
     throw new Error("Agentkit archive manifest must be a regular file");
   const value = JSON.parse(readFileSync4(manifest, "utf8"));
@@ -1929,8 +1957,8 @@ function treeHash(root) {
   let size = 0;
   let count = 0;
   for (const item of readdirSync4(root, { recursive: true, encoding: "utf8" }).sort()) {
-    const path = join7(root, item);
-    const info = lstatSync5(path);
+    const path = join8(root, item);
+    const info = lstatSync6(path);
     if (++count > 1e4 || !info.isDirectory() && !info.isFile())
       return "";
     size += info.isFile() ? info.size : 0;
@@ -1944,7 +1972,7 @@ function treeHash(root) {
   return hash.digest("hex");
 }
 function archiveJournal(state, repo) {
-  return join7(state, `archive-update-${createHash4("sha256").update(repo).digest("hex")}.json`);
+  return join8(state, `archive-update-${createHash4("sha256").update(repo).digest("hex")}.json`);
 }
 function readJournal(path) {
   const info = stat2(path);
@@ -1977,13 +2005,13 @@ function readJournal(path) {
 function rollbackPublication(previous, repo, journalFile, publication) {
   const failures = [];
   try {
-    renameSync2(previous, repo);
+    renameSync3(previous, repo);
   } catch (error) {
     failures.push(error);
   }
   if (!failures.length) {
     try {
-      rmSync4(journalFile);
+      rmSync5(journalFile);
     } catch (error) {
       failures.push(error);
     }
@@ -1992,32 +2020,32 @@ function rollbackPublication(previous, repo, journalFile, publication) {
   return failures.length ? new AggregateError([cause, ...failures], "Archive publication failed and rollback was incomplete. Recovery artifacts remain for inspection.") : new Error(`Archive publication failed and the previous release was restored: ${recoveryDiagnostic(cause)}`, { cause });
 }
 function writeJournal(path, record) {
-  const folder = mkdtempSync2(join7(dirname3(path), ".archive-recovery-"));
+  const folder = mkdtempSync3(join8(dirname4(path), ".archive-recovery-"));
   withCleanup(`archive recovery journal at ${path}`, () => {
-    const pending = join7(folder, "recovery.json");
-    writeFileSync4(pending, JSON.stringify(record), { flag: "wx", mode: 384 });
+    const pending = join8(folder, "recovery.json");
+    writeFileSync5(pending, JSON.stringify(record), { flag: "wx", mode: 384 });
     if (stat2(path))
       throw new Error("An Agentkit archive recovery record already exists");
-    renameSync2(pending, path);
-  }, () => rmSync4(folder, { recursive: true, force: true }));
+    renameSync3(pending, path);
+  }, () => rmSync5(folder, { recursive: true, force: true }));
 }
 function finishArchive(previous, journalFile, before) {
   if (treeHash(previous) !== before)
     throw new Error(`Agentkit was updated. A locally modified backup remains at ${previous}`);
-  const cleanup = mkdtempSync2(join7(dirname3(previous), ".agentkit-cleanup-"));
-  const staged = join7(cleanup, "previous");
-  renameSync2(previous, staged);
+  const cleanup = mkdtempSync3(join8(dirname4(previous), ".agentkit-cleanup-"));
+  const staged = join8(cleanup, "previous");
+  renameSync3(previous, staged);
   try {
-    rmSync4(journalFile);
+    rmSync5(journalFile);
   } catch (error) {
     try {
-      renameSync2(staged, previous);
+      renameSync3(staged, previous);
     } catch (restoreError) {
       throw new AggregateError([error, restoreError], `Could not remove the archive recovery journal or restore its backup at ${previous}`);
     }
     throw error;
   }
-  rmSync4(cleanup, { recursive: true, force: true });
+  rmSync5(cleanup, { recursive: true, force: true });
 }
 async function refreshAndFinalize(previous, journalFile, before, refresh, afterRefresh) {
   const status = refresh();
@@ -2028,7 +2056,7 @@ async function refreshAndFinalize(previous, journalFile, before, refresh, afterR
   return status;
 }
 async function updateArchive(repo, state, options) {
-  repo = join7(realpathSync5(dirname3(repo)), basename3(repo));
+  repo = join8(realpathSync5(dirname4(repo)), basename3(repo));
   const previous = archiveBackup(repo);
   if (within(resolved(process.cwd()), repo) || within(resolved(process.cwd()), previous)) {
     throw new Error("Run the Agentkit archive updater from outside the installation directory.");
@@ -2056,7 +2084,7 @@ async function updateArchive(repo, state, options) {
     if (!stat2(repo)) {
       if (treeHash(previous) !== journal.before)
         throw new Error("Agentkit archive backup was locally modified");
-      renameSync2(previous, repo);
+      renameSync3(previous, repo);
     } else {
       if (installedVersion(repo) !== journal.version || treeHash(repo) !== journal.after) {
         throw new Error("Pending Agentkit archive update was locally modified");
@@ -2066,7 +2094,7 @@ async function updateArchive(repo, state, options) {
     }
   }
   if (journal)
-    rmSync4(journalFile);
+    rmSync5(journalFile);
   const current = installedVersion(repo);
   const source = options.source ?? official;
   const latest = await (options.target ? source.published(options.target) : source.latest());
@@ -2074,12 +2102,12 @@ async function updateArchive(repo, state, options) {
     throw new Error("Release does not match the reviewed version.");
   if (!newer(latest.version, current))
     return 0;
-  const scratch = mkdtempSync2(join7(dirname3(repo), ".agentkit-update-"));
+  const scratch = mkdtempSync3(join8(dirname4(repo), ".agentkit-update-"));
   try {
-    const beforeDir = join7(scratch, "current");
-    const afterDir = join7(scratch, "next");
-    mkdirSync3(beforeDir);
-    mkdirSync3(afterDir);
+    const beforeDir = join8(scratch, "current");
+    const afterDir = join8(scratch, "next");
+    mkdirSync4(beforeDir);
+    mkdirSync4(afterDir);
     const beforePackage = await source.stage(await source.published(current), beforeDir);
     const before = treeHash(beforePackage);
     if (!before || treeHash(repo) !== before)
@@ -2092,7 +2120,7 @@ async function updateArchive(repo, state, options) {
       throw new Error("Unexpected files in Agentkit release archive");
     await options.validate(afterPackage, `v${latest.version}`);
     await options.beforeApply?.();
-    const installer = createHash4("sha256").update(readFileSync4(join7(beforePackage, archiveEntry))).digest("hex");
+    const installer = createHash4("sha256").update(readFileSync4(join8(beforePackage, archiveEntry))).digest("hex");
     writeJournal(journalFile, {
       version: latest.version,
       before,
@@ -2106,9 +2134,9 @@ async function updateArchive(repo, state, options) {
     }
     if (process.platform !== "win32")
       chmodSync3(afterPackage, installed.mode & 511);
-    renameSync2(repo, previous);
+    renameSync3(repo, previous);
     try {
-      renameSync2(afterPackage, repo);
+      renameSync3(afterPackage, repo);
     } catch (error) {
       throw rollbackPublication(previous, repo, journalFile, error);
     }
@@ -2121,7 +2149,7 @@ async function updateArchive(repo, state, options) {
     throw error;
   } finally {
     try {
-      rmSync4(scratch, { recursive: true, force: true });
+      rmSync5(scratch, { recursive: true, force: true });
     } catch (cleanupError) {
       const message = `Could not remove Agentkit archive update scratch directory ${scratch}`;
       if (publicationFailure !== void 0)
@@ -2132,8 +2160,8 @@ async function updateArchive(repo, state, options) {
 }
 
 // .typescript-build/src/installer/updates/writer-lock.mjs
-import { existsSync as existsSync5, mkdirSync as mkdirSync4, mkdtempSync as mkdtempSync3, readdirSync as readdirSync5, renameSync as renameSync3, rmSync as rmSync5, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename4, join as join8 } from "node:path";
+import { existsSync as existsSync5, mkdirSync as mkdirSync5, mkdtempSync as mkdtempSync4, readdirSync as readdirSync5, renameSync as renameSync4, rmSync as rmSync6, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync6 } from "node:fs";
+import { basename as basename4, join as join9 } from "node:path";
 function processRunning(pid) {
   try {
     process.kill(pid, 0);
@@ -2172,20 +2200,20 @@ function installerLeasePreload(path, nonce, owner) {
   `);
 }
 function acquireWriterLock(state) {
-  mkdirSync4(state, { recursive: true });
-  const path = join8(state, "update.lock");
-  const candidate = mkdtempSync3(join8(state, ".update-lock-"));
+  mkdirSync5(state, { recursive: true });
+  const path = join9(state, "update.lock");
+  const candidate = mkdtempSync4(join9(state, ".update-lock-"));
   const nonce = basename4(candidate);
   const owner = `${process.pid}-${nonce}`;
   return withCleanup(`update lock candidate at ${candidate}`, () => {
-    writeFileSync5(join8(candidate, owner), "");
+    writeFileSync6(join9(candidate, owner), "");
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        renameSync3(candidate, path);
+        renameSync4(candidate, path);
         return {
           path,
           release: () => {
-            unlinkSync2(join8(path, owner));
+            unlinkSync2(join9(path, owner));
             removeEmptyLock(path);
           },
           preload: installerLeasePreload(path, nonce, owner)
@@ -2209,11 +2237,11 @@ function acquireWriterLock(state) {
       }))
         return void 0;
       for (const marker3 of previous)
-        rmSync5(join8(path, marker3), { force: true });
+        rmSync6(join9(path, marker3), { force: true });
       removeEmptyLock(path);
     }
     return void 0;
-  }, () => rmSync5(candidate, { recursive: true, force: true }));
+  }, () => rmSync6(candidate, { recursive: true, force: true }));
 }
 
 // .typescript-build/src/installer/updates/control-releases.mjs
@@ -2221,7 +2249,7 @@ var checkPeriod = 60 * 60 * 1e3;
 var maxResponse = 2 * 1024 * 1024;
 var knownScopes = /* @__PURE__ */ new Set(["core", "feature:vault", "feature:obsidian", "feature:desloppify", ...tools.map((tool) => `tool:${tool}`)]);
 function readControlRecord(file) {
-  const stat3 = lstatSync6(file, { throwIfNoEntry: false });
+  const stat3 = lstatSync7(file, { throwIfNoEntry: false });
   if (!stat3?.isFile() || stat3.size > maxResponse)
     return {};
   try {
@@ -2233,34 +2261,19 @@ function readControlRecord(file) {
     throw error;
   }
 }
-function writeControlRecord(file, value) {
-  const existing = lstatSync6(file, { throwIfNoEntry: false });
-  if (existing && !existing.isFile())
-    throw new Error("Cannot replace non-file Control state.");
-  const directory = dirname4(file);
-  mkdirSync5(directory, { recursive: true, mode: 448 });
-  const stage = mkdtempSync4(join9(directory, ".control-"));
-  try {
-    const temporary = join9(stage, "state.json");
-    writeFileSync6(temporary, JSON.stringify(value) + "\n", { flag: "wx", mode: 384 });
-    renameSync4(temporary, file);
-  } finally {
-    rmSync6(stage, { recursive: true, force: true });
-  }
-}
 function controlInstalledVersion(repo) {
-  const manifest = readControlRecord(join9(repo, ".codex-plugin", "plugin.json"));
+  const manifest = readControlRecord(join10(repo, ".codex-plugin", "plugin.json"));
   return manifest.name === "agentkit" && typeof manifest.version === "string" && version(manifest.version) ? manifest.version : null;
 }
 
 // .typescript-build/src/installer/updates/control-update-jobs.mjs
 import { createHash as createHash5, randomUUID } from "node:crypto";
-import { dirname as dirname6, isAbsolute as isAbsolute5, join as join12, relative as relative3, resolve as resolve8, sep as sep3 } from "node:path";
+import { dirname as dirname6, isAbsolute as isAbsolute5, join as join13, relative as relative3, resolve as resolve8, sep as sep3 } from "node:path";
 
 // .typescript-build/hooks/telemetry/inventory.mjs
-import { closeSync as closeSync2, constants as constants3, existsSync as existsSync6, fstatSync, lstatSync as lstatSync8, openSync as openSync2, readSync, readlinkSync as readlinkSync2, readdirSync as readdirSync6, realpathSync as realpathSync6, statSync as statSync5 } from "node:fs";
+import { closeSync as closeSync2, constants as constants3, existsSync as existsSync6, fstatSync, lstatSync as lstatSync9, openSync as openSync2, readSync, readlinkSync as readlinkSync2, readdirSync as readdirSync6, realpathSync as realpathSync6, statSync as statSync5 } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { basename as basename5, dirname as dirname5, isAbsolute as isAbsolute4, join as join11, resolve as resolve7 } from "node:path";
+import { basename as basename5, dirname as dirname5, isAbsolute as isAbsolute4, join as join12, resolve as resolve7 } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -3021,9 +3034,9 @@ function parse2(toml, options = {}) {
 var HAS_WELLFORMED = !!"".isWellFormed;
 
 // .typescript-build/hooks/telemetry/store.mjs
-import { closeSync, lstatSync as lstatSync7, mkdirSync as mkdirSync6, openSync } from "node:fs";
+import { closeSync, lstatSync as lstatSync8, mkdirSync as mkdirSync6, openSync } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { join as join10 } from "node:path";
+import { join as join11 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // .typescript-build/hooks/telemetry/contracts.mjs
@@ -3112,25 +3125,25 @@ function includes(values, value) {
   return typeof value === "string" && values.includes(value);
 }
 function requirePrivateState(path, directory) {
-  const state = lstatSync7(path);
+  const state = lstatSync8(path);
   if (state.isSymbolicLink() || (directory ? !state.isDirectory() : !state.isFile()) || process.platform !== "win32" && (state.uid !== process.getuid?.() || (state.mode & 63) !== 0)) {
     throw new Error(`unsafe telemetry state permissions: ${path}`);
   }
 }
 function lstatIfPresent(path) {
   try {
-    return lstatSync7(path);
+    return lstatSync8(path);
   } catch (error) {
     if (isRecord(error) && error.code === "ENOENT")
       return void 0;
     throw error;
   }
 }
-function openExistingStore(directory = join10(process.env.XDG_STATE_HOME ?? join10(homedir3(), ".local", "state"), "agentkit", "telemetry")) {
+function openExistingStore(directory = join11(process.env.XDG_STATE_HOME ?? join11(homedir3(), ".local", "state"), "agentkit", "telemetry")) {
   if (!lstatIfPresent(directory))
     return void 0;
   requirePrivateState(directory, true);
-  const path = join10(directory, "telemetry.sqlite");
+  const path = join11(directory, "telemetry.sqlite");
   if (!lstatIfPresent(path))
     return void 0;
   requirePrivateState(path, false);
@@ -3243,7 +3256,7 @@ function* iterateEvents(filters = {}, stateDirectory) {
 // .typescript-build/hooks/telemetry/inventory.mjs
 function smallFile(path) {
   const sizeLimit = 1024 * 1024;
-  const entry2 = lstatSync8(path);
+  const entry2 = lstatSync9(path);
   if (!entry2.isFile() || entry2.size > sizeLimit)
     throw new RangeError("Unsafe inventory evidence");
   const file = openSync2(path, constants3.O_RDONLY | constants3.O_NONBLOCK);
@@ -3275,21 +3288,21 @@ function readRecord2(path) {
   }
 }
 function matchesCopy(target, source, root = true) {
-  const actual = lstatSync8(target);
+  const actual = lstatSync9(target);
   const expected = statSync5(source);
   if (actual.isDirectory() && expected.isDirectory()) {
     const names2 = readdirSync6(target).filter((name) => !root || name !== ".agentkit-source").sort();
     const expectedNames = readdirSync6(source).sort();
-    return names2.length === expectedNames.length && names2.every((name, i) => name === expectedNames[i] && matchesCopy(join11(target, name), join11(source, name), false));
+    return names2.length === expectedNames.length && names2.every((name, i) => name === expectedNames[i] && matchesCopy(join12(target, name), join12(source, name), false));
   }
   return actual.isFile() && expected.isFile() && actual.size === expected.size && smallFile(target).equals(smallFile(source));
 }
 function projectionStatus(target, expectedSource) {
   try {
-    const info = lstatSync8(target, { throwIfNoEntry: false });
+    const info = lstatSync9(target, { throwIfNoEntry: false });
     if (!info)
       return "missing";
-    const source = info.isSymbolicLink() ? resolve7(dirname5(target), readlinkSync2(target)) : smallFile(join11(target, ".agentkit-source")).toString("utf8").trim();
+    const source = info.isSymbolicLink() ? resolve7(dirname5(target), readlinkSync2(target)) : smallFile(join12(target, ".agentkit-source")).toString("utf8").trim();
     if (!isAbsolute4(source))
       return "unmanaged";
     if (!existsSync6(source) || !existsSync6(expectedSource) || realpathSync6(source) !== realpathSync6(expectedSource)) {
@@ -3307,7 +3320,7 @@ function packageVersion(value) {
   return typeof value === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(value) ? value : void 0;
 }
 function crewRoots(path) {
-  const skills = readRecord2(join11(path, "config.json")).skills;
+  const skills = readRecord2(join12(path, "config.json")).skills;
   const roots = isRecord(skills) && Array.isArray(skills.extra_paths) ? skills.extra_paths : [];
   return roots.filter((root) => typeof root === "string" && isAbsolute4(root)).map((root) => {
     try {
@@ -3319,16 +3332,16 @@ function crewRoots(path) {
 }
 function targetSource(target) {
   try {
-    return lstatSync8(target).isSymbolicLink() ? resolve7(dirname5(target), readlinkSync2(target)) : smallFile(join11(target, ".agentkit-source")).toString("utf8").trim();
+    return lstatSync9(target).isSymbolicLink() ? resolve7(dirname5(target), readlinkSync2(target)) : smallFile(join12(target, ".agentkit-source")).toString("utf8").trim();
   } catch {
     return void 0;
   }
 }
 function linkedCoreStatus(path, repo) {
   try {
-    const root = join11(repo, "skills");
-    const names2 = readdirSync6(root).filter((name) => statSync5(join11(root, name, "SKILL.md"), { throwIfNoEntry: false })?.isFile());
-    const evidence = names2.map((name) => projectionStatus(join11(path, "skills", name), join11(root, name)));
+    const root = join12(repo, "skills");
+    const names2 = readdirSync6(root).filter((name) => statSync5(join12(root, name, "SKILL.md"), { throwIfNoEntry: false })?.isFile());
+    const evidence = names2.map((name) => projectionStatus(join12(path, "skills", name), join12(root, name)));
     if (!evidence.length || evidence.includes("unknown"))
       return "unknown";
     if (evidence.every((status) => status === "enabled"))
@@ -3342,7 +3355,7 @@ function linkedCoreStatus(path, repo) {
 }
 function codexEvidence(path, repo) {
   try {
-    const settings = parse2(smallFile(join11(path, "config.toml")).toString("utf8"));
+    const settings = parse2(smallFile(join12(path, "config.toml")).toString("utf8"));
     const plugin = isRecord(settings.plugins) ? settings.plugins["agentkit@agentkit"] : void 0;
     if (!isRecord(plugin))
       return { status: "missing" };
@@ -3351,9 +3364,9 @@ function codexEvidence(path, repo) {
     const source = isRecord(settings.marketplaces) ? settings.marketplaces.agentkit : void 0;
     if (!isRecord(source) || source.source_type !== "local" || typeof source.source !== "string" || !isAbsolute4(source.source) || realpathSync6(source.source) !== realpathSync6(repo))
       return { status: "unmanaged" };
-    const cache = join11(path, "plugins", "cache", "agentkit", "agentkit");
+    const cache = join12(path, "plugins", "cache", "agentkit", "agentkit");
     const versions = readdirSync6(cache).flatMap((name) => {
-      const manifest = readRecord2(join11(cache, name, ".codex-plugin", "plugin.json"));
+      const manifest = readRecord2(join12(cache, name, ".codex-plugin", "plugin.json"));
       const value = manifest.name === "agentkit" ? packageVersion(manifest.version) : void 0;
       return value ? [value] : [];
     });
@@ -3364,8 +3377,8 @@ function codexEvidence(path, repo) {
 }
 function toolEvidence(path, id, mode, repo, current) {
   if (mode === "links") {
-    const skillsRoot = join11(repo, "skills");
-    const hasCrewCore = id === "crew" && crewRoots(path).includes(skillsRoot) && existsSync6(join11(skillsRoot, "design", "SKILL.md"));
+    const skillsRoot = join12(repo, "skills");
+    const hasCrewCore = id === "crew" && crewRoots(path).includes(skillsRoot) && existsSync6(join12(skillsRoot, "design", "SKILL.md"));
     const status2 = id === "crew" ? hasCrewCore ? "current" : "missing" : linkedCoreStatus(path, repo);
     return { status: status2, version: status2 === "current" && current ? { value: current, status: status2 } : null };
   }
@@ -3378,14 +3391,14 @@ function toolEvidence(path, id, mode, repo, current) {
     version2 = observed.version;
   }
   if (id === "cursor") {
-    const manifest = readRecord2(join11(path, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
+    const manifest = readRecord2(join12(path, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
     if (manifest.name === "agentkit")
       version2 = packageVersion(manifest.version);
   }
   if (id === "claude") {
-    const enabled = readRecord2(join11(path, "settings.json")).enabledPlugins;
+    const enabled = readRecord2(join12(path, "settings.json")).enabledPlugins;
     disabled = isRecord(enabled) && enabled["agentkit@agentkit"] === false;
-    const plugins = readRecord2(join11(path, "plugins", "installed_plugins.json")).plugins;
+    const plugins = readRecord2(join12(path, "plugins", "installed_plugins.json")).plugins;
     const entries = plugins?.["agentkit@agentkit"];
     if (Array.isArray(entries) && entries.length === 1 && typeof entries[0]?.installPath === "string" && existsSync6(entries[0].installPath)) {
       version2 = packageVersion(entries[0].version);
@@ -3407,21 +3420,21 @@ function observedVersions(directory) {
   return versions;
 }
 function installationRoot(fallback, state, home, toolPaths) {
-  const recorded = readRecord2(join11(state, "installation.json")).repo ?? managedInstallationRoot(state);
-  const configured = readRecord2(join11(state, "update-schedule.json")).repo;
+  const recorded = readRecord2(join12(state, "installation.json")).repo ?? managedInstallationRoot(state);
+  const configured = readRecord2(join12(state, "update-schedule.json")).repo;
   const skillsRoots = Object.entries(toolPaths).flatMap(([tool, path]) => {
     if (!path)
       return [];
     if (tool === "crew")
       return crewRoots(path).filter((root) => basename5(root) === "skills");
-    const source = targetSource(join11(path, "skills", "design"));
+    const source = targetSource(join12(path, "skills", "design"));
     return source && isAbsolute4(source) && basename5(source) === "design" && basename5(dirname5(source)) === "skills" ? [dirname5(source)] : [];
   });
-  const candidates = [recorded, configured, ...skillsRoots.map(dirname5), join11(home, ".agentkit")];
+  const candidates = [recorded, configured, ...skillsRoots.map(dirname5), join12(home, ".agentkit")];
   for (const candidate of candidates) {
     if (typeof candidate !== "string" || !isAbsolute4(candidate))
       continue;
-    const manifest = readRecord2(join11(candidate, ".codex-plugin", "plugin.json"));
+    const manifest = readRecord2(join12(candidate, ".codex-plugin", "plugin.json"));
     if (manifest.name === "agentkit" && packageVersion(manifest.version))
       return realpathSync6(candidate);
   }
@@ -3431,16 +3444,16 @@ function managedInstallationRoot(stateOverride) {
   const local = fileURLToPath(new URL("../../", import.meta.url));
   const paths = installPaths(local);
   const state = stateOverride ?? paths.state;
-  const receipt = join11(state, "installation.json");
+  const receipt = join12(state, "installation.json");
   try {
-    const repo = lstatSync8(receipt, { throwIfNoEntry: false }) ? readRecord2(receipt).repo : ownsControlServiceLauncher({ ...paths, state }) ? local : void 0;
+    const repo = lstatSync9(receipt, { throwIfNoEntry: false }) ? readRecord2(receipt).repo : ownsControlServiceLauncher({ ...paths, state }) ? local : void 0;
     if (typeof repo !== "string" || !isAbsolute4(repo))
       return;
-    const manifest = readRecord2(join11(repo, ".codex-plugin", "plugin.json"));
+    const manifest = readRecord2(join12(repo, ".codex-plugin", "plugin.json"));
     if (manifest.name !== "agentkit" || !packageVersion(manifest.version))
       return;
     const source = realpathSync6(repo);
-    const worker = lstatSync8(join11(source, "hooks", "runtime", "install.mjs"));
+    const worker = lstatSync9(join12(source, "hooks", "runtime", "install.mjs"));
     return worker.isFile() ? source : void 0;
   } catch {
     return;
@@ -3459,14 +3472,14 @@ function readInstallationInventory(options = {}) {
       detectedTools = detectTools(paths);
   } catch {
   }
-  const runtime = observedVersions(options.telemetry ?? join11(state, "telemetry"));
-  const selection = readRecord2(join11(state, "plugins.json"));
+  const runtime = observedVersions(options.telemetry ?? join12(state, "telemetry"));
+  const selection = readRecord2(join12(state, "plugins.json"));
   const selected = strings(selection.selected);
-  const savedDelivery = readRecord2(join11(state, "delivery.json"));
+  const savedDelivery = readRecord2(join12(state, "delivery.json"));
   const resolvedDelivery = savedDelivery.resolved !== null && typeof savedDelivery.resolved === "object" ? savedDelivery.resolved : {};
-  const savedProfiles = readRecord2(join11(state, "vault-profiles.json")).tools;
-  const current = packageVersion(readRecord2(join11(repo, ".codex-plugin", "plugin.json")).version);
-  const cachedPlugins = Object.entries(readRecord2(join11(state, "checkouts.json"))).flatMap(([id, value]) => {
+  const savedProfiles = readRecord2(join12(state, "vault-profiles.json")).tools;
+  const current = packageVersion(readRecord2(join12(repo, ".codex-plugin", "plugin.json")).version);
+  const cachedPlugins = Object.entries(readRecord2(join12(state, "checkouts.json"))).flatMap(([id, value]) => {
     if (!value || typeof value !== "object")
       return [];
     const { ref, sha } = value;
@@ -3489,10 +3502,10 @@ function readInstallationInventory(options = {}) {
         else if (feature === "desloppify")
           status = selected.includes(feature) ? "enabled" : "missing";
         else if (feature === "obsidian" && id === "crew") {
-          const expected = join11(repo, "features", "obsidian");
-          status = crewRoots(path).includes(expected) && existsSync6(join11(expected, "vault", "SKILL.md")) ? "enabled" : "missing";
+          const expected = join12(repo, "features", "obsidian");
+          status = crewRoots(path).includes(expected) && existsSync6(join12(expected, "vault", "SKILL.md")) ? "enabled" : "missing";
         } else if (feature === "obsidian") {
-          status = projectionStatus(join11(path, "skills", "vault"), join11(repo, "features", "obsidian", "vault"));
+          status = projectionStatus(join12(path, "skills", "vault"), join12(repo, "features", "obsidian", "vault"));
         }
         const configured = feature === "obsidian" && isRecord(savedProfiles) && typeof savedProfiles[id] === "boolean" ? savedProfiles[id] : void 0;
         const managed = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand"].includes(id);
@@ -3560,7 +3573,7 @@ function controlUpdateResults(context) {
   }));
 }
 function readControlUpdateJob(context, id) {
-  const data = readControlRecord(join12(context.state, jobFile));
+  const data = readControlRecord(join13(context.state, jobFile));
   if (data.repo !== context.repo || typeof data.id !== "string" || !uuid.test(data.id) || id !== void 0 && data.id !== id || typeof data.version !== "string" || !version(data.version) || typeof data.installed !== "string" || !version(data.installed) || typeof data.baseline !== "string" || !/^[a-f0-9]{64}$/.test(data.baseline) || !Array.isArray(data.tools) || !data.tools.every(isTool) || typeof data.updatedAt !== "number" || data.status !== "queued" && data.status !== "running" && data.status !== "done" && data.status !== "failed")
     return;
   const job = {
@@ -3595,15 +3608,15 @@ function readControlUpdateJob(context, id) {
   return job;
 }
 function writeControlUpdateJob(context, job) {
-  writeControlRecord(join12(context.state, jobFile), { ...job, repo: context.repo });
+  writeControlRecord(join13(context.state, jobFile), { ...job, repo: context.repo });
 }
 
 // .typescript-build/src/installer/updates/update.mjs
 import { spawnSync as spawnSync2 } from "node:child_process";
 import { createHash as createHash6 } from "node:crypto";
-import { lstatSync as lstatSync9, mkdirSync as mkdirSync7, mkdtempSync as mkdtempSync5, readFileSync as readFileSync6, realpathSync as realpathSync7, renameSync as renameSync5, rmSync as rmSync7, writeFileSync as writeFileSync7 } from "node:fs";
+import { lstatSync as lstatSync10, mkdirSync as mkdirSync7, mkdtempSync as mkdtempSync5, readFileSync as readFileSync6, realpathSync as realpathSync7, renameSync as renameSync5, rmSync as rmSync7, writeFileSync as writeFileSync7 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname as dirname7, join as join13 } from "node:path";
+import { dirname as dirname7, join as join14 } from "node:path";
 
 // .typescript-build/src/installer/updates/runtime-manifest.mjs
 var installerDependencyManifest = "hooks/runtime/install-dependencies.json";
@@ -3637,17 +3650,17 @@ function tagFile(checkout, tag, file) {
   return run("git", [...checkout, "show", `${tag}:${file}`]);
 }
 function checkAutomaticInstaller(tag, installer, required, dependencies) {
-  const stage = mkdtempSync5(join13(realpathSync7(tmpdir()), "agentkit-upgrade-check-"));
+  const stage = mkdtempSync5(join14(realpathSync7(tmpdir()), "agentkit-upgrade-check-"));
   withCleanup(`automatic installer check at ${stage}`, () => {
-    const stagedEntry = join13(stage, entry);
+    const stagedEntry = join14(stage, entry);
     mkdirSync7(dirname7(stagedEntry), { recursive: true });
     writeFileSync7(stagedEntry, installer);
     for (const { file, contents } of dependencies) {
-      const target = join13(stage, file);
+      const target = join14(stage, file);
       mkdirSync7(dirname7(target), { recursive: true });
       writeFileSync7(target, contents);
     }
-    writeFileSync7(join13(stage, ".node-version"), required + "\n");
+    writeFileSync7(join14(stage, ".node-version"), required + "\n");
     const env = { ...process.env };
     delete env.NODE_OPTIONS;
     const check = spawnSync2(process.execPath, [
@@ -3700,7 +3713,7 @@ function installRelease(repo, git, tag, commit, options, lock, plan = prepareRel
   const { native, canRefresh } = plan;
   run("git", [...git, "checkout", "--no-overwrite-ignore", "--detach", commit]);
   const args = native && lock ? ["--import", lock.preload] : [];
-  args.push(join13(repo, native ? entry : "install.sh"));
+  args.push(join14(repo, native ? entry : "install.sh"));
   if (native && options.tools?.length)
     args.push("--tools", options.tools.join(","));
   if (options.automatic || canRefresh)
@@ -3724,7 +3737,7 @@ function requireCleanCheckout(git) {
   }
 }
 function readPending(path, repo) {
-  const info = lstatSync9(path, { throwIfNoEntry: false });
+  const info = lstatSync10(path, { throwIfNoEntry: false });
   if (!info)
     return void 0;
   if (!info.isFile() || info.isSymbolicLink())
@@ -3748,9 +3761,9 @@ function readPending(path, repo) {
   return { version: 1, repo, commit: record.commit, tools: record.tools };
 }
 function writePending(path, record) {
-  const folder = mkdtempSync5(join13(dirname7(path), ".pending-update-"));
+  const folder = mkdtempSync5(join14(dirname7(path), ".pending-update-"));
   withCleanup(`pending update publication at ${path}`, () => {
-    const pending = join13(folder, "record.json");
+    const pending = join14(folder, "record.json");
     writeFileSync7(pending, JSON.stringify(record) + "\n", { flag: "wx", mode: 384 });
     renameSync5(pending, path);
   }, () => rmSync7(folder, { recursive: true, force: true }));
@@ -3767,7 +3780,7 @@ async function installWithPendingUpdate(path, record, install, afterRefresh) {
   return status;
 }
 function pendingPath(state, gitDirectory) {
-  return join13(state, `pending-update-${createHash6("sha256").update(gitDirectory).digest("hex")}`);
+  return join14(state, `pending-update-${createHash6("sha256").update(gitDirectory).digest("hex")}`);
 }
 async function automaticUpdate(repo, git, state, lock, tools2, environment, reviewed) {
   const head = run("git", [...git, "rev-parse", "HEAD"]);
@@ -3841,15 +3854,15 @@ async function update(repo, options = {}) {
           afterRefresh: options.reviewed.afterRefresh
         } : {},
         validate(folder, tag) {
-          const required = readFileSync6(join13(folder, ".node-version"), "utf8").trim();
+          const required = readFileSync6(join14(folder, ".node-version"), "utf8").trim();
           if (!supportsNode(required))
             throw new Error(`${tag} requires Node.js ${required} or a newer release in the same major version`);
-          const manifest = readFileSync6(join13(folder, installerDependencyManifest), "utf8");
+          const manifest = readFileSync6(join14(folder, installerDependencyManifest), "utf8");
           const dependencies = parseInstallerDependencies(manifest).map((file) => ({
             file,
-            contents: readFileSync6(join13(folder, file), "utf8")
+            contents: readFileSync6(join14(folder, file), "utf8")
           }));
-          checkAutomaticInstaller(tag, readFileSync6(join13(folder, entry), "utf8"), required, dependencies);
+          checkAutomaticInstaller(tag, readFileSync6(join14(folder, entry), "utf8"), required, dependencies);
         },
         refresh(savedTools) {
           const refreshTools2 = savedTools ?? selectedTools;
@@ -3858,7 +3871,7 @@ async function update(repo, options = {}) {
           if (automaticContext && !validToolSelection(refreshTools2)) {
             throw new Error("Automatic updates require valid saved Agentkit host selections");
           }
-          const args = ["--import", lock.preload, join13(repo, entry), "--refresh-native"];
+          const args = ["--import", lock.preload, join14(repo, entry), "--refresh-native"];
           if (refreshTools2.length)
             args.push("--tools", refreshTools2.join(","));
           const result = spawnSync2(process.execPath, args, {
@@ -3943,7 +3956,7 @@ async function checkControlHealth(serviceState) {
 }
 function realRuntime(context) {
   const paths = { ...installPaths(context.repo), state: context.state };
-  const state = process.platform === "win32" ? dashboardServiceDirectory() : join14(paths.state, "dashboard-service");
+  const state = process.platform === "win32" ? dashboardServiceDirectory() : join15(paths.state, "dashboard-service");
   let startAtLogin;
   return {
     status: async () => Boolean((await controlServiceAction("status", paths))?.installed),
@@ -4062,10 +4075,10 @@ if (import.meta.main) {
   const [repo, state, id, task, ...extra] = process.argv.slice(2);
   const windows = process.platform === "win32";
   const directory = dirname8(fileURLToPath2(import.meta.url));
-  if (!repo || !state || !id || extra.length || (windows ? task !== id : task !== void 0) || realpathSync8(state) !== state || dirname8(directory) !== join14(state, "control-update-worker")) {
+  if (!repo || !state || !id || extra.length || (windows ? task !== id : task !== void 0) || realpathSync8(state) !== state || dirname8(directory) !== join15(state, "control-update-worker")) {
     throw new Error("Invalid Control update worker arguments.");
   }
-  const environment = readControlRecord(join14(directory, "environment.json"));
+  const environment = readControlRecord(join15(directory, "environment.json"));
   for (const key of [
     "XDG_STATE_HOME",
     "XDG_CONFIG_HOME",
