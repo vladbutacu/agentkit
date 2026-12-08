@@ -130,6 +130,13 @@ test("visual repair preserves a damaged plugin receipt and leaves the tool alone
 });
 
 test("dashboard core install, repair and removal stay scoped to the chosen tool", { timeout: 15_000 }, async (t) => {
+  let server: ReturnType<typeof spawn> | undefined;
+  let stopped: Promise<unknown> | undefined;
+  t.after(async () => {
+    if (!server || !stopped) return;
+    if (server.exitCode === null && server.signalCode === null) server.kill();
+    await stopped;
+  });
   const kit = installerFixture(t);
   putJson(join(kit.repo, ".codex-plugin", "plugin.json"), { name: "agentkit", version: "0.26.0" });
   put(join(kit.claude, "CLAUDE.md"), "My own Claude notes.\n");
@@ -139,12 +146,13 @@ test("dashboard core install, repair and removal stay scoped to the chosen tool"
   kit.env.FREEHAND_HOME = freehand;
   put(join(freehand, "AGENTS.md"), "My own Freehand notes.\n");
 
-  const server = spawn(process.execPath, ["--input-type=module", "-e", `
+  const dashboard = spawn(process.execPath, ["--input-type=module", "-e", `
     import { startDashboard } from ${JSON.stringify(new URL("../../hooks/telemetry/dashboard.mts", import.meta.url).href)};
     console.log((await startDashboard()).url);
   `], { env: kit.env, stdio: ["ignore", "pipe", "pipe"] });
-  t.after(() => { server.kill(); });
-  const reader = createInterface({ input: server.stdout });
+  server = dashboard;
+  stopped = once(dashboard, "close");
+  const reader = createInterface({ input: dashboard.stdout });
   const url = new URL(String((await once(reader, "line"))[0]));
   const authorization = `Bearer ${url.hash.slice(1)}`;
   const post = (path: string, value: unknown) => fetch(new URL(path, url), {

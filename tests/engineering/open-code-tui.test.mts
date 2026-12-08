@@ -10,6 +10,10 @@ import { pathToFileURL } from "node:url";
 
 const root = process.cwd();
 
+test("OpenCode's process utility loads with its cross-spawn dependency", async () => {
+  await import("@opencode/util/process");
+});
+
 test("the staged OpenCode TUI loads the SDK slot and renders session statistics", { skip: process.platform === "win32" }, async (t) => {
   const temporary = mkdtempSync(join(tmpdir(), "agentkit OpenCode TUI "));
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
