@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/vladbutacu/agentkit/compare/v0.27.0...v0.27.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* make Agentkit Control setup and bookmarks reliable ([#101](https://github.com/vladbutacu/agentkit/issues/101)) ([21c06cc](https://github.com/vladbutacu/agentkit/commit/21c06ccbead74158e3ad6a6d221c72cd115ef216))
+
 ## [0.27.0](https://github.com/vladbutacu/agentkit/compare/v0.26.0...v0.27.0) (2026-12-08)
 
 
