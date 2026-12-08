@@ -52,6 +52,8 @@ The DCO check fails a pull request that has an unsigned commit.
 
 Only the maintainer merges, always as a squash merge. release-please keeps a release PR open on `main`, and merging it tags the version and publishes the GitHub Release.
 
+After the release archive is public, GitHub Actions starts **Publish Agentkit Control to npm**. To retry a failed npm publication, run `publish-npm.yml` on `main` with the published release tag.
+
 ## Code of conduct
 
 Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
