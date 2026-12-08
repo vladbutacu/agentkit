@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/vladbutacu/agentkit/compare/v0.27.1...v0.27.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* recover partial Agentkit Control updates ([#104](https://github.com/vladbutacu/agentkit/issues/104)) ([db0d3d3](https://github.com/vladbutacu/agentkit/commit/db0d3d3dfbd4360eadb7ccf1bef0dc141fcc4edf))
+
 ## [0.27.1](https://github.com/vladbutacu/agentkit/compare/v0.27.0...v0.27.1) (2026-12-08)
 
 
