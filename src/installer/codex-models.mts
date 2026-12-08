@@ -1,5 +1,4 @@
-import crossSpawn from "cross-spawn";
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn as crossSpawn } from "cross-spawn";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +27,11 @@ function readModels(value: unknown): CodexModel[] {
 
 export async function listCodexModels(): Promise<CodexModel[]> {
   const isolatedHome = mkdtempSync(join(tmpdir(), "agentkit-codex-models-"));
+  const cleanup = () => {
+    try { rmSync(isolatedHome, { recursive: true, force: true }); } catch {
+      console.error("Agentkit could not remove its temporary Codex model directory.");
+    }
+  };
   return new Promise((resolve) => {
     let output = "";
     let receivedChars = 0;
@@ -35,9 +39,17 @@ export async function listCodexModels(): Promise<CodexModel[]> {
     let result: CodexModel[] | undefined;
     let timer: NodeJS.Timeout;
     let forceTimer: NodeJS.Timeout | undefined;
-    const child = crossSpawn("codex", ["app-server"], {
-      env: { ...process.env, CODEX_HOME: isolatedHome }, stdio: ["pipe", "pipe", "ignore"],
-    }) as ChildProcessWithoutNullStreams;
+    const child = (() => {
+      try {
+        return crossSpawn("codex", ["app-server"], {
+          env: { ...process.env, CODEX_HOME: isolatedHome }, stdio: ["pipe", "pipe", "ignore"],
+        });
+      } catch {
+        cleanup();
+        return undefined;
+      }
+    })();
+    if (!child) { resolve([]); return; }
     const finish = (models: CodexModel[]) => {
       if (result !== undefined) return;
       result = models;
@@ -52,9 +64,7 @@ export async function listCodexModels(): Promise<CodexModel[]> {
     child.once("close", () => {
       clearTimeout(timer);
       if (forceTimer) clearTimeout(forceTimer);
-      try { rmSync(isolatedHome, { recursive: true, force: true }); } catch {
-        console.error("Agentkit could not remove its temporary Codex model directory.");
-      }
+      cleanup();
       resolve(result ?? []);
     });
     child.stdin.on("error", () => finish([]));
