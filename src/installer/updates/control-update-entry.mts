@@ -116,7 +116,11 @@ export async function runControlUpdateJob(context: ControlReleaseContext, id: st
         },
       },
     });
-    if (status !== 0 || controlInstalledVersion(context.repo) !== job.version) {
+    const installed = controlInstalledVersion(context.repo);
+    if (status !== 0 && installed === job.version) {
+      throw new Error(`Agentkit ${job.version} is installed, but integration setup did not finish. Retry the update.`);
+    }
+    if (status !== 0 || installed !== job.version) {
       throw new Error("The reviewed release was not installed.");
     }
     if (!entered && job.version !== job.installed) {

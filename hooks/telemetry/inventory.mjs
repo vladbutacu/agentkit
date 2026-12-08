@@ -1361,9 +1361,9 @@ import { basename as basename2, dirname as dirname2, isAbsolute as isAbsolute3, 
 var import_cross_spawn = __toESM(require_cross_spawn(), 1);
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
-function executable(command) {
+function executable(command, searchPath = process.env.PATH) {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
-  for (const directory of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+  for (const directory of (searchPath ?? "").split(delimiter).filter(Boolean)) {
     for (const suffix of extensions) {
       const candidate = resolve(directory, command + suffix);
       try {

@@ -286,7 +286,7 @@ export function installDesloppify(writer: InstallerFiles, source: string, ref = 
   const scripts = join(environment, windows ? "Scripts" : "bin");
   const command = join(scripts, windows ? "desloppify.exe" : "desloppify");
   const link = join(writer.home, ".local", "bin", "desloppify");
-  const installed = executable("desloppify");
+  const installed = executable("desloppify") ?? (windows ? undefined : executable("desloppify", dirname(link)));
   if (installed && resolved(installed) !== resolved(command)) {
     console.log("Keep installed Desloppify CLI; upstream owns its version");
     return;

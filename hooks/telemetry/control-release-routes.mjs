@@ -982,9 +982,9 @@ var import_cross_spawn = __toESM(require_cross_spawn(), 1);
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, statSync as statSync2 } from "node:fs";
 import { delimiter, resolve as resolve2 } from "node:path";
-function executable(command) {
+function executable(command, searchPath2 = process.env.PATH) {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
-  for (const directory of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+  for (const directory of (searchPath2 ?? "").split(delimiter).filter(Boolean)) {
     for (const suffix of extensions) {
       const candidate = resolve2(directory, command + suffix);
       try {
