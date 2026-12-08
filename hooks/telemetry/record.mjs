@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mjs";
@@ -38,12 +38,11 @@ function ownSkillFile(path) {
     if (typeof path !== "string" || !isAbsolute(path) || basename(path) !== "SKILL.md")
         return;
     try {
-        const parts = relative(root, realpathSync(path)).split(sep);
-        const name = parts[0] === "skills" && parts.length === 3 ? parts[1] : undefined;
-        if (name && skills.has(name))
+        const file = realpathSync(path).split(sep).join("/");
+        const match = /\/(?:skills\/([a-z-]+)|features\/obsidian\/(vault))\/SKILL\.md$/.exec(file);
+        const name = match?.[1] ?? match?.[2];
+        if (match && name && skills.has(name) && isAgentkitRoot(file.slice(0, match.index)))
             return name;
-        if (parts.join("/") === "features/obsidian/vault/SKILL.md")
-            return "vault";
     }
     catch {
         // A host can report a path from a sandbox that has already closed.
@@ -99,31 +98,123 @@ function outcomeOf(host, kind, category, event) {
         return result.isError === true ? "failure" : "success";
     }
 }
-function readPath(event, category) {
+const readCommands = new Set(["cat", "head", "tail", "sed", "nl", "bat", "less", "more"]);
+const maxShellReads = 32;
+/** Expand unquoted `{a,b}` lists the way the shell does, innermost first, up to the read limit. */
+function expandBraces(word) {
+    const match = /\{([^{}]*,[^{}]*)\}/.exec(word);
+    if (!match?.[1])
+        return [word];
+    const results = [];
+    for (const part of match[1].split(",")) {
+        for (const item of expandBraces(word.slice(0, match.index) + part + word.slice(match.index + match[0].length))) {
+            results.push(item);
+            if (results.length >= maxShellReads)
+                return results;
+        }
+    }
+    return results;
+}
+/** Split a shell line into words, honouring quotes. A word is undefined when it needs expansion beyond `~`, `$HOME` or braces.
+ * On Windows a backslash separates path parts, so it is kept rather than read as an escape. */
+function shellWords(segment) {
+    const windows = process.platform === "win32";
+    const pattern = windows ? /'([^']*)'|"([^"]*)"|([^\s'"]+)/g : /'([^']*)'|"((?:[^"\\]|\\.)*)"|((?:[^\s'"\\]|\\.)+)/g;
+    const words = [];
+    for (const [, single, double, bare] of segment.matchAll(pattern)) {
+        if (single !== undefined) {
+            words.push(single);
+            continue;
+        }
+        const word = (double ?? bare ?? "").replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
+        for (const item of bare === undefined ? [word] : expandBraces(word)) {
+            words.push(/[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
+        }
+    }
+    return words;
+}
+/** Literal file arguments of plain read commands, in every part of a compound shell command. */
+function shellReadPaths(command) {
+    const paths = [];
+    for (const raw of command.split(/\n|;|&&|\|\||\|/)) {
+        const words = shellWords(raw.trim().replace(/^(?:(?:do|then|else|\{|\()\s+)+/, ""));
+        const name = words[0];
+        if (!name || !readCommands.has(basename(name)))
+            continue;
+        let scriptPending = basename(name) === "sed";
+        for (let index = 1; index < words.length; index++) {
+            const word = words[index];
+            if (word === undefined)
+                continue;
+            if (/^(?:\d*>>?|&>|<)$/.test(word)) {
+                index++;
+                continue;
+            }
+            if (/^(?:\d*>>?|&>)/.test(word))
+                continue;
+            if (word.startsWith("-")) {
+                if (/^-[nc]$/.test(word) && (basename(name) === "head" || basename(name) === "tail"))
+                    index++;
+                if (word === "-e" && scriptPending) {
+                    scriptPending = false;
+                    index++;
+                }
+                continue;
+            }
+            if (scriptPending) {
+                scriptPending = false;
+                continue;
+            }
+            paths.push(word);
+            if (paths.length >= maxShellReads)
+                return paths;
+        }
+    }
+    return paths;
+}
+function readPaths(event, category) {
     const input = event.tool_input;
     if (!isRecord(input))
-        return;
+        return [];
     if (category === "read") {
         const path = input.file_path ?? input.path ?? input.filePath;
-        return typeof path === "string" ? path : undefined;
+        return typeof path === "string" ? [path] : [];
     }
-    if (category !== "shell" || typeof input.command !== "string")
-        return;
-    // Recognize a single read command with a literal path. Shell expressions may do unrelated work.
-    const read = /^(?:cat(?: --)?|head(?: -n \d+)?|sed -n '\d+(?:,\d+)?p')\s+(?:'([^']+)'|"([^"$\x60\\]+)"|([A-Za-z0-9_./:\\-]+))\s*$/.exec(input.command);
-    const path = read?.[1] ?? read?.[2] ?? read?.[3];
-    if (path)
-        return isAbsolute(path) || typeof event.cwd !== "string" ? path : resolve(event.cwd, path);
+    const command = Array.isArray(input.command) && input.command.every(part => typeof part === "string")
+        ? input.command.at(-1) : input.command;
+    if (category !== "shell" || typeof command !== "string")
+        return [];
+    const cwd = typeof event.cwd === "string" ? event.cwd : undefined;
+    return [...new Set(shellReadPaths(command).map(path => isAbsolute(path) || !cwd ? path : resolve(cwd, path)))];
+}
+const installRoots = new Map([[root.split(sep).join("/").replace(/\/$/, ""), true]]);
+/** True for the running package and for any other Agentkit install, such as an older plugin cache or a clone. */
+function isAgentkitRoot(directory) {
+    const known = installRoots.get(directory);
+    if (known !== undefined)
+        return known;
+    const result = [".codex-plugin", ".claude-plugin", ".cursor-plugin"].some(folder => {
+        try {
+            const manifest = JSON.parse(readFileSync(join(directory, folder, "plugin.json"), "utf8"));
+            return isRecord(manifest) && manifest.name === "agentkit";
+        }
+        catch {
+            return false;
+        }
+    });
+    if (installRoots.size < 64)
+        installRoots.set(directory, result);
+    return result;
 }
 function ownReference(path) {
     if (!path || !isAbsolute(path) || !path.endsWith(".md"))
         return;
     try {
-        const file = relative(root, realpathSync(path)).split(sep).join("/");
-        const match = /^(?:skills\/([a-z-]+)|features\/obsidian\/(vault))\/references\/([\w./-]+)\.md$/.exec(file);
+        const file = realpathSync(path).split(sep).join("/");
+        const match = /\/(?:skills\/([a-z-]+)|features\/obsidian\/(vault))\/references\/([\w./-]+)\.md$/.exec(file);
         const skill = match?.[1] ?? match?.[2];
-        if (skill && skills.has(skill))
-            return `${skill}/${match?.[3]}`;
+        if (match && skill && skills.has(skill) && isAgentkitRoot(file.slice(0, match.index)))
+            return `${skill}/${match[3]}`;
     }
     catch {
         // The host can report a path from a sandbox that has already closed.
@@ -147,7 +238,7 @@ function reportedDuration(event) {
     const value = event.duration_ms ?? event.duration;
     return typeof value === "number" ? integer(Math.round(value)) : undefined;
 }
-function toolActivity(host, kind, event, key) {
+function toolActivity(host, kind, event, key, turnKey) {
     const name = toolCategory(event.tool_name);
     if (!name)
         return [];
@@ -160,21 +251,31 @@ function toolActivity(host, kind, event, key) {
             ? namedSkill(host, event.tool_input.skill, true) : undefined;
         if (nameFromTool)
             events.push({ kind: "skill", phase: "start", name: nameFromTool, key, origin: "agent" });
-        const path = readPath(event, name);
-        const reference = ownReference(path);
-        if (reference) {
-            events.push({ kind: "reference-read", name: reference, key });
-            const agent = event.agent_type ?? event.subagent_type;
-            const slug = typeof agent === "string" ? agent.replace(/^agentkit:/, "") : "";
-            if (id(event.agent_id ?? event.subagent_id) || (host === "cursor" && event.subagent_type)) {
-                const scope = subagents.has(slug) ? slug : "other";
-                events.push({ kind: "subagent-reference", name: `${reference.split("/", 1)[0]}/${scope}`, key });
+        const seen = new Set();
+        for (const path of readPaths(event, name)) {
+            const reference = ownReference(path);
+            if (reference && !seen.has(reference)) {
+                // One command can read several files, so each read gets its own key and the store keeps them all.
+                const readKey = key && hash(key, reference);
+                seen.add(reference);
+                events.push({ kind: "reference-read", name: reference, key: readKey });
+                const agent = event.agent_type ?? event.subagent_type;
+                const slug = typeof agent === "string" ? agent.replace(/^agentkit:/, "") : "";
+                if (id(event.agent_id ?? event.subagent_id) || (host === "cursor" && event.subagent_type)) {
+                    const scope = subagents.has(slug) ? slug : "other";
+                    events.push({ kind: "subagent-reference", name: `${reference.split("/", 1)[0]}/${scope}`, key: readKey });
+                }
             }
-        }
-        if (host !== "claude") {
-            const nameFromRead = ownSkillFile(path);
-            if (nameFromRead)
-                events.push({ kind: "skill-access", name: nameFromRead, key });
+            if (host !== "claude") {
+                const nameFromRead = ownSkillFile(path);
+                if (nameFromRead && !seen.has(nameFromRead)) {
+                    seen.add(nameFromRead);
+                    events.push({ kind: "skill-access", name: nameFromRead, key: key && hash(key, nameFromRead) });
+                    // Reading a router directly loads it. The key matches a Codex activation, so one turn counts each skill once.
+                    if (turnKey)
+                        events.push({ kind: "skill", phase: "start", name: nameFromRead, key: `${turnKey}:${nameFromRead}`, origin: "agent" });
+                }
+            }
         }
     }
     return events;
@@ -217,7 +318,7 @@ function activities(host, kind, event, session) {
         case "PreToolUse":
         case "PostToolUse":
         case "PostToolUseFailure":
-            return toolActivity(host, kind, event, operation(event.tool_use_id));
+            return toolActivity(host, kind, event, operation(event.tool_use_id), turn());
         case "SubagentStart":
         case "SubagentStop": {
             const agent = host === "cursor" ? event.subagent_type : event.agent_type;

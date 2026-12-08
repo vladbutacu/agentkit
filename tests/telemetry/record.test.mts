@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -176,7 +176,8 @@ test("records skill file access apart from invocations and keeps supported Codex
   report({ hook_event_name: "PostToolUse", tool_name: "mcp__service__describe", tool_use_id: "mcp-2", tool_response: { content: [] } }, 47);
   report({ hook_event_name: "Stop" }, 50);
   const events = readEvents({ host: "codex" }, stateDirectory);
-  assert.deepEqual(events.filter(({ kind }) => kind === "skill-access" || kind === "skill").map(({ kind, name, origin }) => [kind, name, origin]), [["skill-access", "engineering", undefined]]);
+  assert.deepEqual(events.filter(({ kind }) => kind === "skill-access" || kind === "skill").map(({ kind, name, origin }) => [kind, name, origin]),
+    [["skill-access", "engineering", undefined], ["skill", "engineering", "agent"]]);
   const tools = events.filter(({ kind, phase }) => kind === "tool" && phase === "end");
   assert.deepEqual(tools.map(({ name, outcome, durationMs }) => [name, outcome, durationMs]), [
     ["shell", undefined, 25], ["shell", undefined, undefined], ["mcp", "failure", undefined], ["mcp", "success", undefined],
@@ -470,4 +471,74 @@ test("projects a successful reference read and its subagent to local catalog ide
   recordHook("claude", { ...read, hook_event_name: "PostToolUseFailure", tool_use_id: "failed" }, { stateDirectory });
   const evidence = readEvents({}, stateDirectory).filter(event => event.kind === "reference-read" || event.kind === "subagent-reference");
   assert.deepEqual(evidence.map(({ kind, name }) => [kind, name]), [["reference-read", "frontend/workflow"], ["subagent-reference", "frontend/scout"]]);
+});
+
+test("counts every reference read inside a compound shell command, from any Agentkit install", t => {
+  const stateDirectory = directory(t);
+  const home = directory(t);
+  const install = (folder: string, name: string) => {
+    const base = join(home, folder);
+    mkdirSync(join(base, ".codex-plugin"), { recursive: true });
+    mkdirSync(join(base, "skills", "writing", "references"), { recursive: true });
+    writeFileSync(join(base, ".codex-plugin", "plugin.json"), JSON.stringify({ name }));
+    writeFileSync(join(base, "skills", "writing", "references", "prose.md"), "# Prose\n");
+    return base;
+  };
+  const older = install("agentkit/0.20.0", "agentkit");
+  const stranger = install("other-plugin", "other");
+  const reference = (skill: string, name: string) => fileURLToPath(new URL(`../../skills/${skill}/references/${name}.md`, import.meta.url));
+  const command = [
+    `for skill in design engineering; do node record.mjs --activate key "$skill"; cat "${skill}"; done`,
+    `cat ${reference("engineering", "verification")} && sed -n '1,200p' '${reference("engineering", "tdd")}' | head -n 40`,
+    `nl -ba ${older}/skills/writing/references/prose.md 2>/dev/null; cat ${stranger}/skills/writing/references/prose.md`,
+    `rg -n rule ${reference("engineering", "debugging")}; echo ${reference("engineering", "branch-hygiene")}`,
+    `cat ${reference("engineering", "verification")} > ${reference("engineering", "branch-hygiene")}`,
+  ].join("\n");
+  recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat", turn_id: "turn", tool_name: "Bash", tool_use_id: "compound",
+    tool_input: { command }, tool_response: { exit_code: 0 } }, { stateDirectory });
+  const events = readEvents({}, stateDirectory);
+  assert.deepEqual(events.filter(event => event.kind === "reference-read").map(event => event.name),
+    ["engineering/verification", "engineering/tdd", "writing/prose"]);
+  assert.deepEqual(events.filter(event => event.kind === "skill-access").map(event => event.name), ["engineering"]);
+});
+
+test("expands the home directory in shell read paths", t => {
+  const stateDirectory = directory(t);
+  const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  const home = mkdtempSync(join(tmpdir(), "agentkit-home-"));
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(home, { recursive: true, force: true });
+  });
+  const reference = fileURLToPath(new URL("../../skills/writing/references/prose.md", import.meta.url));
+  mkdirSync(join(home, "kit"));
+  symlinkSync(fileURLToPath(new URL("../../skills", import.meta.url)), join(home, "kit", "skills"), "junction");
+  // os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  assert.ok(existsSync(reference));
+  recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat", turn_id: "turn", tool_name: "Bash", tool_use_id: "home",
+    tool_input: { command: "head -45 ~/kit/skills/writing/references/prose.md; cat $HOME/kit/skills/writing/references/prose.md" },
+    tool_response: { exit_code: 0 } }, { stateDirectory });
+  assert.deepEqual(readEvents({}, stateDirectory).filter(event => event.kind === "reference-read").map(event => event.name), ["writing/prose"]);
+});
+
+test("expands brace lists in shell reads and counts a direct router read as one load per turn", t => {
+  const stateDirectory = directory(t);
+  const skills = fileURLToPath(new URL("../../skills", import.meta.url));
+  const report = (turn: string, use: string, command: string) => recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat",
+    turn_id: turn, tool_name: "Bash", tool_use_id: use, tool_input: { command }, tool_response: { exit_code: 0 } }, { stateDirectory });
+  report("one", "a", `cat ${skills}/design/{SKILL.md,references/feature-work.md} ${skills}/engineering/references/{tdd,debugging}.md`);
+  report("one", "b", `sed -n '1,80p' ${skills}/design/SKILL.md`);
+  report("one", "c", `cat "${skills}/{writing}/SKILL.md" ${skills}/engineering/references/{tdd..debugging}.md`);
+  report("two", "d", `head -n 20 ${skills}/design/SKILL.md`);
+  const events = readEvents({}, stateDirectory);
+  assert.deepEqual(events.filter(event => event.kind === "reference-read").map(event => event.name),
+    ["design/feature-work", "engineering/tdd", "engineering/debugging"]);
+  assert.deepEqual(events.filter(event => event.kind === "skill").map(event => [event.name, event.origin]),
+    [["design", "agent"], ["design", "agent"]]);
+  assert.equal(events.filter(event => event.kind === "skill-access").length, 3);
 });
