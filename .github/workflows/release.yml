@@ -67,6 +67,20 @@ jobs:
           RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
         run: bash .github/scripts/attach-and-publish-release.sh
 
+  dispatch-npm:
+    needs: [release-please, attach-package]
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start npm publication for the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+        run: gh workflow run publish-npm.yml --ref main --raw-field release-tag="$RELEASE_TAG"
+
   propose-release:
     needs: [release-please, attach-package]
     if: ${{ !cancelled() && needs.release-please.result == 'success' && (needs.attach-package.result == 'success' || needs.attach-package.result == 'skipped') }}

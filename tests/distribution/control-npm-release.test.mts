@@ -20,7 +20,13 @@ test("the public bootstrap version follows the operational release", () => {
     entry.path === bootstrap && entry.jsonpath === "$.version"));
 });
 
-test("npm publication is manually triggered and requires a verified archive before OIDC publish", () => {
+test("the release dispatches npm publication only after publishing the archive", () => {
+  const workflow = read(".github/workflows/release.yml").replaceAll("\r\n", "\n");
+  assert.match(workflow, /\n  dispatch-npm:\n    needs: \[release-please, attach-package\]\n    if: needs\.release-please\.outputs\.created == 'true'\n/);
+  assert.match(workflow, /\n          RELEASE_TAG: \$\{\{ needs\.release-please\.outputs\.tag \}\}\n        run: gh workflow run publish-npm\.yml --ref main --raw-field release-tag="\$RELEASE_TAG"/);
+});
+
+test("npm publication requires a verified archive before OIDC publish", () => {
   const workflow = read(".github/workflows/publish-npm.yml").replaceAll("\r\n", "\n");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /id-token: write/);
