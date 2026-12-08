@@ -21,10 +21,14 @@ export function startReleaseControls({ request, showReview }) {
   const policy = byId("control-policy");
   const check = byId("control-check-releases");
   const review = byId("control-review-update");
+  const retryVersion = () => release?.job?.status === "failed" && release.job.version === release.installed
+    ? release.job.version : undefined;
 
   function drawButtons() {
-    const available = Boolean(release?.latest && release.latest !== release.installed);
+    const retry = retryVersion();
+    const available = Boolean(retry || release?.latest && release.latest !== release.installed);
     check.disabled = !release?.installed || checking || applying || savingPolicy;
+    review.textContent = retry ? "Retry update" : "Review installation";
     review.hidden = !available;
     review.disabled = !available || applying || ["queued", "running"].includes(release?.job?.status);
     policy.disabled = !release?.installed || checking || savingPolicy;
@@ -36,8 +40,9 @@ export function startReleaseControls({ request, showReview }) {
     const checkedLabel = checkedAt ? `Last check · ${new Date(checkedAt).toLocaleString()}` : "No release check recorded";
     show("control-update-checked", checkedLabel);
     const installedLabel = installed ? `Installed ${installed}` : "Set up Agentkit to check for releases.";
-    show("control-update-versions", available ? `${installedLabel} · Available ${latest}` :
-      installed && checkedAt && !error ? `${installedLabel} · Up to date` : installedLabel);
+    show("control-update-versions", retryVersion() ? `${installedLabel} · Update incomplete` :
+      available ? `${installedLabel} · Available ${latest}` :
+      installed && checkedAt && !error && !["queued", "running"].includes(job?.status) ? `${installedLabel} · Up to date` : installedLabel);
     const alert = job?.status === "failed" ? "Agentkit update needs attention" : available ? `Agentkit ${latest} is available` : "";
     byId("control-release-notice").hidden = !alert;
     show("control-release-title", alert);
@@ -162,12 +167,14 @@ export function startReleaseControls({ request, showReview }) {
   }
 
   review.addEventListener("click", async () => {
-    if (!release?.latest || applying) return;
+    const retry = retryVersion();
+    const target = retry ?? release?.latest;
+    if (!target || applying) return;
     review.disabled = true;
     try {
-      const plan = await request("/api/update/plan", { version: release.latest });
+      const plan = await request("/api/update/plan", { version: target });
       draw();
-      showReview(`Install Agentkit ${plan.version}`, reviewContent(plan), async () => {
+      showReview(`${retry ? "Finish updating" : "Install"} Agentkit ${plan.version}`, reviewContent(plan), async () => {
         if (applying) return;
         applying = true;
         draw();

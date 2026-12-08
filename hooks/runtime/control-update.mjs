@@ -887,9 +887,9 @@ var import_cross_spawn = __toESM(require_cross_spawn(), 1);
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as constants2, statSync } from "node:fs";
 import { delimiter, resolve as resolve2 } from "node:path";
-function executable(command) {
+function executable(command, searchPath2 = process.env.PATH) {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
-  for (const directory of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+  for (const directory of (searchPath2 ?? "").split(delimiter).filter(Boolean)) {
     for (const suffix of extensions) {
       const candidate = resolve2(directory, command + suffix);
       try {
@@ -4028,7 +4028,11 @@ async function runControlUpdateJob(context, id, runtime = realRuntime(context), 
         }
       }
     });
-    if (status !== 0 || controlInstalledVersion(context.repo) !== job.version) {
+    const installed = controlInstalledVersion(context.repo);
+    if (status !== 0 && installed === job.version) {
+      throw new Error(`Agentkit ${job.version} is installed, but integration setup did not finish. Retry the update.`);
+    }
+    if (status !== 0 || installed !== job.version) {
       throw new Error("The reviewed release was not installed.");
     }
     if (!entered && job.version !== job.installed) {

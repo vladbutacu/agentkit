@@ -612,9 +612,9 @@ var import_cross_spawn = __toESM(require_cross_spawn(), 1);
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
-function executable(command) {
+function executable(command, searchPath2 = process.env.PATH) {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
-  for (const directory of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+  for (const directory of (searchPath2 ?? "").split(delimiter).filter(Boolean)) {
     for (const suffix of extensions) {
       const candidate = resolve(directory, command + suffix);
       try {
@@ -3254,7 +3254,7 @@ function installDesloppify(writer, source, ref = "HEAD") {
   const scripts = join10(environment, windows ? "Scripts" : "bin");
   const command = join10(scripts, windows ? "desloppify.exe" : "desloppify");
   const link = join10(writer.home, ".local", "bin", "desloppify");
-  const installed = executable("desloppify");
+  const installed = executable("desloppify") ?? (windows ? void 0 : executable("desloppify", dirname3(link)));
   if (installed && resolved(installed) !== resolved(command)) {
     console.log("Keep installed Desloppify CLI; upstream owns its version");
     return;

@@ -99,3 +99,30 @@ test("the saved automatic path delegates only running Control to the same worker
   assert.equal(checks, 1);
   assert.equal(readControlUpdateJob(context, launchId)?.background, true);
 });
+
+test("the worker reports unfinished setup when the reviewed version is already on disk", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentkit-control-incomplete-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const context = { repo: join(root, "agentkit"), state: join(root, "state") };
+  const manifest = join(context.repo, ".codex-plugin", "plugin.json");
+  mkdirSync(join(context.repo, ".codex-plugin"), { recursive: true });
+  mkdirSync(context.state, { recursive: true });
+  writeFileSync(manifest, JSON.stringify({ name: "agentkit", version: "0.27.0" }));
+  writeFileSync(join(context.state, "control-release-cache.json"), JSON.stringify({
+    releases: [{ version: "0.27.1", markdown: "Release notes" }],
+  }));
+  const plan = createControlUpdatePlan(context, "0.27.1");
+  acceptControlUpdatePlan(context, plan.id);
+  const unused = () => { assert.fail("No service was installed"); };
+  await runControlUpdateJob(context, plan.id, {
+    status: async () => false, stop: unused, start: unused, healthy: unused, reopen: unused,
+  }, async (_repo, options) => {
+    await options?.reviewed?.beforeApply();
+    writeFileSync(manifest, JSON.stringify({ name: "agentkit", version: "0.27.1" }));
+    return 1;
+  });
+  const job = readControlUpdateJob(context, plan.id);
+  assert.equal(job?.status, "failed");
+  assert.equal(job?.message, "Agentkit 0.27.1 is installed, but integration setup did not finish. Retry the update.");
+  assert.equal(createControlUpdatePlan(context, "0.27.1").version, "0.27.1");
+});

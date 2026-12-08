@@ -93,6 +93,27 @@ test("the managed Desloppify install uses its immutable manifest revision", (t) 
   assert.match(result.stdout, /https:\/\/github\.com\/peteromallet\/desloppify\.git/);
 });
 
+test("Desloppify installed in the user bin survives an update with a restricted PATH", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  const external = join(kit.root, "external", "desloppify");
+  const localBin = join(kit.home, ".local", "bin");
+  const link = join(localBin, "desloppify");
+  put(external, "#!/bin/sh\nexit 0\n");
+  chmodSync(external, 0o755);
+  mkdirSync(localBin, { recursive: true });
+  symlinkSync(external, link);
+  const previousPath = process.env.PATH;
+  process.env.PATH = "/usr/bin:/bin";
+  t.after(() => {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  });
+  const writer = new InstallerFiles(kit.home, kit.repo, kit.state, kit.data);
+  installDesloppify(writer, join(kit.data, "plugins", "desloppify"));
+  assert.equal(realpathSync(link), realpathSync(external));
+  assert.equal(existsSync(join(kit.data, "desloppify")), false);
+});
+
 test("a managed Desloppify PATH link refreshes from the current manifest checkout", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   const environment = join(kit.data, "desloppify");
