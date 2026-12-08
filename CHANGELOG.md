@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0](https://github.com/vladbutacu/agentkit/compare/v0.26.0...v0.27.0) (2026-12-08)
+
+
+### Features
+
+* add Agentkit Control dashboard ([#99](https://github.com/vladbutacu/agentkit/issues/99)) ([d118d7b](https://github.com/vladbutacu/agentkit/commit/d118d7b5c494af2a542ad0e36bc8312b8edabef6))
+* add Freehand installer support ([#97](https://github.com/vladbutacu/agentkit/issues/97)) ([b326e6d](https://github.com/vladbutacu/agentkit/commit/b326e6d5820dc3e594b6eb7c48feacec010379e1))
+
 ## [0.26.0](https://github.com/vladbutacu/agentkit/compare/v0.25.0...v0.26.0) (2026-12-07)
 
 
