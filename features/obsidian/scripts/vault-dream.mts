@@ -27,7 +27,8 @@ export const RUNNERS: Readonly<Record<string, Runner | undefined>> = {
   claude: { binary: binaries.claude, before: ["-p"], after: ["--permission-mode", "acceptEdits",
     "--allowedTools", "Read,Write,Edit,Glob,Grep,Bash(rg *)", "--setting-sources", "project",
     "--no-session-persistence"], modelFlag: "--model", stdin: "full" },
-  codex: { binary: binaries.codex, before: ["exec"], after: ["--sandbox", "workspace-write", "--cd", "{vault}", "--skip-git-repo-check", "--ephemeral", "-"], modelFlag: "-m", stdin: "prompt" },
+  // No --ephemeral: Codex cannot start a forked subagent without the parent's saved session.
+  codex: { binary: binaries.codex, before: ["exec"], after: ["--sandbox", "workspace-write", "--cd", "{vault}", "--skip-git-repo-check", "-"], modelFlag: "-m", stdin: "prompt" },
   opencode: { binary: binaries.opencode, before: ["run"], after: ["--dir", "{vault}", "--auto"], modelFlag: "-m" },
   kilo: { binary: binaries.kilo, before: ["run"], after: ["--dir", "{vault}", "--auto"], modelFlag: "-m" },
   "kiro-cli": { binary: binaries["kiro-cli"], before: ["chat", "--no-interactive"], after: ["--trust-all-tools"], modelFlag: "--model" },

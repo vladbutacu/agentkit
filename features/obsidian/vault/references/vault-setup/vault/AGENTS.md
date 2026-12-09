@@ -52,9 +52,9 @@ A finding is filed only when all three hold:
 
 1. Rediscovering it would cost a future session real effort. A single lookup in `--help`, the code, a command such as `brew info`, or a docs page answers it, so it fails.
 2. It will likely still hold in a few months. Version numbers, release snapshots and prices fail.
-3. It came from a decision, a correction, a surprise that cost time, or an explicit request.
+3. It came from a decision, a correction, a surprise that cost time, an explicit request, or a pattern seen in two or more sessions.
 
-Filing nothing is the normal outcome of a session. A pointer (a URL, command or path) takes the place of a copy of what it points to.
+Many sessions file nothing. A finding that might pass goes to `00 Inbox/`, where the owner approves or deletes it. A pointer (a URL, command or path) takes the place of a copy of what it points to.
 
 - Knowledge owned by one code repository stays in that repository's docs. The vault note links to it.
 - Secrets, credentials and tokens never enter the vault.

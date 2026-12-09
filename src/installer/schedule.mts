@@ -195,8 +195,11 @@ export function syncVaultSchedule(files: InstallerFiles, paths: InstallPaths, dr
   if (dream.runner !== "none") {
     const time = dream.time;
     if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Dream time must be HH:MM.");
+    // process.execPath is the versioned Homebrew Cellar path, which an upgrade deletes; the PATH link survives it.
+    const candidate = executable("node");
+    const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
     wanted = { repo: resolved(paths.repo), platform, time, config: runnerConfig(dream, paths, platform),
-      program: [process.execPath, join(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner] };
+      program: [node, join(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner] };
   }
   const previousPlatform = previous.platform;
   if (isDeepStrictEqual(previous, wanted ?? {}) && (wanted || !existsSync(runner))) return;

@@ -5794,12 +5794,14 @@ function syncVaultSchedule(files, paths, dream, platform = process.platform, com
     const time = dream.time;
     if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))
       throw new Error("Dream time must be HH:MM.");
+    const candidate = executable("node");
+    const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
     wanted = {
       repo: resolved(paths.repo),
       platform,
       time,
       config: runnerConfig(dream, paths, platform),
-      program: [process.execPath, join29(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner]
+      program: [node, join29(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner]
     };
   }
   const previousPlatform = previous.platform;
