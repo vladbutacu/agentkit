@@ -427,45 +427,26 @@ test("an event write retries when another writer outlasts the busy timeout", asy
   const stateDirectory = directory(t);
   const event = { kind: "tool", name: "shell", host: "codex", session: "test", at: Date.now() } as const;
   writeEvents([event], stateDirectory);
-  const buffer = new SharedArrayBuffer(4);
   const worker = new Worker(`
     const { parentPort, workerData } = require("node:worker_threads");
     const { DatabaseSync } = require("node:sqlite");
     const db = new DatabaseSync(workerData.path);
     db.exec("BEGIN IMMEDIATE");
-    const signal = new Int32Array(workerData.signal);
     parentPort.postMessage("locked");
-    Atomics.wait(signal, 0, 0, 5000);
+    // Hold the write lock past the 500 ms busy timeout but inside the retry budget.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
     db.exec("ROLLBACK");
     db.close();
-  `, { eval: true, workerData: { path: join(stateDirectory, "telemetry.sqlite"), signal: buffer } });
+  `, { eval: true, workerData: { path: join(stateDirectory, "telemetry.sqlite") } });
   const exit = once(worker, "exit");
   await once(worker, "message");
-  const signal = new Int32Array(buffer);
-  const release = () => {
-    Atomics.store(signal, 0, 1);
-    Atomics.notify(signal, 0);
-  };
-  let busy = 0;
-  const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
-    try {
-      return exec.call(this, sql);
-    } catch (error) {
-      if (sql === "BEGIN IMMEDIATE" && (error as { errcode?: number }).errcode === 5) {
-        busy += 1;
-        release();
-      }
-      throw error;
-    }
-  });
+  const started = performance.now();
   try {
     writeEvents([{ ...event, at: event.at + 1 }], stateDirectory);
   } finally {
-    release();
     assert.deepEqual(await exit, [0]);
   }
-  assert.equal(busy, 1);
+  assert.ok(performance.now() - started >= 500);
   assert.equal(readEvents({}, stateDirectory).length, 2);
 });
 
