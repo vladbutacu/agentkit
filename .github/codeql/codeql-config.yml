@@ -1,0 +1,17 @@
+# CodeQL scans the TypeScript sources. These esbuild bundles are generated from them
+# and inline third-party packages such as cross-spawn, whose findings are not ours to fix.
+# tests/distribution/codeql-config.test.mts keeps this list equal to the bundled runtime artifacts.
+paths-ignore:
+  - hooks/runtime/control-jobs.mjs
+  - hooks/runtime/control-service.mjs
+  - hooks/runtime/control-update.mjs
+  - hooks/runtime/install.mjs
+  - hooks/runtime/process.mjs
+  - hooks/runtime/release.mjs
+  - hooks/runtime/ticket-execution.mjs
+  - hooks/telemetry/control-release-routes.mjs
+  - hooks/telemetry/control-settings-routes.mjs
+  - hooks/telemetry/dashboard-session.mjs
+  - hooks/telemetry/inventory.mjs
+  - skills/design/scripts/to-tickets/validate-tickets.mjs
+  - skills/repo-ops/scripts/render-template.mjs
