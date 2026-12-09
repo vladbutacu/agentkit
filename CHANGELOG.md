@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.4](https://github.com/vladbutacu/agentkit/compare/v0.27.3...v0.27.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* let the vault dream read real sessions and file findings ([#116](https://github.com/vladbutacu/agentkit/issues/116)) ([c9733fd](https://github.com/vladbutacu/agentkit/commit/c9733fdfbe32a0abae787676ae3bc5a852d3763c))
+* retry Windows lock races in telemetry and ticket records ([#118](https://github.com/vladbutacu/agentkit/issues/118)) ([d62cf48](https://github.com/vladbutacu/agentkit/commit/d62cf4838aa314e02b54d8008082fda25f24f355))
+
 ## [0.27.3](https://github.com/vladbutacu/agentkit/compare/v0.27.2...v0.27.3) (2026-12-08)
 
 
