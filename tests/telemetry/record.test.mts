@@ -423,6 +423,33 @@ test("initialization retries when another connection holds the first write lock"
   assert.equal(readEvents({}, stateDirectory).length, 1);
 });
 
+test("an event write retries when another writer outlasts the busy timeout", async (t) => {
+  const stateDirectory = directory(t);
+  const event = { kind: "tool", name: "shell", host: "codex", session: "test", at: Date.now() } as const;
+  writeEvents([event], stateDirectory);
+  const worker = new Worker(`
+    const { parentPort, workerData } = require("node:worker_threads");
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(workerData.path);
+    db.exec("BEGIN IMMEDIATE");
+    parentPort.postMessage("locked");
+    // Hold the write lock past the 500 ms busy timeout but inside the retry budget.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
+    db.exec("ROLLBACK");
+    db.close();
+  `, { eval: true, workerData: { path: join(stateDirectory, "telemetry.sqlite") } });
+  const exit = once(worker, "exit");
+  await once(worker, "message");
+  const started = performance.now();
+  try {
+    writeEvents([{ ...event, at: event.at + 1 }], stateDirectory);
+  } finally {
+    assert.deepEqual(await exit, [0]);
+  }
+  assert.ok(performance.now() - started >= 500);
+  assert.equal(readEvents({}, stateDirectory).length, 2);
+});
+
 test("malformed events and storage errors do not fail the hook or emit a decision", (t) => {
   const stateRoot = directory(t);
   writeFileSync(join(stateRoot, "agentkit"), "unavailable");
