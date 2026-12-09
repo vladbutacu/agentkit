@@ -128,9 +128,19 @@ function* codexSessions(since) {
         const name = basename(path, ".jsonl");
         const collector = new Collector("codex", name, path, since);
         let cwd = "";
+        let meta = false;
+        let automated = false;
         for (const entry of entries(path)) {
             const payload = object(entry.payload);
             if (entry.type === "session_meta") {
+                // A subagent or fork replays its parent's session_meta and history, so only the first one describes this file.
+                if (meta)
+                    continue;
+                meta = true;
+                // `codex exec` runs and subagents have no person in them, and a subagent repeats its parent's turns.
+                automated = payload.source === "exec" || "subagent" in object(payload.source);
+                if (automated)
+                    break;
                 cwd = string(payload.cwd);
                 collector.session.ident = string(payload.id, name);
             }
@@ -145,6 +155,8 @@ function* codexSessions(since) {
             else if (payload.role === "assistant")
                 collector.answer(textOf(payload.content, "output_text"), epoch(entry.timestamp));
         }
+        if (automated)
+            continue;
         const session = collector.result();
         if (session)
             yield session;

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { InstallPaths } from "../../src/installer/paths.mjs";
 import type { DreamSelection } from "../../src/installer/choices.mjs";
@@ -55,7 +55,7 @@ test("launchd uses the installed Node program and leaves an unchanged schedule a
   assert.ok(plist.includes("&amp;"));
   const record = readJson(join(paths.state, "dream-schedule.json"));
   assert.ok(Array.isArray(record.program));
-  assert.equal(record.program[0], process.execPath);
+  assert.equal(realpathSync(String(record.program[0])), realpathSync(process.execPath));
   assert.deepEqual(readJson(join(paths.state, "dream-runner.json")), { runner: "command", command: "quux-agent --fast" });
   assert.ok(calls.some(([program, command]) => program === "launchctl" && command === "bootstrap"));
   calls.length = 0;
@@ -66,6 +66,21 @@ test("launchd uses the installed Node program and leaves an unchanged schedule a
   sync("darwin", disabled);
   assert.ok(!existsSync(path));
   assert.ok(!existsSync(join(paths.state, "dream-runner.json")));
+});
+
+test("the dream schedule keeps the PATH link to Node so a versioned install path can change", { skip: process.platform === "win32" }, (t) => {
+  const { paths, sync } = fixture(t);
+  const bin = join(paths.home, "bin");
+  mkdirSync(bin);
+  const link = join(bin, "node");
+  symlinkSync(process.execPath, link);
+  const prior = process.env.PATH;
+  t.after(() => { process.env.PATH = prior; });
+  process.env.PATH = [bin, prior].join(delimiter);
+  sync("linux", dream);
+  const { program } = readJson(join(paths.state, "dream-schedule.json"));
+  assert.ok(Array.isArray(program));
+  assert.equal(program[0], link);
 });
 
 test("systemd escapes executable and argument paths and enables the timer", (t) => {

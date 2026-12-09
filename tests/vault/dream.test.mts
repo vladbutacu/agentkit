@@ -91,6 +91,31 @@ test("dream digests keep recent prompts and final answers from Claude, Codex and
   }
 });
 
+test("Codex digests skip exec runs and subagents, which replay their parent's turns", (t) => {
+  const { transcript, prepare } = fixture(t);
+  const codex = (role: string, text: string) => ({ type: "response_item", timestamp: stamp(-1),
+    payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
+  const parent = { id: "parent-thread", cwd: "/work/api", source: "vscode" };
+  const chat = [codex("user", "Pick a color"), codex("assistant", "Blue is best.")];
+  transcript(".codex/sessions/2026/11/11/rollout-parent.jsonl", [{ type: "session_meta", payload: parent }, ...chat]);
+  transcript(".codex/sessions/2026/11/11/rollout-child.jsonl", [
+    { type: "session_meta", payload: { id: "child-thread", cwd: "/work/api", forked_from_id: "parent-thread",
+      source: { subagent: { thread_spawn: { parent_thread_id: "parent-thread", depth: 1 } } } } },
+    { type: "session_meta", payload: parent }, ...chat,
+    codex("user", "Review the diff"), codex("assistant", "Subagent verdict"),
+  ]);
+  transcript(".codex/sessions/2026/11/11/rollout-exec.jsonl", [
+    { type: "session_meta", payload: { id: "exec-thread", cwd: "/work/api", source: "exec" } },
+    codex("user", "Classify this ticket"), codex("assistant", "Automated label"),
+  ]);
+  const { digest, sessions } = prepare();
+  assert.equal(sessions, 1);
+  assert.ok(digest);
+  const text = readFileSync(digest, "utf8");
+  assert.match(text, /## codex parent-t in \/work\/api/);
+  for (const phrase of ["Subagent verdict", "Automated label", "child-th", "exec-thr"]) assert.ok(!text.includes(phrase), phrase);
+});
+
 test("late replies keep their prompts even after the digest cutoff", (t) => {
   const { transcript, prepare, write, state } = fixture(t);
   write(state, "dream-state.json", JSON.stringify({ last_run: Date.now() / 1000 - 3600 }));
