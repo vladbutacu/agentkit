@@ -6,12 +6,14 @@ import { withCleanup, type SynchronousCallback } from "../../hooks/runtime/value
 
 const wait = new Int32Array(new SharedArrayBuffer(4));
 const unavailable = (error: unknown, code: string) => isRecord(error) && error.code === code;
+// Windows keeps a removed name until its last open handle closes, and reports EPERM or EBUSY for it meanwhile.
+const pendingDelete = (error: unknown) => process.platform === "win32" && (unavailable(error, "EPERM") || unavailable(error, "EBUSY"));
 
 function readIfPresent(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if (!unavailable(error, "ENOENT")) throw error;
+    if (!unavailable(error, "ENOENT") && !pendingDelete(error)) throw error;
     return undefined;
   }
 }
@@ -39,13 +41,13 @@ function reclaimDeadOwner(lock: string, owner: string): void {
     linkSync(owner, recovery);
   } catch (error) {
     if (!unavailable(error, "EEXIST")) {
-      if (unavailable(error, "ENOENT")) return;
+      if (unavailable(error, "ENOENT") || pendingDelete(error)) return;
       throw error;
     }
     const existing = readIfPresent(recovery);
     if (lockOwnerLiveness(existing) === "dead" && readIfPresent(recovery) === existing) {
       try { unlinkSync(recovery); }
-      catch (unlinkError) { if (!unavailable(unlinkError, "ENOENT")) throw unlinkError; }
+      catch (unlinkError) { if (!unavailable(unlinkError, "ENOENT") && !pendingDelete(unlinkError)) throw unlinkError; }
     }
     return;
   }
@@ -85,7 +87,7 @@ export class ExecutionRecord<T> {
           acquired = true;
           break;
         } catch (error) {
-          if (!unavailable(error, "EEXIST")) throw error;
+          if (!unavailable(error, "EEXIST") && !pendingDelete(error)) throw error;
           reclaimDeadOwner(lock, owner);
           if (Date.now() >= cutoff) throw new Error(`Ticket execution record is locked: ${this.path}`);
           Atomics.wait(wait, 0, 0, 25);

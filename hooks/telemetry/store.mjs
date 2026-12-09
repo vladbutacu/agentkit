@@ -62,6 +62,7 @@ const sqliteBusy = 5;
 const openBudgetMs = 1_000; // Leave time for the event write within the hook's two-second timeout.
 const readBudgetMs = 3_000;
 const writeTimeoutMs = 500;
+const writeBudgetMs = 900; // Retries after busy_timeout runs out, so a write can wait up to about 1.4 seconds.
 const retryWait = new Int32Array(new SharedArrayBuffer(4));
 function includes(values, value) {
     return typeof value === "string" && values.includes(value);
@@ -83,8 +84,25 @@ function lstatIfPresent(path) {
         throw error;
     }
 }
+function isBusy(error) {
+    const sqliteError = error;
+    return sqliteError.code === "ERR_SQLITE_ERROR" && ((sqliteError.errcode ?? 0) & 0xff) === sqliteBusy;
+}
 function transaction(db, apply) {
-    db.exec("BEGIN IMMEDIATE");
+    // busy_timeout can run out while several first hooks write at once on a slow disk, so retry within a budget.
+    const deadline = performance.now() + writeBudgetMs;
+    for (;;) {
+        try {
+            db.exec("BEGIN IMMEDIATE");
+            break;
+        }
+        catch (error) {
+            const remaining = Math.floor(deadline - performance.now());
+            if (!isBusy(error) || remaining <= 0)
+                throw error;
+            Atomics.wait(retryWait, 0, 0, Math.min(25, remaining));
+        }
+    }
     try {
         apply();
         db.exec("COMMIT");
@@ -114,8 +132,7 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
             return connectStore(path, timeout);
         }
         catch (error) {
-            const sqliteError = error;
-            if (sqliteError.code !== "ERR_SQLITE_ERROR" || ((sqliteError.errcode ?? 0) & 0xff) !== sqliteBusy)
+            if (!isBusy(error))
                 throw error;
             const remaining = Math.floor(deadline - performance.now());
             if (remaining <= 0)

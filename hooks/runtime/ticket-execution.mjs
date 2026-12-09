@@ -84,11 +84,12 @@ function withCleanup(context, operation, cleanup) {
 // .typescript-build/src/engineering/ticket-execution-record.mjs
 var wait = new Int32Array(new SharedArrayBuffer(4));
 var unavailable = (error, code) => isRecord(error) && error.code === code;
+var pendingDelete = (error) => process.platform === "win32" && (unavailable(error, "EPERM") || unavailable(error, "EBUSY"));
 function readIfPresent(path) {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if (!unavailable(error, "ENOENT"))
+    if (!unavailable(error, "ENOENT") && !pendingDelete(error))
       throw error;
     return void 0;
   }
@@ -116,7 +117,7 @@ function reclaimDeadOwner(lock, owner) {
     linkSync(owner, recovery);
   } catch (error) {
     if (!unavailable(error, "EEXIST")) {
-      if (unavailable(error, "ENOENT"))
+      if (unavailable(error, "ENOENT") || pendingDelete(error))
         return;
       throw error;
     }
@@ -125,7 +126,7 @@ function reclaimDeadOwner(lock, owner) {
       try {
         unlinkSync(recovery);
       } catch (unlinkError) {
-        if (!unavailable(unlinkError, "ENOENT"))
+        if (!unavailable(unlinkError, "ENOENT") && !pendingDelete(unlinkError))
           throw unlinkError;
       }
     }
@@ -167,7 +168,7 @@ var ExecutionRecord = class {
           acquired = true;
           break;
         } catch (error) {
-          if (!unavailable(error, "EEXIST"))
+          if (!unavailable(error, "EEXIST") && !pendingDelete(error))
             throw error;
           reclaimDeadOwner(lock, owner);
           if (Date.now() >= cutoff)

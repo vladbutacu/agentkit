@@ -112,8 +112,13 @@ test("ticket record contenders recover a dead reaper marker and serialize", asyn
   const contenders = [spawn(process.execPath, ["--input-type=module", "-e", script, path, log]),
     spawn(process.execPath, ["--input-type=module", "-e", script, path, log])];
   const results = await Promise.all(contenders.map((child) => new Promise<{ code: number | null; error?: Error }>((resolve) => {
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk; });
     child.once("error", (error) => resolve({ code: null, error }));
-    child.once("close", (code) => resolve({ code }));
+    child.once("close", (code) => {
+      if (code !== 0) t.diagnostic(stderr);
+      resolve({ code });
+    });
   })));
   assert.deepEqual(results, [{ code: 0 }, { code: 0 }]);
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["enter", "exit", "enter", "exit"]);

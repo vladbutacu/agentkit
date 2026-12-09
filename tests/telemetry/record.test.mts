@@ -423,6 +423,52 @@ test("initialization retries when another connection holds the first write lock"
   assert.equal(readEvents({}, stateDirectory).length, 1);
 });
 
+test("an event write retries when another writer outlasts the busy timeout", async (t) => {
+  const stateDirectory = directory(t);
+  const event = { kind: "tool", name: "shell", host: "codex", session: "test", at: Date.now() } as const;
+  writeEvents([event], stateDirectory);
+  const buffer = new SharedArrayBuffer(4);
+  const worker = new Worker(`
+    const { parentPort, workerData } = require("node:worker_threads");
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(workerData.path);
+    db.exec("BEGIN IMMEDIATE");
+    const signal = new Int32Array(workerData.signal);
+    parentPort.postMessage("locked");
+    Atomics.wait(signal, 0, 0, 5000);
+    db.exec("ROLLBACK");
+    db.close();
+  `, { eval: true, workerData: { path: join(stateDirectory, "telemetry.sqlite"), signal: buffer } });
+  const exit = once(worker, "exit");
+  await once(worker, "message");
+  const signal = new Int32Array(buffer);
+  const release = () => {
+    Atomics.store(signal, 0, 1);
+    Atomics.notify(signal, 0);
+  };
+  let busy = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+    try {
+      return exec.call(this, sql);
+    } catch (error) {
+      if (sql === "BEGIN IMMEDIATE" && (error as { errcode?: number }).errcode === 5) {
+        busy += 1;
+        release();
+      }
+      throw error;
+    }
+  });
+  try {
+    writeEvents([{ ...event, at: event.at + 1 }], stateDirectory);
+  } finally {
+    release();
+    assert.deepEqual(await exit, [0]);
+  }
+  assert.equal(busy, 1);
+  assert.equal(readEvents({}, stateDirectory).length, 2);
+});
+
 test("malformed events and storage errors do not fail the hook or emit a decision", (t) => {
   const stateRoot = directory(t);
   writeFileSync(join(stateRoot, "agentkit"), "unavailable");
