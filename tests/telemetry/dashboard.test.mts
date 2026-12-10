@@ -402,6 +402,39 @@ test("the dashboard exposes read-only installation inventory through its local c
   assert.deepEqual(inventory.tools.find(({ id }) => id === "codex")?.runningVersion, { value: "0.25.0", observedAt: started });
 });
 
+test("the dashboard reports Codex hook trust through its local capability and reuses one probe", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit telemetry "));
+  let probes = 0;
+  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory,
+    codexHookTrust: async () => { probes++; return { status: "needs-review", total: 12, pending: 12 }; } });
+  t.after(async () => {
+    await instance.close();
+    await rm(stateDirectory, { recursive: true, force: true });
+  });
+  const url = new URL(instance.url);
+  const authorization = `Bearer ${url.hash.slice(1)}`;
+  assert.equal((await fetch(new URL("/api/codex-hooks", url))).status, 403);
+  const first = await fetch(new URL("/api/codex-hooks", url), { headers: { authorization } });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { status: "needs-review", total: 12, pending: 12 });
+  await fetch(new URL("/api/codex-hooks", url), { headers: { authorization } });
+  await fetch(new URL("/api/codex-hooks?fresh=1", url), { headers: { authorization } });
+  assert.equal(probes, 1);
+});
+
+test("overview accepts a today range", async (t) => {
+  const { request } = await dashboard(t, [{ ...codex, kind: "session", phase: "start", at: Date.now() }]);
+  const response = await request("/api/overview?range=1");
+  assert.equal(response.status, 200);
+  const overview = await response.json() as { counts: { sessions: number }; series: { at: number }[]; seriesIntervalMs: number; heatmap: unknown[] };
+  assert.equal(overview.counts.sessions, 1);
+  // Today is charted by hour and stops at the current hour.
+  assert.equal(overview.seriesIntervalMs, 60 * 60_000);
+  assert.equal(overview.series.length, Math.floor((Date.now() % day) / (60 * 60_000)) + 1);
+  assert.equal(overview.heatmap.length, 24);
+  assert.equal((await request("/api/overview?range=2")).status, 400);
+});
+
 test("overview and session drill-down filter events and preserve metric evidence", async (t) => {
   const { request } = await dashboard(t, [
     { ...codex, kind: "turn", phase: "start", at: started - 2_000 },
@@ -711,7 +744,9 @@ test("the dashboard accepts UTC date ranges and selects active sessions by clien
   const result = await response.json();
   assert.equal(response.status, 200);
   assert.deepEqual(result.sessionHosts, { codex: 0, claude: 1, cursor: 0 });
-  assert.equal(result.series.length, 1);
+  // One day is charted hour by hour.
+  assert.equal(result.series.length, 24);
+  assert.equal(result.seriesIntervalMs, 60 * 60_000);
   assert.deepEqual(result.series[0].hostSessions, { codex: 0, claude: 1, cursor: 0 });
   assert.equal((await request("/api/overview?from=2026-02-31&to=2026-03-01")).status, 400);
 });

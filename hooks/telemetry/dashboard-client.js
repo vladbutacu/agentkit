@@ -62,16 +62,20 @@ const detail = dialog("session-detail");
 const inventoryRoot = byId("inventory-tools");
 const reviewToolAction = startVaultControls({ api, byId, write, button, select, dialog, document, listen, refreshInventory: () => refreshInventory() });
 
-async function refreshInventory() {
+/** @param {{quiet?: boolean}} [options] A quiet refresh runs in the background and does not announce itself. */
+async function refreshInventory({ quiet = false } = {}) {
   const notice = byId("inventory-notice");
-  notice.classList.toggle("error", false);
-  notice.textContent = "Refreshing installation status…";
+  if (!quiet) {
+    notice.classList.toggle("error", false);
+    notice.textContent = "Refreshing installation status…";
+  }
   try {
     const response = await api("/api/inventory", isInventoryResponse);
     /** @param {string} tool @param {boolean} enabled */
     const onVaultChange = (tool, enabled) => reviewToolAction({ tool, enabled });
     if (context.onInventory) context.onInventory(response, { onVaultChange, onToolAction: reviewToolAction, refreshInventory });
     else renderInventory(document, inventoryRoot, response, onVaultChange, reviewToolAction);
+    notice.classList.toggle("error", false);
     notice.textContent = "";
   } catch (error) {
     notice.textContent = error instanceof Error ? error.message : "Could not load installation status.";
@@ -79,6 +83,12 @@ async function refreshInventory() {
   }
 }
 void refreshInventory();
+/** Background refresh, skipped while the person is working in the tool table or a dialog. */
+function refreshInventoryQuietly() {
+  if (document.hidden || detail.open || byId("control-tool-table").contains(document.activeElement) ||
+      inventoryRoot.contains(document.activeElement)) return;
+  void refreshInventory({ quiet: true });
+}
 
 /** @param {unknown} value @returns {value is {agentkit:{version:string,source?:string},globalSelection:{features:string[],offered:string[]},tools:Array<{id:string,detected:boolean,enrolled:boolean,delivery:string|null,status?:string,features:Array<{id:string,status:string}>,version:{value:string,status:string}|null,runningVersion:{value:string,observedAt:number}|null}>}} */
 function isInventoryResponse(value) {
@@ -241,7 +251,7 @@ let referenceDirection = -1;
 const recentDay = () => Math.floor(Date.now() / day) * day;
 /** @param {number} at */
 const isoDay = at => new Date(at).toISOString().slice(0, 10);
-const ranges = { "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days", all: "All time" };
+const ranges = { "1": "Today", "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days", all: "All time" };
 
 /** @type {Host[]} */
 let clientOptions = [];
@@ -605,8 +615,12 @@ listen(byId("settings-form"), "submit", async (event) => {
 void refresh();
 const timer = setInterval(() => {
   if (!document.hidden && !detail.open && !byId("sessions").contains(document.activeElement)) void refresh();
+  refreshInventoryQuietly();
 }, 30_000);
-listen(document, "visibilitychange", () => { if (!document.hidden && !detail.open) void refresh(); });
+listen(document, "visibilitychange", () => {
+  if (!document.hidden && !detail.open) void refresh();
+  refreshInventoryQuietly();
+});
 return () => {
   active = false;
   clearInterval(timer);

@@ -221,6 +221,7 @@ export async function loadEvaluation(doc) {
 }
 
 const chartDate = new Intl.DateTimeFormat(undefined, { month: "2-digit", day: "2-digit", timeZone: "UTC" });
+const chartHour = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const svgNamespace = "http://www.w3.org/2000/svg";
 const clientNames = { claude: "Claude Code", cursor: "Cursor", codex: "Codex" };
@@ -257,6 +258,7 @@ function chartLines(doc, series, ceiling, height, fill) {
  * @param {(from:number, to:number)=>void} zoom */
 export function drawAdoptionTrend(doc, data, host, zoom) {
   const { series, intervalDays } = data;
+  const hourly = data.seriesIntervalMs < 86_400_000;
   const calls = series.map(point => point.calls);
   const sessions = series.map(point => Object.values(point.hostSessions).reduce((sum, count) => sum + count, 0));
   const rates = series.map(point => point.routeStarts ? point.routed / point.routeStarts : 0);
@@ -269,7 +271,7 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   const legend = node(doc, "session-legend");
   legend.replaceChildren();
   const active = new Set(all.map(({ name }) => name));
-  const drawSessions = () => plotTrend(doc, "session-chart", dates, all.filter(item => active.has(item.name)), intervalDays, zoom);
+  const drawSessions = () => plotTrend(doc, "session-chart", dates, all.filter(item => active.has(item.name)), intervalDays, zoom, false, hourly);
   for (const line of all) {
     const toggle = label(doc, "button", line.name);
     toggle.className = line.color;
@@ -284,19 +286,19 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
     legend.append(toggle);
   }
   drawSessions();
-  node(doc, "trend-title").textContent = intervalDays === 1 ? "Skill invocations per day" : `Skill invocations per ${intervalDays} days`;
-  plotTrend(doc, "chart", dates, [{name:"Invocations", color:"blue", values:calls}], intervalDays, zoom, true);
+  node(doc, "trend-title").textContent = hourly ? "Skill invocations per hour" : intervalDays === 1 ? "Skill invocations per day" : `Skill invocations per ${intervalDays} days`;
+  plotTrend(doc, "chart", dates, [{name:"Invocations", color:"blue", values:calls}], intervalDays, zoom, true, hourly);
   node(doc, "chart-details").hidden = !series.some(point => point.calls || point.reads);
   node(doc, "chart-table").replaceChildren(...series.map(({ at, calls, reads }) => {
     const row = doc.createElement("tr");
-    row.append(label(doc, "td", chartDate.format(at)), label(doc, "td", number.format(calls)), label(doc, "td", number.format(reads)));
+    row.append(label(doc, "td", (hourly ? chartHour : chartDate).format(at)), label(doc, "td", number.format(calls)), label(doc, "td", number.format(reads)));
     return row;
   }));
 }
 
 /** @param {Document} doc @param {string} id @param {number[]} dates @param {GraphSeries[]} lines
- * @param {number} intervalDays @param {(from:number,to:number)=>void} zoom @param {boolean} [fill] */
-function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false) {
+ * @param {number} intervalDays @param {(from:number,to:number)=>void} zoom @param {boolean} [fill] @param {boolean} [hourly] */
+function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hourly = false) {
   const chart = node(doc, id);
   chart.replaceChildren();
   const max = Math.max(0, ...lines.flatMap(line => line.values));
@@ -324,10 +326,14 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false) {
   const selectRange = (/** @type {number} */ first, /** @type {number} */ last) => {
     const start = dates[Math.min(first,last)];
     const end = dates[Math.max(first,last)];
-    if (start !== undefined && end !== undefined) zoom(start, end + (intervalDays - 1) * 86_400_000);
+    if (start !== undefined && end !== undefined) {
+      // Hour buckets belong to one day, so a selection keeps that day.
+      if (hourly) zoom(Math.floor(start / 86_400_000) * 86_400_000, Math.floor(end / 86_400_000) * 86_400_000);
+      else zoom(start, end + (intervalDays - 1) * 86_400_000);
+    }
   };
   dates.forEach((at,index) => {
-    const date = chartDate.format(at);
+    const date = (hourly ? chartHour : chartDate).format(at);
     const description = [date + " UTC", ...lines.map(line => `${line.name} ${number.format(line.values[index] ?? 0)}`)].join(" · ");
     const point = doc.createElement("button");
     point.type = "button";

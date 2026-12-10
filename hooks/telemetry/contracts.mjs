@@ -81,7 +81,7 @@ export function isOverviewResponse(value) {
         (session.medianTurnMs === null || (number(session.medianTurnMs) && session.medianTurnMs >= 0))) || !Array.isArray(value.actions) ||
         !value.actions.every((action) => object(action) && oneOf(kinds, action.kind) && typeof action.name === "string" &&
             safeInteger(action.count) && (action.origins === undefined || validOrigins(action.origins))) ||
-        !safeInteger(value.intervalDays, 1) || !safeInteger(value.page) || !safeInteger(value.pageSize, 1) ||
+        !safeInteger(value.intervalDays, 1) || !safeInteger(value.seriesIntervalMs, 1) || !safeInteger(value.page) || !safeInteger(value.pageSize, 1) ||
         typeof value.hasOlder !== "boolean" || typeof value.hasNewer !== "boolean")
         return false;
     return true;

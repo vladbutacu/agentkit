@@ -54,6 +54,8 @@ export type OverviewResponse = {
   heatmap: { at: number; bands: [number, number, number, number, number, number] }[];
   heatmapIntervalMs: number;
   intervalDays: number;
+  /** Width of each series bucket: one hour for a single day, otherwise `intervalDays` days. */
+  seriesIntervalMs: number;
   page: number;
   pageSize: number;
   hasOlder: boolean;
@@ -140,7 +142,7 @@ export function isOverviewResponse(value: unknown): value is OverviewResponse {
         (session.medianTurnMs === null || (number(session.medianTurnMs) && session.medianTurnMs >= 0))) || !Array.isArray(value.actions) ||
       !value.actions.every((action) => object(action) && oneOf(kinds, action.kind) && typeof action.name === "string" &&
         safeInteger(action.count) && (action.origins === undefined || validOrigins(action.origins))) ||
-      !safeInteger(value.intervalDays, 1) || !safeInteger(value.page) || !safeInteger(value.pageSize, 1) ||
+      !safeInteger(value.intervalDays, 1) || !safeInteger(value.seriesIntervalMs, 1) || !safeInteger(value.page) || !safeInteger(value.pageSize, 1) ||
       typeof value.hasOlder !== "boolean" || typeof value.hasNewer !== "boolean") return false;
   return true;
 }

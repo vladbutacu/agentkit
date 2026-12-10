@@ -18,6 +18,8 @@ test("Control screens include the existing telemetry dashboard and inline releas
   assert.match(nav, />Integrations<\/a>/);
   assert.doesNotMatch(nav, /\?view=(tools|features|updates)/);
   assert.match(page, /id="control-release-notice" hidden/);
+  assert.match(page, /id="codex-hook-notice" role="status" hidden/);
+  assert.match(page, /<option value="1">Today<\/option>/);
   for (const id of ["filters", "chart", "skill-routing", "reference-rows", "heat-chart", "sessions", "eval-file"]) {
     assert.match(telemetry, new RegExp(`id="${id}"`));
   }

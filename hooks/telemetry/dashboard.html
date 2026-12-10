@@ -32,6 +32,10 @@
       <div class="control-topbar"><span>This computer</span><span id="control-installed"></span></div>
       <p class="notice" id="control-auth-status" role="status"></p>
       <p id="inventory-notice" class="notice" role="status"></p>
+      <div class="control-update-notice control-hook-notice" id="codex-hook-notice" role="status" hidden>
+        <div><strong id="codex-hook-title"></strong><p>Codex skips them, so Analytics records no Codex activity. In Codex, open Plugins › Agentkit and choose Trust all.</p></div>
+        <button class="control-button" type="button" id="codex-hook-check">Check again</button>
+      </div>
       <section data-control-page="overview" hidden>
         <header class="control-lead"><h1 id="control-integrations-title" tabindex="-1">Integrations</h1><a class="control-button" href="?view=setup" data-control-nav>Set up tools <span aria-hidden="true">→</span></a></header>
         <div class="control-update-notice" id="control-release-notice" hidden>
@@ -104,6 +108,7 @@
               </div>
               <label>Quick ranges
                 <select id="range">
+                  <option value="1">Today</option>
                   <option value="7">Last 7 days</option>
                   <option value="30" selected>Last 30 days</option>
                   <option value="90">Last 90 days</option>
