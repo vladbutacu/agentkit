@@ -9,6 +9,7 @@ paths-ignore:
   - hooks/runtime/process.mjs
   - hooks/runtime/release.mjs
   - hooks/runtime/ticket-execution.mjs
+  - hooks/telemetry/codex-hooks.mjs
   - hooks/telemetry/control-release-routes.mjs
   - hooks/telemetry/control-settings-routes.mjs
   - hooks/telemetry/dashboard-session.mjs

@@ -11,9 +11,11 @@ import { createDashboardSessions } from "./dashboard-session.mjs";
 import { controlSettingsRoute } from "./control-settings-routes.mjs";
 import { dashboardInstallationStateDirectory, dashboardServiceDirectory, requestServiceOpen, startServiceTransport } from "./service-transport.mjs";
 import { readInstallationInventory } from "./inventory.mjs";
+import { readCodexHookTrust } from "./codex-hooks.mjs";
 import { readClients, readReviews, saveReview, iterateEvents, readRetention, setRetention } from "./store.mjs";
 import { skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
 const day = 86_400_000;
+const hour = 3_600_000;
 const idleTimeout = 5 * 60_000;
 const pageSize = 12;
 const timelineSize = 100;
@@ -48,7 +50,7 @@ function parseFilters(params) {
     if (host !== null && !isTelemetryHost(host))
         return;
     const range = params.get("range") ?? "7";
-    if (!["7", "30", "90", "all"].includes(range))
+    if (!["1", "7", "30", "90", "all"].includes(range))
         return;
     const page = Number(params.get("page") ?? 0);
     if (!Number.isSafeInteger(page) || page < 0)
@@ -134,20 +136,24 @@ function summarize(events, filter, reviews, catalog) {
         const initial = Math.min(today, filter.since ?? Math.floor(first / day) * day);
         const days = (today - initial) / day + 1;
         const intervalDays = Math.ceil(days / 30);
-        const heatmapIntervalMs = filter.sevenDayRange ? 6 * 60 * 60_000 : intervalDays * day;
+        // A single day reads better hour by hour, up to the current hour.
+        const hourly = days === 1;
+        const seriesIntervalMs = hourly ? hour : intervalDays * day;
+        const seriesEnd = hourly ? Math.min(today + day - hour, Math.floor(Date.now() / hour) * hour) : today;
+        const heatmapIntervalMs = hourly ? hour : filter.sevenDayRange ? 6 * 60 * 60_000 : intervalDays * day;
         const series = [];
         const heatmap = [];
-        for (let at = initial; at <= today; at += intervalDays * day)
+        for (let at = initial; at <= seriesEnd; at += seriesIntervalMs)
             series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: { codex: 0, claude: 0, cursor: 0 }, routeStarts: 0, routed: 0 });
         for (let at = initial; at < today + day; at += heatmapIntervalMs) {
             heatmap.push({ at, bands: [0, 0, 0, 0, 0, 0] });
         }
-        return { start: initial, intervalDays, heatmapIntervalMs, series, heatmap };
+        return { start: initial, intervalDays, seriesIntervalMs, heatmapIntervalMs, series, heatmap };
     }
     let chart = filter.since === undefined ? undefined : chartRange(filter.since);
     const matchingSessions = filter.bucket === undefined ? undefined : new Set();
     function chartIndex(at) {
-        return Math.floor((at - chart.start) / (chart.intervalDays * day));
+        return Math.floor((at - chart.start) / chart.seriesIntervalMs);
     }
     function heatmapIndex(at) {
         return Math.floor((at - chart.start) / chart.heatmapIntervalMs);
@@ -356,7 +362,7 @@ function summarize(events, filter, reviews, catalog) {
     return { sessionHosts, routing: [...routing.values()], references: entries(referenceCounts),
         subagentReads: entries(subagentCounts), versions: entries(versions), invokingSessions: recent.filter(session => session.calls > 0).length,
         assessments, workEvidence, counts, skillOrigins, reportsAgentSelections, performance, series: chart?.series ?? [], heatmap: chart?.heatmap ?? [],
-        heatmapIntervalMs: chart?.heatmapIntervalMs ?? day, intervalDays: chart?.intervalDays ?? 1,
+        heatmapIntervalMs: chart?.heatmapIntervalMs ?? day, intervalDays: chart?.intervalDays ?? 1, seriesIntervalMs: chart?.seriesIntervalMs ?? day,
         page, pageSize, hasOlder: page < pageCount - 1, hasNewer: page > 0, sessions: selectedSessions,
         actions: [...actions.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     };
@@ -414,12 +420,20 @@ function json(response, status, value) {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     response.end(JSON.stringify(value));
 }
-export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now } = {}) {
+export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust } = {}) {
     const catalog = referenceCatalog();
     const sessions = createDashboardSessions(persistent, rememberedBrowserDirectory, now);
     let origin = "";
     let idle;
     let host = "";
+    // One Codex app-server probe at a time, reused briefly so page loads and tab switches do not each start Codex.
+    let hookTrust;
+    function readHookTrust(fresh) {
+        if (!hookTrust || (fresh && now() - hookTrust.at > 2_000) || now() - hookTrust.at > 30_000) {
+            hookTrust = { at: now(), value: codexHookTrust().catch(() => ({ status: "unknown" })) };
+        }
+        return hookTrust.value;
+    }
     function resetIdle() {
         if (!background || persistent)
             return;
@@ -467,6 +481,9 @@ export async function startDashboard({ stateDirectory, installationStateDirector
         }
         if (get && path === "/api/inventory") {
             return json(response, 200, readInstallationInventory({ state: installationStateDirectory, telemetry: stateDirectory }));
+        }
+        if (get && path === "/api/codex-hooks") {
+            return json(response, 200, await readHookTrust(location.searchParams.has("fresh")));
         }
         if (request.method === "PUT" && path === "/api/settings") {
             const settings = await readRequestBody(request);

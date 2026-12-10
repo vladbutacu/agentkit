@@ -25,7 +25,8 @@ function controlLink(label, screen, tool) {
   return link;
 }
 
-function agentkitStatusFor(tool) {
+function agentkitStatusFor(tool, hooksNeedTrust = false) {
+  if (hooksNeedTrust && tool.enrolled && tool.delivery === "plugin") return ["Hooks need trust", "reload"];
   if (tool.status === "current" && tool.runningVersion && tool.version && tool.runningVersion.value !== tool.version.value) {
     return ["Reload needed", "reload"];
   }
@@ -36,7 +37,7 @@ function vaultFor(tool) {
   return tool.features.find(feature => feature.id === "obsidian");
 }
 
-function toolInventoryNode(tool, selected) {
+function toolInventoryNode(tool, selected, hooksNeedTrust = false) {
   const row = node("tr");
   const toolCell = node("td");
   const toolName = toolLabel(tool.id);
@@ -52,7 +53,7 @@ function toolInventoryNode(tool, selected) {
   if (!tool.detected) status.dataset.state = "not-detected";
   const version = node("td", tool.version?.value ?? "—");
   if (tool.enrolled) {
-    const [label, state] = agentkitStatusFor(tool);
+    const [label, state] = agentkitStatusFor(tool, hooksNeedTrust);
     const health = node("span", label, "control-tool-health");
     health.dataset.state = state;
     version.append(health);
@@ -221,12 +222,44 @@ export function startControlUi(token, defaultView, browserAccess = true) {
 
   const setup = startVisualSetup({ request, refreshInventory: () => actions?.refreshInventory() });
   const updates = startReleaseControls({ request, showReview });
+  let hookTrust;
+  let hookCheck;
+  const hookButton = byId("codex-hook-check");
+
+  function codexUsesPlugin() {
+    return inventory?.tools.some(tool => tool.id === "codex" && tool.enrolled && tool.delivery === "plugin");
+  }
+
+  function drawHookTrust() {
+    const pending = codexUsesPlugin() && hookTrust?.status === "needs-review" ? hookTrust.pending : 0;
+    byId("codex-hook-notice").hidden = !pending;
+    show("codex-hook-title", pending ? `Codex is not running ${pending} Agentkit ${pending === 1 ? "hook" : "hooks"}` : "");
+    drawInventory();
+  }
+
+  function checkCodexHooks(fresh = false) {
+    if (!codexUsesPlugin() || hookCheck) return hookCheck;
+    hookButton.disabled = true;
+    hookButton.textContent = "Checking…";
+    hookCheck = request(`/api/codex-hooks${fresh ? "?fresh=1" : ""}`)
+      .then(value => { hookTrust = value; }, () => { hookTrust = { status: "unknown" }; })
+      .finally(() => {
+        hookCheck = undefined;
+        hookButton.disabled = false;
+        hookButton.textContent = "Check again";
+        drawHookTrust();
+      });
+    return hookCheck;
+  }
+  hookButton.addEventListener("click", () => { void checkCodexHooks(true); });
+
   function drawSetup() {
     setup.render(inventory, setupTarget);
     if (inventory) setupTarget = undefined;
   }
 
   function showInventory(value, callbacks) {
+    const firstCheck = !inventory;
     inventory = value;
     actions = callbacks;
     show("control-installed", inventory.agentkit.version === "unknown" ? "" : `Agentkit ${inventory.agentkit.version}`);
@@ -234,6 +267,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     drawInventory();
     if (currentView === "setup") drawSetup();
     updates.setInventory(inventory);
+    if (firstCheck) void checkCodexHooks();
   }
 
   function drawInventory() {
@@ -241,7 +275,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     byId("control-tool-table").hidden = !inventory.tools.length;
     byId("control-inventory-rows").replaceChildren(...inventory.tools.flatMap(tool => {
       const selected = currentView === "overview" && tool.id === currentTool && tool.enrolled;
-      const row = toolInventoryNode(tool, selected);
+      const row = toolInventoryNode(tool, selected, tool.id === "codex" && hookTrust?.status === "needs-review");
       if (!selected) return [row];
       renderInventory(document, details, { ...inventory, tools: [tool] }, actions.onVaultChange, actions.onToolAction, true);
       const detailRow = node("tr", "", "control-tool-details");
@@ -307,7 +341,11 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     }
   });
   window.addEventListener("popstate", () => navigate(true));
-  const refreshVisibleReleases = () => { if (!document.hidden) void updates.refresh(); };
+  const refreshVisibleReleases = () => {
+    if (document.hidden) return;
+    void updates.refresh();
+    void checkCodexHooks(true);
+  };
   document.addEventListener("visibilitychange", refreshVisibleReleases);
   window.setInterval(refreshVisibleReleases, 60 * 60 * 1_000);
   navigate();

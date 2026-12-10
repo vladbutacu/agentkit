@@ -19,7 +19,7 @@ test("overview response rejects invalid counters", () => {
     reportsAgentSelections: false,
     performance: { turns: 1, timedTurns: 1, tools: 1, failures: 0, knownToolOutcomes: 1, tokens: 5, tokenSamples: 1, medianTurnMs: 2.5 },
     invokingSessions: 1, series: [{ at: 0, count: 1, sessions: 1, invokingSessions: 1, calls: 1, reads: 0, hostSessions: {codex: 1, claude: 0, cursor: 0}, routeStarts: 0, routed: 0 }], heatmap: [{ at: 0, bands: [0, 0, 0, 0, 0, 1] }], heatmapIntervalMs: 21_600_000,
-    intervalDays: 1, page: 0, pageSize: 12, hasOlder: false, hasNewer: false,
+    intervalDays: 1, seriesIntervalMs: 86_400_000, page: 0, pageSize: 12, hasOlder: false, hasNewer: false,
     sessions: [{ calls: 0, reads: 0, tools: 0, host: "claude", session: "session", first: 0, last: 1, turns: 1, actions: 1, medianTurnMs: 2 }],
     actions: [{ kind: "skill", name: "example", count: 1, origins: { manual: 1, agent: 0, unknown: 0 } }],
   };
@@ -389,4 +389,75 @@ test("repeated timeline navigation during a pending request stays on a valid pag
   releaseBlocked?.(pageZero);
   await firstNavigation;
   assert.deepEqual(timelinePages.slice(-2), ["0", "0"]);
+});
+
+test("installation status refreshes quietly on the timer and when the page becomes visible", async (t: TestContext) => {
+  // A Codex restart records a new running version in telemetry. The page must pick it up without a reload.
+  const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit dashboard client "));
+  const dashboard = await startDashboard({ stateDirectory });
+  t.after(async () => {
+    await dashboard.close();
+    await rm(stateDirectory, { recursive: true, force: true });
+  });
+  const url = new URL(dashboard.url);
+  const networkFetch = globalThis.fetch.bind(globalThis);
+  const html = await (await networkFetch(dashboard.url)).text();
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+  const elements = new Map<string, Element>();
+  const get = (id: string) => {
+    if (!ids.has(id)) throw new Error(`Dashboard references missing control id: ${id}`);
+    const existing = elements.get(id) ?? new Element();
+    elements.set(id, existing);
+    return existing;
+  };
+  const token = url.hash.slice(1);
+  const observed: Array<string | undefined> = [];
+  const notices: string[] = [];
+  let running = "0.27.3";
+  const fetch = async (path: string, options: RequestInit = {}) => {
+    if (path === "/api/inventory") {
+      notices.push(get("inventory-notice").textContent);
+      return { ok: true, status: 200, json: async () => ({ agentkit: { version: "0.27.4" }, globalSelection: { features: [], offered: [] },
+        tools: [{ id: "codex", detected: true, enrolled: true, delivery: "plugin", status: "current", actions: [], features: [],
+          version: { value: "0.27.4", status: "current" }, runningVersion: { value: running, observedAt: 1 } }] }) } as Response;
+    }
+    return networkFetch(new URL(path, url), { ...options, headers: { authorization: `Bearer ${token}`, ...options.headers } });
+  };
+  const documentListeners = new Map<string, () => unknown>();
+  const document = {
+    hidden: false,
+    activeElement: null,
+    getElementById: get,
+    createElement: () => new Element(),
+    createElementNS: () => new Element(),
+    createDocumentFragment: () => new Element(),
+    addEventListener(name: string, listener: () => unknown) { documentListeners.set(name, listener); },
+  };
+  get("range").value = "7";
+  get("host").value = "";
+  const timers: Array<() => void> = [];
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
+  t.after(startDashboardClient({
+    document: document as unknown as Document, location: { hash: url.hash, href: url.href } as Location,
+    fetch: fetch as typeof globalThis.fetch,
+    setInterval: (handler: () => void) => { timers.push(handler); return timers.length; }, clearInterval: () => {},
+    onInventory: (inventory) => { observed.push(inventory.tools[0]?.runningVersion?.value); },
+  }));
+  await settle();
+  assert.deepEqual(observed, ["0.27.3"]);
+
+  running = "0.27.4";
+  for (const tick of timers) tick();
+  await settle();
+  assert.equal(observed.at(-1), "0.27.4");
+
+  running = "0.27.5";
+  document.hidden = true;
+  documentListeners.get("visibilitychange")?.();
+  document.hidden = false;
+  documentListeners.get("visibilitychange")?.();
+  await settle();
+  assert.equal(observed.at(-1), "0.27.5");
+  // Background refreshes keep the page still: only the first load announces itself.
+  assert.deepEqual(notices.slice(1).filter(Boolean), []);
 });

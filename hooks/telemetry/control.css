@@ -48,6 +48,11 @@ body { background:var(--control-canvas) }
 .control-table-wrap [data-state="reload"] { color:var(--warn) }
 .control-update-notice { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;margin-block-end:16px;border:1px solid var(--control-rule);border-radius:8px;background:var(--control-surface) }
 .control-update-notice[hidden] { display:none }
+.control-hook-notice { border-color:var(--warn);margin:24px max(38px,calc((100% - 1540px) / 2 + 38px)) 0 }
+@media (max-width:1230px) { .control-hook-notice { margin-inline:26px } }
+.control-hook-notice p { margin:4px 0 0;color:var(--control-muted) }
+.control-hook-notice .control-button { flex:none }
+@media (max-width: 560px) { .control-hook-notice { flex-direction:column;align-items:flex-start } }
 .control-table-wrap .control-tool-details > td { height:auto;padding:16px 21px;background:var(--control-surface) }
 .control-tool-details .inventory-tool { margin:0;padding:0;border:0;background:transparent }
 .control-tool-details .inventory-tool label { display:flex;align-items:center;gap:6px;min-height:37px }

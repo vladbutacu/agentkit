@@ -17,6 +17,7 @@ export const runtimeArtifacts: readonly (readonly [string, string, boolean?, str
   ["hooks/telemetry/store.mjs", "hooks/telemetry/store.mjs"],
   ["hooks/telemetry/contracts.mjs", "hooks/telemetry/contracts.mjs"],
   ["hooks/telemetry/inventory.mjs", "hooks/telemetry/inventory.mjs", true, ["./store.mjs", "../runtime/value.mjs"]],
+  ["hooks/telemetry/codex-hooks.mjs", "hooks/telemetry/codex-hooks.mjs", true, ["../runtime/value.mjs"]],
   ["hooks/telemetry/commands.mjs", "hooks/telemetry/commands.mjs"],
   ["hooks/telemetry/record.mjs", "hooks/telemetry/record.mjs"],
   ["hooks/runtime/control-jobs.mjs", "hooks/runtime/control-jobs.mjs", true, ["./value.mjs"]],
