@@ -2731,6 +2731,20 @@ function codexEvidence(path3, repo) {
     return { status: error.code === "ENOENT" ? "missing" : "unknown" };
   }
 }
+function piEvidence(path3) {
+  const packages = readRecord2(join11(path3, "settings.json")).packages;
+  if (!Array.isArray(packages))
+    return void 0;
+  for (const entry of packages) {
+    const source = typeof entry === "string" ? entry : isRecord(entry) ? entry.source : void 0;
+    if (typeof source !== "string" || /^(npm|git):|^[a-z]+:\/\//i.test(source))
+      continue;
+    const manifest = readRecord2(join11(resolve7(path3, source), ".codex-plugin", "plugin.json"));
+    if (manifest.name === "agentkit")
+      return packageVersion(manifest.version);
+  }
+  return void 0;
+}
 function toolEvidence(path3, id, mode, repo, current) {
   if (mode === "links") {
     const skillsRoot = join11(repo, "skills");
@@ -2746,6 +2760,8 @@ function toolEvidence(path3, id, mode, repo, current) {
       return { status: observed.status, version: null };
     version2 = observed.version;
   }
+  if (id === "pi")
+    version2 = piEvidence(path3);
   if (id === "cursor") {
     const manifest = readRecord2(join11(path3, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
     if (manifest.name === "agentkit")

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 import { readInstallationInventory } from "../../hooks/telemetry/inventory.mts";
 
@@ -116,6 +116,51 @@ test("Freehand inventories linked skills and per-tool Vault at its configured ho
     id: "obsidian", status: "enabled", managed: true, scope: "per-tool", configured: true,
   });
   assert.deepEqual(enrolled?.actions, [{ id: "repair" }, { id: "remove" }, { id: "delivery", value: "links" }]);
+});
+
+async function piFixture(t: { after: (fn: () => Promise<void>) => void }, version = "0.26.0") {
+  const root = await mkdtemp(join(tmpdir(), "agentkit pi inventory "));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repo = join(root, "release");
+  const state = join(root, "state");
+  const pi = join(root, "custom pi dir");
+  const design = join(repo, "skills", "design");
+  await Promise.all([design, state, join(repo, ".codex-plugin"), pi].map(path => mkdir(path, { recursive: true })));
+  await writeFile(join(design, "SKILL.md"), "# Design");
+  await writeFile(join(repo, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "agentkit", version }));
+  const getPi = () => readInstallationInventory({ repo, state, toolPaths: { pi } }).tools.find(tool => tool.id === "pi");
+  return { root, repo, state, pi, design, getPi };
+}
+
+test("Pi reports the Agentkit version for a native package registered in its profile settings", async (t) => {
+  const { repo, state, pi, getPi } = await piFixture(t);
+  await writeFile(join(state, "delivery.json"), JSON.stringify({ resolved: { pi: "plugin" }, complete: true }));
+  await writeFile(join(pi, "settings.json"), JSON.stringify({ packages: ["npm:other", repo] }));
+  const native = getPi();
+  assert.equal(native?.delivery, "plugin");
+  assert.deepEqual(native?.version, { value: "0.26.0", status: "current" });
+  assert.equal(native?.status, "current");
+  // A relative source resolves against the profile directory.
+  await writeFile(join(pi, "settings.json"), JSON.stringify({ packages: [{ source: relative(pi, repo) }] }));
+  assert.deepEqual(getPi()?.version, { value: "0.26.0", status: "current" });
+});
+
+test("Pi native package without a registration in its profile stays unknown", async (t) => {
+  const { state, pi, getPi } = await piFixture(t);
+  await writeFile(join(state, "delivery.json"), JSON.stringify({ resolved: { pi: "plugin" }, complete: true }));
+  await writeFile(join(pi, "settings.json"), JSON.stringify({ packages: ["npm:other"] }));
+  assert.equal(getPi()?.version, null);
+  assert.equal(getPi()?.status, "unknown");
+});
+
+test("Pi reports the Agentkit version for linked skills in a custom profile", async (t) => {
+  const { state, pi, design, getPi } = await piFixture(t);
+  await mkdir(join(pi, "skills"), { recursive: true });
+  await symlink(design, join(pi, "skills", "design"), "junction");
+  await writeFile(join(state, "delivery.json"), JSON.stringify({ resolved: { pi: "links" }, complete: true }));
+  const linked = getPi();
+  assert.equal(linked?.delivery, "links");
+  assert.deepEqual(linked?.version, { value: "0.26.0", status: "current" });
 });
 
 test("Crew and disabled Claude preserve distinct status with a custom install", async (t) => {
