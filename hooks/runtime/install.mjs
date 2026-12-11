@@ -1113,16 +1113,16 @@ function customKiroProfile(home, configured) {
     return void 0;
   return profile;
 }
-function vibeHome(home, value) {
+function profileHome(home, value, fallback) {
   if (!value)
-    return join4(home, ".vibe");
+    return fallback;
   if (value === "~")
     return home;
   if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
     return resolve4(home + value.slice(1));
   return resolve4(value);
 }
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"];
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand", "pi"];
 function installPaths(repo) {
   const home = homedir();
   const env = process.env;
@@ -1131,7 +1131,7 @@ function installPaths(repo) {
   const data = join4(resolve4(env.XDG_DATA_HOME ?? join4(home, ".local", "share")), "agentkit");
   const codex = resolve4(env.CODEX_HOME ?? join4(home, ".codex"));
   const claude = resolve4(env.CLAUDE_CONFIG_DIR ?? join4(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
+  const vibe = profileHome(home, env.VIBE_HOME, join4(home, ".vibe"));
   const toolPaths = {
     codex,
     claude,
@@ -1142,7 +1142,8 @@ function installPaths(repo) {
     kilo: join4(home, ".kilo"),
     opencode: join4(config, "opencode"),
     vibe,
-    freehand: resolve4(env.FREEHAND_HOME || join4(home, ".freehand"))
+    freehand: resolve4(env.FREEHAND_HOME || join4(home, ".freehand")),
+    pi: profileHome(home, env.PI_CODING_AGENT_DIR, join4(home, ".pi", "agent"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
@@ -1175,7 +1176,7 @@ function detectTools(paths, kiroApps = ["/Applications/Kiro.app", join4(paths.ho
 
 // .typescript-build/src/installer/paths.mjs
 function profileEnvironment({ tools: tools2 }) {
-  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand };
+  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand, PI_CODING_AGENT_DIR: tools2.pi };
 }
 function validToolSelection(value) {
   return Array.isArray(value) && value.length > 0 && value.every(isTool) && new Set(value).size === value.length;
@@ -1191,7 +1192,7 @@ function requirePermanentSource({ repo, home }) {
     }
   }
 }
-var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode", "vibe", "freehand"]);
+var sharedReaders = /* @__PURE__ */ new Set(["codex", "cursor", "kilo", "opencode", "vibe", "freehand", "pi"]);
 
 // .typescript-build/src/installer/diagnostics.mjs
 function recoveryDiagnostic(error) {
@@ -3770,7 +3771,7 @@ function instructionFiles(paths, selected) {
     found.set(join15(paths.tools.codex, "AGENTS.md"), readText(rulesPath(paths)));
   if (selected.has("claude"))
     found.set(join15(paths.tools.claude, "CLAUDE.md"), "@" + portable(rulesPath(paths)).replaceAll(" ", "\\ "));
-  for (const tool of ["vibe", "freehand"]) {
+  for (const tool of ["vibe", "freehand", "pi"]) {
     if (selected.has(tool))
       found.set(join15(paths.tools[tool], "AGENTS.md"), readText(rulesPath(paths)));
   }
@@ -5177,7 +5178,7 @@ function readInstallationInventory(options2 = {}) {
           status = projectionStatus(join22(path3, "skills", "vault"), join22(repo, "features", "obsidian", "vault"));
         }
         const configured = feature === "obsidian" && isRecord(savedProfiles) && typeof savedProfiles[id] === "boolean" ? savedProfiles[id] : void 0;
-        const managed2 = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand"].includes(id);
+        const managed2 = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand", "pi"].includes(id);
         return {
           id: feature,
           status,
@@ -5221,6 +5222,16 @@ import { existsSync as existsSync13, readdirSync as readdirSync8, statSync as st
 import { basename as basename5, dirname as dirname7, join as join23 } from "node:path";
 var marker4 = "agentkit: generated from agents/";
 var readTools = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]);
+var piToolNames = {
+  Read: ["read"],
+  Glob: ["find", "ls"],
+  Grep: ["grep"],
+  Edit: ["edit"],
+  Write: ["write"],
+  Bash: ["bash"],
+  WebSearch: ["web_search"],
+  WebFetch: ["fetch_content"]
+};
 function parseAgent(path3) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path3));
   if (!match?.[1] || match[2] === void 0)
@@ -5249,6 +5260,25 @@ function renderAgent(tool, agent, codexPreferences = {}) {
     ].join("\n");
   }
   const described = [`name: ${name}`, `description: ${JSON.stringify(description2)}`];
+  if (tool === "pi") {
+    const piTools = [...new Set(tools2.flatMap((name2) => piToolNames[name2] ?? [name2.toLowerCase()]))];
+    const head2 = [
+      ...described,
+      ...piTools.length ? [`tools: ${piTools.join(", ")}`] : [],
+      "systemPromptMode: replace",
+      "inheritProjectContext: true",
+      "inheritSkills: false",
+      `acceptanceRole: ${readOnly ? "read-only" : "writer"}`,
+      ...tools2.some((name2) => name2 === "WebSearch" || name2 === "WebFetch") ? ["async: true"] : []
+    ];
+    return `---
+${head2.join("\n")}
+---
+
+<!-- ${note} -->
+
+${body}`;
+  }
   if (tool === "codex") {
     return [
       `# ${note}`,
@@ -5295,7 +5325,8 @@ function directories(paths) {
     "kiro-ide": { path: kiro, root: kiroAgentRoot(paths) },
     opencode: { path: join23(opencode, "agents"), root: opencode },
     kilo: { path: join23(kilo, "agents"), root: kilo },
-    vibe: { path: join23(paths.tools.vibe, "agents"), root: paths.tools.vibe }
+    vibe: { path: join23(paths.tools.vibe, "agents"), root: paths.tools.vibe },
+    pi: { path: join23(paths.tools.pi, "agents"), root: paths.tools.pi }
   };
 }
 function owned(path3) {
@@ -5306,6 +5337,19 @@ function ownedVibeAgent(path3) {
     return false;
   return readText(path3).startsWith(`# ${marker4}${basename5(path3, ".toml")}.md; install replaces this file
 `);
+}
+function removeToolAgents(writer, paths, tool) {
+  const destination = directories(paths)[tool];
+  if (!destination || tool === "kiro-cli" || tool === "kiro-ide" || !existsSync13(destination.path))
+    return;
+  writer.validateNativePath(destination.path, destination.root);
+  const suffix = tool === "codex" || tool === "vibe" ? ".toml" : ".md";
+  for (const file2 of readdirSync8(destination.path).filter((name) => name.endsWith(suffix)).sort()) {
+    const path3 = join23(destination.path, file2);
+    writer.validateNativeParent(path3, destination.root);
+    if (tool === "vibe" ? ownedVibeAgent(path3) : owned(path3))
+      writer.removeFile(path3, destination.root);
+  }
 }
 function syncAgents(writer, paths, selected, modes, uninstall2 = false, codexPreferences = {}) {
   const places = directories(paths);
@@ -6305,7 +6349,8 @@ var names = {
   kilo: "Kilo",
   opencode: "OpenCode",
   vibe: "Vibe",
-  freehand: "Freehand"
+  freehand: "Freehand",
+  pi: "Pi"
 };
 function enrolledTools(context) {
   return readInstallationInventory(context).tools.filter((tool) => tool.enrolled);
@@ -7159,7 +7204,8 @@ function withVaultInstruction(instructions, paths, profiles) {
     ["codex", join38(paths.tools.codex, "AGENTS.md")],
     ["claude", join38(paths.tools.claude, "CLAUDE.md")],
     ["vibe", join38(paths.tools.vibe, "AGENTS.md")],
-    ["freehand", join38(paths.tools.freehand, "AGENTS.md")]
+    ["freehand", join38(paths.tools.freehand, "AGENTS.md")],
+    ["pi", join38(paths.tools.pi, "AGENTS.md")]
   ]) {
     if (!profiles[tool] || !result.has(path3))
       continue;
@@ -7211,7 +7257,7 @@ function applyAdditionalVaultChoice(paths, choice) {
     config.skills = { ...skills2, extra_paths: nextRoots };
   }
   const host = paths.tools[choice.tool];
-  const instructions = choice.tool === "vibe" || choice.tool === "freehand" ? join38(host, "AGENTS.md") : void 0;
+  const instructions = choice.tool === "vibe" || choice.tool === "freehand" || choice.tool === "pi" ? join38(host, "AGENTS.md") : void 0;
   if (!crew)
     writer.validateNativeParent(target, paths.tools[choice.tool]);
   if (instructions)
@@ -7582,7 +7628,7 @@ function actionRevision(paths, choice) {
 function vaultRevision(paths, choice) {
   const home = paths.tools[choice.tool];
   const stateFiles = ["installation.json", "delivery.json", "plugins.json", "vault-profiles.json", "dream.json", "dream-schedule.json", "dream-runner.json"];
-  const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"] : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"] : choice.tool === "vibe" || choice.tool === "freehand" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
+  const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"] : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"] : choice.tool === "vibe" || choice.tool === "freehand" || choice.tool === "pi" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
   const watched = [
     join39(paths.repo, ".codex-plugin", "plugin.json"),
     ...stateFiles.map((name) => join39(paths.state, name)),
@@ -7904,7 +7950,7 @@ async function install(paths, writer, selected, answers) {
     writer.syncManagedTargets(join40(paths.tools.opencode, "skills"), { ...ownSkillsFor("opencode"), ...allPluginSkills });
     syncOpenCode(writer, paths, upstreams);
   }
-  for (const tool of ["vibe", "freehand"]) {
+  for (const tool of ["vibe", "freehand", "pi"]) {
     if (deliveryTools.has(tool))
       writer.syncManagedTargets(join40(paths.tools[tool], "skills"), { ...ownSkillsFor(tool), ...allPluginSkills });
   }
@@ -7940,7 +7986,7 @@ async function install(paths, writer, selected, answers) {
 function uninstall(paths, writer) {
   syncUpdateSchedule(writer, paths, false);
   cleanDelivery(writer, paths);
-  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe", "freehand"].map((tool) => join40(paths.tools[tool], "skills"))];
+  const roots = [legacySharedSkills(paths), ...["claude", "kiro-cli", "cursor", "kilo", "codex", "opencode", "vibe", "freehand", "pi"].map((tool) => join40(paths.tools[tool], "skills"))];
   for (const root of roots) {
     if (!statSync11(root, { throwIfNoEntry: false })?.isDirectory())
       continue;
@@ -7949,7 +7995,7 @@ function uninstall(paths, writer) {
   }
   removeInstructions(writer, join40(paths.tools.codex, "AGENTS.md"), formerRules(paths), paths.tools.codex);
   removeInstructions(writer, join40(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
-  for (const tool of ["vibe", "freehand"]) {
+  for (const tool of ["vibe", "freehand", "pi"]) {
     removeInstructions(writer, join40(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
   }
   uninstallKiro(writer, paths);
@@ -7991,8 +8037,10 @@ function removeTool(paths, writer, tool) {
   } else if (tool === "claude") {
     removeInstructions(writer, join40(paths.tools.claude, "CLAUDE.md"), formerRules(paths), paths.tools.claude);
     syncClaudeSettings(writer, paths, {}, false, false, true);
-  } else if (tool === "vibe" || tool === "freehand") {
+  } else if (tool === "vibe" || tool === "freehand" || tool === "pi") {
     removeInstructions(writer, join40(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
+    if (tool === "pi")
+      removeToolAgents(writer, paths, tool);
   } else if (tool === "cursor") {
     uninstallCursor(writer, paths);
   } else if (tool === "kiro-cli" || tool === "kiro-ide") {

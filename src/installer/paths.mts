@@ -6,7 +6,7 @@ export { detectTools, installPaths, isTool, tools };
 export type { InstallPaths, Tool };
 
 export function profileEnvironment({ tools }: InstallPaths) {
-  return { VIBE_HOME: tools.vibe, FREEHAND_HOME: tools.freehand };
+  return { VIBE_HOME: tools.vibe, FREEHAND_HOME: tools.freehand, PI_CODING_AGENT_DIR: tools.pi };
 }
 
 export function validToolSelection(value: unknown): value is Tool[] {
@@ -25,4 +25,4 @@ export function requirePermanentSource({ repo, home }: InstallPaths): void {
   }
 }
 
-export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe", "freehand"]);
+export const sharedReaders = new Set<Tool>(["codex", "cursor", "kilo", "opencode", "vibe", "freehand", "pi"]);

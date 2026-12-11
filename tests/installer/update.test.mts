@@ -126,8 +126,8 @@ if (process.env.AGENTKIT_TEST_INSTALLER_READY && process.env.AGENTKIT_TEST_INSTA
 }
 appendFileSync(process.env.AGENTKIT_TEST_UPDATE_RECEIPT, JSON.stringify(process.argv.slice(2)) + "\\n");
 if (process.env.AGENTKIT_TEST_PROFILES) {
-  const { VIBE_HOME, FREEHAND_HOME } = process.env;
-  writeFileSync(process.env.AGENTKIT_TEST_PROFILES, JSON.stringify({ VIBE_HOME, FREEHAND_HOME }));
+  const { VIBE_HOME, FREEHAND_HOME, PI_CODING_AGENT_DIR } = process.env;
+  writeFileSync(process.env.AGENTKIT_TEST_PROFILES, JSON.stringify({ VIBE_HOME, FREEHAND_HOME, PI_CODING_AGENT_DIR }));
 }
 if (process.env.AGENTKIT_TEST_INSTALLER_DONE) writeFileSync(process.env.AGENTKIT_TEST_INSTALLER_DONE, "done");
 process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
@@ -196,14 +196,16 @@ test("manual update selects the same stable release as scheduled updates", (t) =
   assert.equal(kit.git(kit.repo, "rev-parse", "HEAD"), kit.latest);
 });
 
-test("manual update refreshes the resolved Vibe and Freehand profiles", (t) => {
+test("manual update refreshes the resolved Vibe, Freehand and Pi profiles", (t) => {
   const kit = automaticUpdateFixture(t);
   kit.env.FREEHAND_HOME = "relative freehand";
   kit.env.VIBE_HOME = "relative vibe";
+  kit.env.PI_CODING_AGENT_DIR = "relative pi";
   const result = kit.invokeManual();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(kit.root, "profiles.json"), "utf8")), {
     FREEHAND_HOME: join(kit.repo, "relative freehand"), VIBE_HOME: join(kit.repo, "relative vibe"),
+    PI_CODING_AGENT_DIR: join(kit.repo, "relative pi"),
   });
 });
 

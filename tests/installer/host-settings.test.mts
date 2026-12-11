@@ -8,7 +8,7 @@ import { readJson } from "../../src/installer/files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { assertSuccess, installerFixture, put, putJson, skill, snapshot } from "./installer-fixture.mts";
 
-const allTools = "claude,codex,crew,cursor,freehand,kilo,kiro-cli,kiro-ide,opencode,vibe";
+const allTools = "claude,codex,crew,cursor,freehand,kilo,kiro-cli,kiro-ide,opencode,pi,vibe";
 
 test("OpenCode and Kiro Crew receive the current prose rule and retain their own instructions", (t) => {
   const kit = installerFixture(t);
@@ -135,7 +135,7 @@ test("all hosts can be installed twice and uninstalled while retaining foreign c
   const updateMarker = join(kit.state, "update-check.json");
   const personalSkill = join(kit.home, ".agents", "skills", "personal");
   const hostSkills = [kit.codex, kit.claude, join(kit.home, ".cursor"), join(kit.home, ".kilo"),
-    join(kit.config, "opencode"), join(kit.home, ".kiro"), join(kit.home, ".vibe"), join(kit.home, ".freehand")]
+    join(kit.config, "opencode"), join(kit.home, ".kiro"), join(kit.home, ".vibe"), join(kit.home, ".freehand"), join(kit.home, ".pi", "agent")]
     .map((host) => join(host, "skills", "example", "SKILL.md"));
   const vault = join(kit.repo, "features", "obsidian");
   skill(join(vault, "vault"), "vault");
@@ -440,4 +440,36 @@ test("a subset install preserves an existing legacy Vault owner outside the sele
   assert.equal(existsSync(join(kit.claude, "skills", "vault", "SKILL.md")), true);
   assert.equal(existsSync(join(kit.codex, "skills", "vault", "SKILL.md")), false);
   assert.deepEqual(readJson(profiles).tools, { codex: false, claude: true });
+});
+
+test("Pi receives linked skills, global rules and subagents without changing personal files", (t) => {
+  const kit = installerFixture(t);
+  const profile = join(kit.root, "custom Pi");
+  kit.env.PI_CODING_AGENT_DIR = profile;
+  put(join(kit.repo, "agents", "scout.md"), "---\nname: scout\ndescription: Reads for the caller\ntools: Read, Glob, Grep\nreadonly: true\n---\n\nScout body.\n");
+  put(join(kit.repo, "agents", "implementer.md"), "---\nname: implementer\ndescription: Implements a ticket\ntools: Read, Edit, Bash\n---\n\nImplementer body.\n");
+  const rules = join(profile, "AGENTS.md");
+  const personalAgent = join(profile, "agents", "implementer.md");
+  put(rules, "Personal rules\n");
+  put(join(profile, "settings.json"), "{}\n");
+  put(personalAgent, "---\nname: implementer\ndescription: Mine\n---\n\nMy implementer.\n");
+  skill(join(profile, "skills", "personal"), "personal");
+  const before = snapshot(profile);
+  const flags = ["--tools", "pi", "--plugins", "none", "--instructions", "append"];
+  assertSuccess(kit.invoke(...flags, "--dry-run"));
+  assert.deepEqual(snapshot(profile), before);
+  const installed = kit.invoke(...flags);
+  assertSuccess(installed);
+  assert.match(installed.stdout, /PENDING: .*implementer\.md is an agent you wrote/);
+  assert.ok(lstatSync(join(profile, "skills", "example")).isSymbolicLink());
+  assert.match(readFileSync(rules, "utf8"), /Personal rules[\s\S]*Shared instructions/);
+  const scout = readFileSync(join(profile, "agents", "scout.md"), "utf8");
+  assert.match(scout, /^---\nname: scout\ndescription: "Reads for the caller"\ntools: read, find, ls, grep\n/);
+  assert.match(scout, /acceptanceRole: read-only\n---\n\n<!-- agentkit: generated from agents\/scout\.md/);
+  assert.equal(readFileSync(personalAgent, "utf8"), "---\nname: implementer\ndescription: Mine\n---\n\nMy implementer.\n");
+  assert.equal(existsSync(join(kit.home, ".pi")), false);
+  assertSuccess(kit.invoke(...flags));
+  assert.equal(readFileSync(rules, "utf8").match(/agentkit:begin/g)?.length, 1);
+  assertSuccess(kit.invoke("--uninstall"));
+  assert.deepEqual(snapshot(profile), before);
 });

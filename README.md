@@ -27,7 +27,7 @@ npx @vladbutacu/agentkit-control
 Integrations shows which tools Control detects and which have Agentkit set up.
 
 - Claude Code, Codex, Cursor, Freehand, and Kilo Code
-- Kiro CLI, Kiro Crew, Kiro IDE, Mistral Vibe, and OpenCode
+- Kiro CLI, Kiro Crew, Kiro IDE, Mistral Vibe, OpenCode, and Pi
 
 ## Skills and subagents
 
@@ -50,6 +50,8 @@ Integrations shows which tools Control detects and which have Agentkit set up.
 - [Implementer](agents/implementer.md) completes a bounded implementation task.
 - [Scout](agents/scout.md) finds and summarizes evidence in local files.
 - [Web researcher](agents/web-researcher.md) researches public sources and cites them.
+
+Pi runs the subagents through the [pi-subagents](https://github.com/nicobailon/pi-subagents) package, and the web researcher also needs [pi-web-access](https://github.com/nicobailon/pi-web-access). Agentkit writes them to the `agents` folder of the Pi profile that `PI_CODING_AGENT_DIR` names, `~/.pi/agent` by default.
 
 ## Runtime and optional features
 

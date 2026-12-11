@@ -8,6 +8,10 @@ import type { CodexSubagentPreferencesInput } from "./subagent-preferences.mts";
 type Agent = { name: string; description: string; tools: string[]; readonly: boolean; body: string };
 const marker = "agentkit: generated from agents/";
 const readTools = new Set(["Read", "Glob", "Grep"]);
+const piToolNames: Record<string, string[]> = {
+  Read: ["read"], Glob: ["find", "ls"], Grep: ["grep"], Edit: ["edit"], Write: ["write"], Bash: ["bash"],
+  WebSearch: ["web_search"], WebFetch: ["fetch_content"],
+};
 
 export function parseAgent(path: string): Agent {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readText(path));
@@ -32,6 +36,18 @@ export function renderAgent(tool: Tool, agent: Agent, codexPreferences: CodexSub
     ].join("\n");
   }
   const described = [`name: ${name}`, `description: ${JSON.stringify(description)}`];
+  if (tool === "pi") {
+    // pi-subagents treats `tools` as a strict allowlist; the web tools come from pi-web-access, which only
+    // background children load, so the web researcher defaults to a background run.
+    const piTools = [...new Set(tools.flatMap((name) => piToolNames[name] ?? [name.toLowerCase()]))];
+    const head = [
+      ...described, ...(piTools.length ? [`tools: ${piTools.join(", ")}`] : []),
+      "systemPromptMode: replace", "inheritProjectContext: true", "inheritSkills: false",
+      `acceptanceRole: ${readOnly ? "read-only" : "writer"}`,
+      ...(tools.some((name) => name === "WebSearch" || name === "WebFetch") ? ["async: true"] : []),
+    ];
+    return `---\n${head.join("\n")}\n---\n\n<!-- ${note} -->\n\n${body}`;
+  }
   if (tool === "codex") {
     return [
       `# ${note}`, `name = ${JSON.stringify(name)}`, `description = ${JSON.stringify(description)}`,
@@ -77,6 +93,7 @@ function directories(paths: InstallPaths): Partial<Record<Tool, AgentDirectory>>
     opencode: { path: join(opencode, "agents"), root: opencode },
     kilo: { path: join(kilo, "agents"), root: kilo },
     vibe: { path: join(paths.tools.vibe, "agents"), root: paths.tools.vibe },
+    pi: { path: join(paths.tools.pi, "agents"), root: paths.tools.pi },
   };
 }
 
@@ -87,6 +104,18 @@ function owned(path: string): boolean {
 function ownedVibeAgent(path: string): boolean {
   if (isLink(path) || !statSync(path, { throwIfNoEntry: false })?.isFile()) return false;
   return readText(path).startsWith(`# ${marker}${basename(path, ".toml")}.md; install replaces this file\n`);
+}
+
+export function removeToolAgents(writer: InstallerFiles, paths: InstallPaths, tool: Tool): void {
+  const destination = directories(paths)[tool];
+  if (!destination || tool === "kiro-cli" || tool === "kiro-ide" || !existsSync(destination.path)) return;
+  writer.validateNativePath(destination.path, destination.root);
+  const suffix = tool === "codex" || tool === "vibe" ? ".toml" : ".md";
+  for (const file of readdirSync(destination.path).filter((name) => name.endsWith(suffix)).sort()) {
+    const path = join(destination.path, file);
+    writer.validateNativeParent(path, destination.root);
+    if (tool === "vibe" ? ownedVibeAgent(path) : owned(path)) writer.removeFile(path, destination.root);
+  }
 }
 
 export function syncAgents(

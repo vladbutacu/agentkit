@@ -105,7 +105,7 @@ export function withVaultInstruction(instructions: Map<string, string>, paths: I
   const result = new Map(instructions);
   const directive = vaultInstruction;
   for (const [tool, path] of [["codex", join(paths.tools.codex, "AGENTS.md")], ["claude", join(paths.tools.claude, "CLAUDE.md")],
-    ["vibe", join(paths.tools.vibe, "AGENTS.md")], ["freehand", join(paths.tools.freehand, "AGENTS.md")]] as const) {
+    ["vibe", join(paths.tools.vibe, "AGENTS.md")], ["freehand", join(paths.tools.freehand, "AGENTS.md")], ["pi", join(paths.tools.pi, "AGENTS.md")]] as const) {
     if (!profiles[tool] || !result.has(path)) continue;
     result.set(path, `${result.get(path)}\n\n${directive}`);
   }
@@ -148,7 +148,7 @@ function applyAdditionalVaultChoice(paths: InstallPaths, choice: { tool: Tool; e
     config.skills = { ...skills, extra_paths: nextRoots };
   }
   const host = paths.tools[choice.tool];
-  const instructions = choice.tool === "vibe" || choice.tool === "freehand" ? join(host, "AGENTS.md") : undefined;
+  const instructions = choice.tool === "vibe" || choice.tool === "freehand" || choice.tool === "pi" ? join(host, "AGENTS.md") : undefined;
   if (!crew) writer.validateNativeParent(target, paths.tools[choice.tool]);
   if (instructions) writer.validateNativeParent(instructions, host);
   const currentSource = crew ? undefined : readTargetSource(target);

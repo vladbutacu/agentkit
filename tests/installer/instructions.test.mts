@@ -39,7 +39,7 @@ function fixture(t: { after(callback: () => void): void }, externalNativeRoots =
   const env = {
     ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude,
     XDG_CONFIG_HOME: join(home, "config"), XDG_DATA_HOME: join(home, "data"), XDG_STATE_HOME: state,
-    FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: agents,
+    FREEHAND_HOME: join(home, ".freehand"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: agents,
   };
   const invoke = (args: string[]) => spawnSync(process.execPath, [installer, ...args], { env, encoding: "utf8" });
   const install = (tools: string, ...extra: string[]) => invoke(["--tools", tools, "--plugins", "none", "--delivery", "links", ...extra]);

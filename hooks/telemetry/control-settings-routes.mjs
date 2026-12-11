@@ -609,9 +609,9 @@ function customKiroProfile(home, configured) {
     return void 0;
   return profile;
 }
-function vibeHome(home, value) {
+function profileHome(home, value, fallback) {
   if (!value)
-    return join3(home, ".vibe");
+    return fallback;
   if (value === "~")
     return home;
   if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
@@ -626,7 +626,7 @@ function installPaths(repo) {
   const data = join3(resolve4(env.XDG_DATA_HOME ?? join3(home, ".local", "share")), "agentkit");
   const codex = resolve4(env.CODEX_HOME ?? join3(home, ".codex"));
   const claude = resolve4(env.CLAUDE_CONFIG_DIR ?? join3(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
+  const vibe = profileHome(home, env.VIBE_HOME, join3(home, ".vibe"));
   const toolPaths = {
     codex,
     claude,
@@ -637,7 +637,8 @@ function installPaths(repo) {
     kilo: join3(home, ".kilo"),
     opencode: join3(config, "opencode"),
     vibe,
-    freehand: resolve4(env.FREEHAND_HOME || join3(home, ".freehand"))
+    freehand: resolve4(env.FREEHAND_HOME || join3(home, ".freehand")),
+    pi: profileHome(home, env.PI_CODING_AGENT_DIR, join3(home, ".pi", "agent"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
@@ -645,7 +646,7 @@ function installPaths(repo) {
 
 // .typescript-build/src/installer/paths.mjs
 function profileEnvironment({ tools: tools2 }) {
-  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand };
+  return { VIBE_HOME: tools2.vibe, FREEHAND_HOME: tools2.freehand, PI_CODING_AGENT_DIR: tools2.pi };
 }
 
 // .typescript-build/src/installer/control-service.mjs

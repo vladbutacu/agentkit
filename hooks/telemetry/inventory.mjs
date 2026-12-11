@@ -911,16 +911,16 @@ function customKiroProfile(home, configured) {
     return void 0;
   return profile;
 }
-function vibeHome(home, value) {
+function profileHome(home, value, fallback) {
   if (!value)
-    return join2(home, ".vibe");
+    return fallback;
   if (value === "~")
     return home;
   if (value.startsWith("~/") || value.startsWith(`~${sep2}`))
     return resolve3(home + value.slice(1));
   return resolve3(value);
 }
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"];
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand", "pi"];
 function installPaths(repo) {
   const home = homedir();
   const env = process.env;
@@ -929,7 +929,7 @@ function installPaths(repo) {
   const data = join2(resolve3(env.XDG_DATA_HOME ?? join2(home, ".local", "share")), "agentkit");
   const codex = resolve3(env.CODEX_HOME ?? join2(home, ".codex"));
   const claude = resolve3(env.CLAUDE_CONFIG_DIR ?? join2(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
+  const vibe = profileHome(home, env.VIBE_HOME, join2(home, ".vibe"));
   const toolPaths = {
     codex,
     claude,
@@ -940,7 +940,8 @@ function installPaths(repo) {
     kilo: join2(home, ".kilo"),
     opencode: join2(config, "opencode"),
     vibe,
-    freehand: resolve3(env.FREEHAND_HOME || join2(home, ".freehand"))
+    freehand: resolve3(env.FREEHAND_HOME || join2(home, ".freehand")),
+    pi: profileHome(home, env.PI_CODING_AGENT_DIR, join2(home, ".pi", "agent"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
@@ -1339,7 +1340,7 @@ function readInstallationInventory(options = {}) {
           status = projectionStatus(join4(path, "skills", "vault"), join4(repo, "features", "obsidian", "vault"));
         }
         const configured = feature === "obsidian" && isRecord2(savedProfiles) && typeof savedProfiles[id] === "boolean" ? savedProfiles[id] : void 0;
-        const managed = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand"].includes(id);
+        const managed = feature === "obsidian" && ["codex", "claude", "cursor", "crew", "kilo", "opencode", "vibe", "freehand", "pi"].includes(id);
         return {
           id: feature,
           status,

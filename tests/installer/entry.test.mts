@@ -20,7 +20,7 @@ test("the Node installer drives its status wizard, installs skill links and pres
   const env = {
     ...process.env, HOME: home, USERPROFILE: home,
     CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, ".claude"),
-    FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
+    FREEHAND_HOME: join(home, ".freehand"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
     XDG_CONFIG_HOME: join(home, "config"), XDG_DATA_HOME: join(home, "data"),
     XDG_STATE_HOME: join(home, "state"),
   };
@@ -112,4 +112,23 @@ test("guided setup detects the active Freehand profile without the CLI on PATH",
   assert.equal(detected(), "freehand");
   mkdirSync(kit.env.FREEHAND_HOME);
   assert.equal(detected(), "freehand (detected)");
+});
+
+test("guided setup detects the active Pi profile, including a tilde path, without the CLI on PATH", (t) => {
+  const kit = installerFixture(t);
+  kit.env.PATH = "";
+  delete kit.env.PI_CODING_AGENT_DIR;
+  const detected = () => {
+    const result = kit.invoke("--status");
+    assert.equal(result.status, 0, result.stderr);
+    const { options } = JSON.parse(result.stdout) as { options: { value: string; label: string }[] };
+    return options.find(({ value }) => value === "pi")?.label;
+  };
+  assert.equal(detected(), "pi");
+  mkdirSync(join(kit.home, ".pi", "agent"), { recursive: true });
+  assert.equal(detected(), "pi (detected)");
+  kit.env.PI_CODING_AGENT_DIR = "~/other pi";
+  assert.equal(detected(), "pi");
+  mkdirSync(join(kit.home, "other pi"));
+  assert.equal(detected(), "pi (detected)");
 });

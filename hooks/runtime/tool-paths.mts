@@ -19,14 +19,14 @@ function customKiroProfile(home: string, configured: string | undefined): string
   return profile;
 }
 
-function vibeHome(home: string, value: string | undefined): string {
-  if (!value) return join(home, ".vibe");
+function profileHome(home: string, value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
   if (value === "~") return home;
   if (value.startsWith("~/") || value.startsWith(`~${sep}`)) return resolve(home + value.slice(1));
   return resolve(value);
 }
 
-export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"] as const;
+export const tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand", "pi"] as const;
 export type Tool = typeof tools[number];
 
 export function installPaths(repo: string) {
@@ -37,10 +37,11 @@ export function installPaths(repo: string) {
   const data = join(resolve(env.XDG_DATA_HOME ?? join(home, ".local", "share")), "agentkit");
   const codex = resolve(env.CODEX_HOME ?? join(home, ".codex"));
   const claude = resolve(env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
+  const vibe = profileHome(home, env.VIBE_HOME, join(home, ".vibe"));
   const toolPaths = { codex, claude, "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"),
     crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
-    opencode: join(config, "opencode"), vibe, freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand")) };
+    opencode: join(config, "opencode"), vibe, freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand")),
+    pi: profileHome(home, env.PI_CODING_AGENT_DIR, join(home, ".pi", "agent")) };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...(kiroCliProfile ? { kiroCliProfile } : {}) };
 }
