@@ -2396,7 +2396,7 @@ import { join as join10 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // .typescript-build/hooks/telemetry/contracts.mjs
-var hosts = ["claude", "codex", "cursor", "pi"];
+var hosts = ["claude", "codex", "cursor", "kiro", "pi"];
 var kinds = ["session", "turn", "skill", "skill-access", "command", "tool", "subagent", "reference-read", "subagent-reference", "plugin-version"];
 var phases = ["start", "end"];
 var outcomes = ["success", "failure"];
@@ -2531,9 +2531,9 @@ function retentionDays(db) {
   throw new Error("Telemetry retention setting is missing or invalid");
 }
 function* iterateEvents(filters = {}, stateDirectory) {
-  const env_3 = { stack: [], error: void 0, hasError: false };
+  const env_4 = { stack: [], error: void 0, hasError: false };
   try {
-    const db = __addDisposableResource(env_3, openExistingStore(stateDirectory), false);
+    const db = __addDisposableResource(env_4, openExistingStore(stateDirectory), false);
     if (!db)
       return;
     const retention = retentionDays(db);
@@ -2601,11 +2601,11 @@ function* iterateEvents(filters = {}, stateDirectory) {
         tokens: number("tokens")
       };
     }
-  } catch (e_3) {
-    env_3.error = e_3;
-    env_3.hasError = true;
+  } catch (e_4) {
+    env_4.error = e_4;
+    env_4.hasError = true;
   } finally {
-    __disposeResources(env_3);
+    __disposeResources(env_4);
   }
 }
 

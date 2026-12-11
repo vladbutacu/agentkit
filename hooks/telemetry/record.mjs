@@ -6,7 +6,7 @@ import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mjs";
 import { isDashboardCommand } from "./commands.mjs";
-import { recordCodexActivation, writeEvents } from "./store.mjs";
+import { latestTurnKey, recordCodexActivation, writeEvents } from "./store.mjs";
 import { skillNames } from "./contracts.mjs";
 const skills = new Set(skillNames);
 const commands = new Set(["engineering-mode", "telemetry", "dashboard"]);
@@ -16,6 +16,10 @@ const tools = new Map([
     ["bash", "shell"], ["powershell", "shell"], ["shell", "shell"], ["exec_command", "shell"],
     ["read", "read"], ["read_file", "read"], ["get_file_contents", "read"],
     ["write", "write"], ["edit", "write"], ["multiedit", "write"], ["apply_patch", "write"], ["delete", "write"],
+    ["fs_read", "read"], ["readfile", "read"], ["readcode", "read"],
+    ["fs_write", "write"], ["fswrite", "write"], ["fs_append", "write"], ["fsappend", "write"], ["str_replace", "write"], ["strreplace", "write"], ["delete_file", "write"], ["deletefile", "write"],
+    ["execute_bash", "shell"], ["executebash", "shell"], ["grep_search", "search"], ["grepsearch", "search"], ["file_search", "search"], ["filesearch", "search"],
+    ["list_directory", "search"], ["listdirectory", "search"], ["remote_web_search", "network"], ["web_fetch", "network"], ["invoke_sub_agent", "subagent"], ["invokesubagent", "subagent"],
     ["glob", "search"], ["grep", "search"], ["rg", "search"], ["codesearch", "search"], ["find", "search"], ["ls", "search"],
     ["websearch", "network"], ["webfetch", "network"], ["web_search", "network"], ["fetch_content", "network"],
     ["agent", "subagent"], ["task", "subagent"], ["spawn_agent", "subagent"], ["subagent", "subagent"], ["skill", "skill"],
@@ -69,6 +73,8 @@ function slashSelection(host, event) {
         const name = /^\$(?<name>(?:agentkit:)?[a-z-]+)(?=$|\s)/.exec(event.prompt)?.groups?.name;
         return namedSkill(host, name, true);
     }
+    if (host === "kiro")
+        return;
     if (host === "pi") {
         // Pi's own `/skill:name` command loads a discovered skill by name.
         const name = /^\/skill:([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
@@ -92,9 +98,14 @@ function toolCategory(value) {
 function outcomeOf(host, kind, category, event) {
     if (kind === "PostToolUseFailure")
         return event.is_interrupt === true ? undefined : "failure";
+    const result = event.tool_response;
+    // Kiro reports a shell command's status only as text in the tool response, and Analytics reads just the status.
+    if (host === "kiro") {
+        const code = category === "shell" && typeof result === "string" ? /Exit Code: (\d+)\s*$/.exec(result)?.[1] : undefined;
+        return code === undefined ? "success" : code === "0" ? "success" : "failure";
+    }
     if (host !== "codex")
         return "success";
-    const result = event.tool_response;
     if (!isRecord(result))
         return;
     if (category === "shell" && typeof result.exit_code === "number")
@@ -227,7 +238,7 @@ function ownReference(path) {
 }
 function pluginVersion(host) {
     try {
-        const directory = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", pi: ".codex-plugin" };
+        const directory = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin" };
         const manifest = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
         if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version))
             return manifest.version;
@@ -285,12 +296,12 @@ function toolActivity(host, kind, event, key, turnKey) {
     }
     return events;
 }
-function activities(host, kind, event, session) {
+function activities(host, kind, event, session, kiroTurn) {
     const operation = (value) => {
         const identifier = id(value);
         return identifier ? hash(session, identifier) : undefined;
     };
-    const turn = () => operation(host === "cursor" ? event.generation_id : event.turn_id);
+    const turn = () => kiroTurn ?? operation(host === "cursor" ? event.generation_id : event.turn_id);
     switch (kind) {
         case "SessionStart":
         case "SessionEnd":
@@ -347,7 +358,12 @@ export function recordHook(host, payload, { at = Date.now(), stateDirectory } = 
     if (!identifier)
         return;
     const session = hash(host, identifier);
-    const activity = activities(host, kind, payload, session);
+    // Kiro's hooks carry no turn or agent type. A prompt opens a turn, and later events join the latest open one.
+    const kiroTurn = host !== "kiro" ? undefined : kind === "UserPromptSubmit" ? hash(session, `prompt-${at}`)
+        : kind === "SessionStart" || kind === "SessionEnd" ? undefined : latestTurnKey(host, session, at, stateDirectory);
+    const input = host === "kiro" && payload.agent_type === undefined && payload.agent_name !== undefined
+        ? { ...payload, agent_type: payload.agent_name } : payload;
+    const activity = activities(host, kind, input, session, kiroTurn);
     if (kind === "SessionStart" || activity.some(event => event.kind === "skill" || event.kind === "reference-read")) {
         const version = pluginVersion(host);
         if (version)
@@ -374,7 +390,7 @@ async function main() {
         }
         return;
     }
-    if (host !== "claude" && host !== "codex" && host !== "cursor")
+    if (host !== "claude" && host !== "codex" && host !== "cursor" && host !== "kiro")
         return;
     try {
         const at = Date.now();

@@ -43,6 +43,42 @@ test("Kiro registers standalone user hooks and removes only its own file", (t) =
   assert.equal(existsSync(external), true);
 });
 
+test("Kiro records Analytics through its own hook file that install, reinstall and uninstall manage alone", (t) => {
+  const kit = installerFixture(t);
+  const paths = fixturePaths(kit.repo, kit.home);
+  const writer = new InstallerFiles(kit.home, kit.repo, kit.state, kit.data);
+  const folder = join(kit.home, ".kiro", "hooks");
+  const config = join(folder, "agentkit-analytics.json");
+  const external = join(folder, "my-hook.json");
+  putJson(external, { version: "v1", hooks: [{ name: "my-hook" }] });
+  syncKiroHooks(writer, paths, true);
+  const first = readFileSync(config, "utf8");
+  const file = JSON.parse(first);
+  assert.equal(file.version, "v1");
+  assert.deepEqual(file.hooks.map((hook: { trigger: string }) => hook.trigger),
+    ["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SubagentStop", "SessionEnd"]);
+  assert.ok(file.hooks.every((hook: { action: { type: string; command: string }; timeout: number }) =>
+    hook.action.type === "command" && /record\.mjs'? kiro$/.test(hook.action.command) && hook.timeout <= 5));
+  syncKiroHooks(writer, paths, true);
+  assert.equal(readFileSync(config, "utf8"), first);
+  syncKiroHooks(writer, paths, false);
+  assert.equal(existsSync(config), false);
+  assert.equal(existsSync(join(folder, "agentkit-engineering-mode.json")), false);
+  assert.equal(existsSync(external), true);
+});
+
+test("Kiro keeps an unmanaged Analytics hook file and refuses to replace it", (t) => {
+  const kit = installerFixture(t);
+  const paths = fixturePaths(kit.repo, kit.home);
+  const writer = new InstallerFiles(kit.home, kit.repo, kit.state, kit.data);
+  const config = join(kit.home, ".kiro", "hooks", "agentkit-analytics.json");
+  const foreign = { version: "v1", hooks: [{ name: "mine" }] };
+  putJson(config, foreign);
+  assert.throws(() => syncKiroHooks(writer, paths, true), /Refusing to replace/);
+  syncKiroHooks(writer, paths, false);
+  assert.deepEqual(JSON.parse(readFileSync(config, "utf8")), foreign);
+});
+
 test("Kiro hook config preserves an unrelated file at the reserved path", (t) => {
   const kit = installerFixture(t);
   const paths = fixturePaths(kit.repo, kit.home);

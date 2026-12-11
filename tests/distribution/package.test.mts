@@ -494,6 +494,7 @@ test("the operational package registers the Cursor, Kiro, and Kilo adapters and 
     [join(home, ".cursor", "hooks.json"), /engineering-mode\.mjs/],
     [join(home, ".kiro", "hooks", "agentkit-engineering-mode.json"), /kiro-mode\.mjs/],
     [join(config, "kilo", "plugin", "agentkit-engineering-mode.ts"), /hooks\/kilo\/server\.mjs/],
+    [join(home, ".kiro", "hooks", "agentkit-analytics.json"), /telemetry\/record\.mjs.* kiro/],
   ] as const;
   const cursor = registrations[0][0];
   mkdirSync(join(home, ".cursor"));

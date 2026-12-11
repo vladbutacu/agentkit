@@ -743,11 +743,11 @@ test("the dashboard accepts UTC date ranges and selects active sessions by clien
   const response = await request(`/api/overview?from=${date}&to=${date}`);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.deepEqual(result.sessionHosts, { codex: 0, claude: 1, cursor: 0, pi: 0 });
+  assert.deepEqual(result.sessionHosts, { codex: 0, claude: 1, cursor: 0, kiro: 0, pi: 0 });
   // One day is charted hour by hour.
   assert.equal(result.series.length, 24);
   assert.equal(result.seriesIntervalMs, 60 * 60_000);
-  assert.deepEqual(result.series[0].hostSessions, { codex: 0, claude: 1, cursor: 0, pi: 0 });
+  assert.deepEqual(result.series[0].hostSessions, { codex: 0, claude: 1, cursor: 0, kiro: 0, pi: 0 });
   assert.equal((await request("/api/overview?from=2026-02-31&to=2026-03-01")).status, 400);
 });
 
