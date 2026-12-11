@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.0](https://github.com/vladbutacu/agentkit/compare/v0.27.5...v0.28.0) (2026-12-11)
+
+
+### Features
+
+* add Pi installer support with pi-subagents agents ([#122](https://github.com/vladbutacu/agentkit/issues/122)) ([661502d](https://github.com/vladbutacu/agentkit/commit/661502d7cfec925b151ba5abe89447a950b17cf2))
+* load Agentkit into Pi as a native Pi package ([#124](https://github.com/vladbutacu/agentkit/issues/124)) ([aec52b9](https://github.com/vladbutacu/agentkit/commit/aec52b90a21c6c83c048bc69a4c6c9f7a1e068f0))
+
 ## [0.27.5](https://github.com/vladbutacu/agentkit/compare/v0.27.4...v0.27.5) (2026-12-10)
 
 
