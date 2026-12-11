@@ -37,7 +37,7 @@ const lifetime = 2 * 60 * 1_000;
 const plans = new Map<string, StoredPlan>();
 const names: Record<Tool, string> = {
   codex: "Codex", claude: "Claude Code", cursor: "Cursor", crew: "Kiro Crew",
-  "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", kilo: "Kilo", opencode: "OpenCode", vibe: "Vibe", freehand: "Freehand",
+  "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", kilo: "Kilo", opencode: "OpenCode", vibe: "Vibe", freehand: "Freehand", pi: "Pi",
 };
 
 function enrolledTools(context: ControlReleaseContext) {

@@ -96,16 +96,16 @@ function customKiroProfile(home, configured) {
     return void 0;
   return profile;
 }
-function vibeHome(home, value) {
+function profileHome(home, value, fallback) {
   if (!value)
-    return join(home, ".vibe");
+    return fallback;
   if (value === "~")
     return home;
   if (value.startsWith("~/") || value.startsWith(`~${sep}`))
     return resolve(home + value.slice(1));
   return resolve(value);
 }
-var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand"];
+var tools = ["codex", "claude", "kiro-ide", "kiro-cli", "crew", "cursor", "kilo", "opencode", "vibe", "freehand", "pi"];
 function installPaths(repo) {
   const home = homedir();
   const env = process.env;
@@ -114,7 +114,7 @@ function installPaths(repo) {
   const data = join(resolve(env.XDG_DATA_HOME ?? join(home, ".local", "share")), "agentkit");
   const codex = resolve(env.CODEX_HOME ?? join(home, ".codex"));
   const claude = resolve(env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"));
-  const vibe = vibeHome(home, env.VIBE_HOME);
+  const vibe = profileHome(home, env.VIBE_HOME, join(home, ".vibe"));
   const toolPaths = {
     codex,
     claude,
@@ -125,7 +125,8 @@ function installPaths(repo) {
     kilo: join(home, ".kilo"),
     opencode: join(config, "opencode"),
     vibe,
-    freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand"))
+    freehand: resolve(env.FREEHAND_HOME || join(home, ".freehand")),
+    pi: profileHome(home, env.PI_CODING_AGENT_DIR, join(home, ".pi", "agent"))
   };
   const kiroCliProfile = customKiroProfile(home, env.KIRO_HOME);
   return { repo, home, config, state, data, tools: toolPaths, ...kiroCliProfile ? { kiroCliProfile } : {} };
@@ -342,7 +343,7 @@ function actionRevision(paths, choice) {
 function vaultRevision(paths, choice) {
   const home = paths.tools[choice.tool];
   const stateFiles = ["installation.json", "delivery.json", "plugins.json", "vault-profiles.json", "dream.json", "dream-schedule.json", "dream-runner.json"];
-  const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"] : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"] : choice.tool === "vibe" || choice.tool === "freehand" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
+  const hostFiles = choice.tool === "codex" ? ["config.toml", "AGENTS.md"] : choice.tool === "claude" ? ["settings.json", "CLAUDE.md"] : choice.tool === "vibe" || choice.tool === "freehand" || choice.tool === "pi" ? ["AGENTS.md"] : choice.tool === "crew" ? ["config.json"] : [];
   const watched = [
     join5(paths.repo, ".codex-plugin", "plugin.json"),
     ...stateFiles.map((name) => join5(paths.state, name)),
@@ -472,7 +473,7 @@ function createInstallerPlan(context, choice) {
   }
   const warnings = choice.tool === "kiro-cli" || choice.tool === "kiro-ide" ? ["Kiro CLI and Kiro IDE discover Agentkit skills from the same directory. This change can affect both."] : void 0;
   if (choice.action === "remove") {
-    if (choice.tool === "codex" || choice.tool === "claude" || choice.tool === "cursor" || choice.tool === "crew" || choice.tool === "kilo" || choice.tool === "opencode" || choice.tool === "vibe" || choice.tool === "freehand") {
+    if (choice.tool === "codex" || choice.tool === "claude" || choice.tool === "cursor" || choice.tool === "crew" || choice.tool === "kilo" || choice.tool === "opencode" || choice.tool === "vibe" || choice.tool === "freehand" || choice.tool === "pi") {
       context.removalSafe?.(choice.tool);
     }
   }

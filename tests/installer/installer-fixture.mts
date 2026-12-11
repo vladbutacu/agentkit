@@ -61,7 +61,7 @@ export function installerFixture(t: TestContext) {
   const env: NodeJS.ProcessEnv = isolatedGitEnvironment(join(home, "git", "config"), {
     ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude,
     XDG_CONFIG_HOME: config, XDG_STATE_HOME: dirname(state), XDG_DATA_HOME: dirname(data),
-    FREEHAND_HOME: join(home, ".freehand"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
+    FREEHAND_HOME: join(home, ".freehand"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
     GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0",
   });
   delete env.KIRO_HOME;

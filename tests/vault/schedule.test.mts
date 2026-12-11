@@ -28,7 +28,7 @@ function fixture(t: TestContext, dryRun = false) {
   const repo = join(home, 'checkout $active %example');
   const tools = { claude, codex, crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
     "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"), opencode: join(config, "opencode"),
-    freehand: join(home, "custom Freehand profile"), vibe: join(home, "custom Vibe profile") };
+    freehand: join(home, "custom Freehand profile"), vibe: join(home, "custom Vibe profile"), pi: join(home, "custom Pi profile") };
   const paths: InstallPaths = { repo, home, config, state, data, tools };
   const files = new InstallerFiles(home, repo, state, data, dryRun);
   const calls: string[][] = [];

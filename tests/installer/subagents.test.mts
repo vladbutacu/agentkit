@@ -87,3 +87,17 @@ test("the web researcher has web tools without local repository tools", () => {
   const scout = parseAgent(fileURLToPath(new URL("../../agents/scout.md", import.meta.url)));
   assert.doesNotMatch(renderAgent("codex", scout), /shell_tool\s*=\s*false/);
 });
+
+test("Pi agents use pi-subagents tool names and keep read-only agents read-only", () => {
+  const load = (name: string) => parseAgent(fileURLToPath(new URL(`../../agents/${name}.md`, import.meta.url)));
+  const scout = renderAgent("pi", load("scout"));
+  assert.match(scout, /^---\nname: scout\n/);
+  assert.match(scout, /\ntools: read, find, ls, grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nacceptanceRole: read-only\n---\n/);
+  assert.match(renderAgent("pi", load("blind-reviewer")), /\ntools: read, find, ls, grep\n[\s\S]*acceptanceRole: read-only\n/);
+  const implementer = renderAgent("pi", load("implementer"));
+  assert.match(implementer, /\ntools: read, find, ls, grep, edit, write, bash\n[\s\S]*acceptanceRole: writer\n/);
+  const researcher = renderAgent("pi", load("web-researcher"));
+  assert.match(researcher, /\ntools: web_search, fetch_content\n[\s\S]*acceptanceRole: read-only\nasync: true\n---\n/);
+  for (const text of [scout, researcher]) assert.doesNotMatch(text, /\b(edit|write|bash|Read|Glob|Grep)\b,|tools: .*\b(edit|write|bash)\b/);
+  assert.doesNotMatch(scout, /async:/);
+});
