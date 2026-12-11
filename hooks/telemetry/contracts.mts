@@ -1,5 +1,5 @@
 export const skillNames = ["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "repo-ops", "vault", "writing"] as const;
-export const hosts = ["claude", "codex", "cursor", "kiro", "pi"] as const;
+export const hosts = ["claude", "codex", "cursor", "kiro", "pi", "opencode", "kilo"] as const;
 export const kinds = ["session", "turn", "skill", "skill-access", "command", "tool", "subagent", "reference-read", "subagent-reference", "plugin-version"] as const;
 export const phases = ["start", "end"] as const;
 export const outcomes = ["success", "failure"] as const;

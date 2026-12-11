@@ -68,7 +68,9 @@ function namedSkill(host: Host, value: unknown, allowLinked: boolean): string | 
   }
   if (!allowLinked || !skills.has(value)) return;
   const hostDirectory = host === "claude" ? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")
-    : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex") : join(homedir(), ".cursor");
+    : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex")
+    : host === "opencode" ? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode")
+    : host === "kilo" ? join(homedir(), ".kilo") : join(homedir(), ".cursor");
   return ownSkillFile(join(hostDirectory, "skills", value, "SKILL.md")) === value ? value : undefined;
 }
 
@@ -223,7 +225,7 @@ function ownReference(path: string | undefined): string | undefined {
 
 function pluginVersion(host: Host): string | undefined {
   try {
-    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin" };
+    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin" };
     const manifest: unknown = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
     if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version)) return manifest.version;
   } catch {
@@ -247,9 +249,10 @@ function toolActivity(host: Host, kind: string, event: Input, key?: string, turn
   const outcome = outcomeOf(host, kind, name, event);
   const events: Activity[] = [{ kind: "tool", phase: "end", name, key, outcome, durationMs: reportedDuration(event) }];
   if (kind === "PostToolUse" && outcome !== "failure") {
-    const nameFromTool = host === "claude" && name === "skill" && isRecord(event.tool_input)
-      ? namedSkill(host, event.tool_input.skill, true) : undefined;
-    if (nameFromTool) events.push({ kind: "skill", phase: "start", name: nameFromTool, key, origin: "agent" });
+    // OpenCode and Kilo load a skill in-process through their `skill` tool, so the tool call is the only evidence.
+    const nameFromTool = (host === "claude" || host === "kilo" || host === "opencode") && name === "skill" && isRecord(event.tool_input)
+      ? namedSkill(host, event.tool_input.skill ?? event.tool_input.name ?? event.tool_input.id, true) : undefined;
+    if (nameFromTool) events.push({ kind: "skill", phase: "start", name: nameFromTool, key: host !== "claude" && turnKey ? `${turnKey}:${nameFromTool}` : key, origin: "agent" });
     const seen = new Set<string>();
     for (const path of readPaths(event, name)) {
       const reference = ownReference(path);
@@ -305,6 +308,12 @@ function activities(host: Host, kind: string, event: Input, session: string, kir
       if (name) return [{ kind: "skill", phase: "start", name, origin: "manual" }];
       const command = /^agentkit:([a-z-]+)$/.exec(event.command_name)?.[1];
       return command && commands.has(command) ? [{ kind: "command", name: command }] : [];
+    }
+    case "SkillActivated": {
+      // A host's own skill-activation event; the key matches a direct read, so one turn counts each skill once.
+      const name = namedSkill(host, event.skill, true);
+      const key = turn();
+      return name ? [{ kind: "skill", phase: "start", name, key: key && `${key}:${name}`, origin: "agent" }] : [];
     }
     case "Stop":
     case "StopFailure":
