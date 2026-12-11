@@ -122,7 +122,7 @@ test("the staged plugin runs outside the development checkout with only operatio
     { source: "local", path: "./" });
   assert.deepEqual(JSON.parse(readFileSync(join(destination, "package.json"), "utf8")), {
     name: "agentkit", private: true,
-    pi: { skills: ["./skills"], extensions: [], prompts: [], themes: [] },
+    pi: { skills: ["./skills"], extensions: ["./hooks/pi/extension.mjs"], prompts: [], themes: [] },
     "pi-subagents": { agents: ["./hooks/runtime/profiles/pi/agents"] },
   });
   for (const agent of ["blind-reviewer", "implementer", "scout", "web-researcher"]) {

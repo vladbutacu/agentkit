@@ -14,6 +14,7 @@ export const runtimeArtifacts: readonly (readonly [string, string, boolean?, str
   ["hooks/engineering/mode-policy.mjs", "hooks/engineering/mode-policy.mjs"],
   ["hooks/engineering/kiro-mode.mjs", "hooks/engineering/kiro-mode.mjs"],
   ["hooks/kilo/server.mjs", "hooks/kilo/server.mjs"],
+  ["hooks/pi/extension.mjs", "hooks/pi/extension.mjs"],
   ["hooks/telemetry/store.mjs", "hooks/telemetry/store.mjs"],
   ["hooks/telemetry/contracts.mjs", "hooks/telemetry/contracts.mjs"],
   ["hooks/telemetry/inventory.mjs", "hooks/telemetry/inventory.mjs", true, ["./store.mjs", "../runtime/value.mjs"]],

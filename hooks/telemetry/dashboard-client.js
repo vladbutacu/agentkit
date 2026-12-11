@@ -45,7 +45,7 @@ const dialog = (id) => /** @type {HTMLDialogElement} */ (byId(id));
 /** @param {string} id */
 const button = (id) => /** @type {HTMLButtonElement} */ (byId(id));
 /** @type {Record<Host, string>} */
-const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor" };
+const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", pi: "Pi" };
 /** @type {Partial<Record<DashboardEvent["kind"], string>>} */
 const kinds = { skill: "Skill use", "skill-access": "Skill file read", command: "Command", subagent: "Subagent start", "reference-read": "Reference read", "subagent-reference": "Subagent reference read", "plugin-version": "Plugin version" };
 /** @type {Record<string, string>} */

@@ -224,7 +224,7 @@ const chartDate = new Intl.DateTimeFormat(undefined, { month: "2-digit", day: "2
 const chartHour = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const svgNamespace = "http://www.w3.org/2000/svg";
-const clientNames = { claude: "Claude Code", cursor: "Cursor", codex: "Codex" };
+const clientNames = { claude: "Claude Code", cursor: "Cursor", codex: "Codex", pi: "Pi" };
 
 /** @typedef {{name:string, color:string, values:number[]}} GraphSeries */
 

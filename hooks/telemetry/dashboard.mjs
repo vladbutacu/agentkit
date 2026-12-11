@@ -13,7 +13,8 @@ import { dashboardInstallationStateDirectory, dashboardServiceDirectory, request
 import { readInstallationInventory } from "./inventory.mjs";
 import { readCodexHookTrust } from "./codex-hooks.mjs";
 import { readClients, readReviews, saveReview, iterateEvents, readRetention, setRetention } from "./store.mjs";
-import { skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
+import { hosts, skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
+const emptyHostCounts = () => Object.fromEntries(hosts.map(host => [host, 0]));
 const day = 86_400_000;
 const hour = 3_600_000;
 const idleTimeout = 5 * 60_000;
@@ -144,7 +145,7 @@ function summarize(events, filter, reviews, catalog) {
         const series = [];
         const heatmap = [];
         for (let at = initial; at <= seriesEnd; at += seriesIntervalMs)
-            series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: { codex: 0, claude: 0, cursor: 0 }, routeStarts: 0, routed: 0 });
+            series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: emptyHostCounts(), routeStarts: 0, routed: 0 });
         for (let at = initial; at < today + day; at += heatmapIntervalMs) {
             heatmap.push({ at, bands: [0, 0, 0, 0, 0, 0] });
         }
@@ -355,7 +356,7 @@ function summarize(events, filter, reviews, catalog) {
         if (!filter.skill || matchingSkillSessions.has(key))
             versions.set(version, (versions.get(version) ?? 0) + 1);
     }
-    const sessionHosts = { codex: 0, claude: 0, cursor: 0 };
+    const sessionHosts = emptyHostCounts();
     for (const [key, session] of sessions)
         if (activeSessions.has(key))
             sessionHosts[session.host]++;

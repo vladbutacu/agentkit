@@ -2762,7 +2762,7 @@ import { join as join11 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // .typescript-build/hooks/telemetry/contracts.mjs
-var hosts = ["claude", "codex", "cursor"];
+var hosts = ["claude", "codex", "cursor", "pi"];
 var kinds = ["session", "turn", "skill", "skill-access", "command", "tool", "subagent", "reference-read", "subagent-reference", "plugin-version"];
 var phases = ["start", "end"];
 var outcomes = ["success", "failure"];

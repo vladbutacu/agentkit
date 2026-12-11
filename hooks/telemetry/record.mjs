@@ -16,9 +16,9 @@ const tools = new Map([
     ["bash", "shell"], ["powershell", "shell"], ["shell", "shell"], ["exec_command", "shell"],
     ["read", "read"], ["read_file", "read"], ["get_file_contents", "read"],
     ["write", "write"], ["edit", "write"], ["multiedit", "write"], ["apply_patch", "write"], ["delete", "write"],
-    ["glob", "search"], ["grep", "search"], ["rg", "search"], ["codesearch", "search"],
-    ["websearch", "network"], ["webfetch", "network"], ["web_search", "network"],
-    ["agent", "subagent"], ["task", "subagent"], ["spawn_agent", "subagent"], ["skill", "skill"],
+    ["glob", "search"], ["grep", "search"], ["rg", "search"], ["codesearch", "search"], ["find", "search"], ["ls", "search"],
+    ["websearch", "network"], ["webfetch", "network"], ["web_search", "network"], ["fetch_content", "network"],
+    ["agent", "subagent"], ["task", "subagent"], ["spawn_agent", "subagent"], ["subagent", "subagent"], ["skill", "skill"],
 ]);
 const cursorKinds = new Map([
     ["sessionStart", "SessionStart"], ["sessionEnd", "SessionEnd"], ["beforeSubmitPrompt", "UserPromptSubmit"],
@@ -68,6 +68,11 @@ function slashSelection(host, event) {
     if (host === "codex") {
         const name = /^\$(?<name>(?:agentkit:)?[a-z-]+)(?=$|\s)/.exec(event.prompt)?.groups?.name;
         return namedSkill(host, name, true);
+    }
+    if (host === "pi") {
+        // Pi's own `/skill:name` command loads a discovered skill by name.
+        const name = /^\/skill:([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
+        return name && skills.has(name) ? name : undefined;
     }
     if (host === "cursor") {
         const name = /^\/([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
@@ -222,7 +227,7 @@ function ownReference(path) {
 }
 function pluginVersion(host) {
     try {
-        const directory = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin" };
+        const directory = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", pi: ".codex-plugin" };
         const manifest = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
         if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version))
             return manifest.version;

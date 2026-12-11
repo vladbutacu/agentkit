@@ -13,7 +13,9 @@ import { dashboardInstallationStateDirectory, dashboardServiceDirectory, request
 import { readInstallationInventory } from "./inventory.mts";
 import { readCodexHookTrust, type CodexHookTrust } from "./codex-hooks.mts";
 import { readClients, readReviews, saveReview, iterateEvents, readRetention, setRetention } from "./store.mts";
-import { skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp, type ActivityBucket, type Action, type Host, type OverviewResponse, type RetentionSettings, type SessionResponse, type SessionSummary, type SkillOrigins, type TelemetryEvent } from "./contracts.mts";
+import { hosts, skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp, type ActivityBucket, type Action, type Host, type OverviewResponse, type RetentionSettings, type SessionResponse, type SessionSummary, type SkillOrigins, type TelemetryEvent } from "./contracts.mts";
+
+const emptyHostCounts = () => Object.fromEntries(hosts.map(host => [host, 0])) as Record<Host, number>;
 
 const day = 86_400_000;
 const hour = 3_600_000;
@@ -138,7 +140,7 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter, reviews: Re
     const heatmapIntervalMs = hourly ? hour : filter.sevenDayRange ? 6 * 60 * 60_000 : intervalDays * day;
     const series: Chart["series"] = [];
     const heatmap: Chart["heatmap"] = [];
-    for (let at = initial; at <= seriesEnd; at += seriesIntervalMs) series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: {codex: 0, claude: 0, cursor: 0}, routeStarts: 0, routed: 0 });
+    for (let at = initial; at <= seriesEnd; at += seriesIntervalMs) series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: emptyHostCounts(), routeStarts: 0, routed: 0 });
     for (let at = initial; at < today + day; at += heatmapIntervalMs) {
       heatmap.push({ at, bands: [0, 0, 0, 0, 0, 0] });
     }
@@ -329,7 +331,7 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter, reviews: Re
   for (const [key, version] of sessionVersions) {
     if (!filter.skill || matchingSkillSessions.has(key)) versions.set(version, (versions.get(version) ?? 0) + 1);
   }
-  const sessionHosts = { codex: 0, claude: 0, cursor: 0 };
+  const sessionHosts = emptyHostCounts();
   for (const [key, session] of sessions) if (activeSessions.has(key)) sessionHosts[session.host]++;
   return { sessionHosts, routing: [...routing.values()], references: entries(referenceCounts),
     subagentReads: entries(subagentCounts), versions: entries(versions), invokingSessions: recent.filter(session => session.calls > 0).length,
