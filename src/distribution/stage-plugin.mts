@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cleanupAfterFailure, errorText } from "../../hooks/runtime/value.mts";
 import { pluginFiles } from "./plugin-files.mjs";
@@ -49,6 +49,11 @@ function stagePlugin(destination: string) {
     }
     writeFileSync(join(destination, "Makefile"), makefile);
     writeFileSync(join(destination, ".agentkit-package"), "agentkit\n");
+    // Pi loads the package root as a Pi package; ship only its resource declarations, not the development manifest.
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    writeFileSync(join(destination, "package.json"), `${JSON.stringify({
+      name: "agentkit", private: true, pi: manifest.pi, "pi-subagents": manifest["pi-subagents"],
+    }, null, 2)}\n`);
     writeFileSync(join(destination, "hooks/band/evals-enabled.ts"), "export const showEvals = false\n");
     validateRelativeRuntimeImports(destination, [...pluginFiles, "hooks/band/evals-enabled.ts"]);
   } catch (error) {

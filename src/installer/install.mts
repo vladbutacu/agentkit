@@ -203,7 +203,8 @@ async function install(
     syncOpenCode(writer, paths, upstreams);
   }
   for (const tool of ["vibe", "freehand", "pi"] as const) {
-    if (deliveryTools.has(tool)) writer.syncManagedTargets(join(paths.tools[tool], "skills"), { ...ownSkillsFor(tool), ...allPluginSkills });
+    const base = modes[tool] === "plugin" ? featureSkillsFor(tool) : ownSkillsFor(tool);
+    if (deliveryTools.has(tool)) writer.syncManagedTargets(join(paths.tools[tool], "skills"), { ...base, ...allPluginSkills });
   }
   if (!answers.scoped) writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {

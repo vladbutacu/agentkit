@@ -5,6 +5,19 @@
   "engines": {
     "node": ">=26.13.1 <27"
   },
+  "pi": {
+    "skills": [
+      "./skills"
+    ],
+    "extensions": [],
+    "prompts": [],
+    "themes": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./hooks/runtime/profiles/pi/agents"
+    ]
+  },
   "scripts": {
     "build": "tsc",
     "build:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs --write",

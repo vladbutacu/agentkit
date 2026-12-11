@@ -7,11 +7,12 @@ import { isRecord } from "../../hooks/runtime/value.mts";
 import { executable } from "../../hooks/runtime/process.mts";
 import { sharedReaders, type InstallPaths, type Tool } from "./paths.mts";
 import { cursorPluginPresent, ownsCursorPlugin, reconcileCursorPlugin, removeCursorPlugin } from "./hosts/cursor/installation.mts";
+import { piPackageRegistered, reconcilePiPackage, removePiPackage } from "./hosts/pi/installation.mts";
 
 export type Delivery = "plugin" | "links";
 export type Preference = "native" | "links";
 
-const nativeChannels = new Set<Tool>(["claude", "codex", "cursor"]);
+const nativeChannels = new Set<Tool>(["claude", "codex", "cursor", "pi"]);
 const marketplace = "agentkit";
 const corePlugin = "agentkit@agentkit";
 
@@ -61,6 +62,7 @@ function packageSource(path: string): string | undefined {
 
 function removeNative(writer: InstallerFiles, paths: InstallPaths, tool: Tool, repository?: string): boolean {
   if (tool === "cursor") return removeCursorPlugin(writer, paths, repository);
+  if (tool === "pi") return removePiPackage(writer, paths);
   if (tool !== "claude" && tool !== "codex") return false;
   const installed = enabledNativePlugins(writer, paths, tool, marketplace);
   const ownership = agentkitMarketplaceOwnership(writer, paths, tool);
@@ -90,6 +92,7 @@ function reconcileTool(writer: InstallerFiles, paths: InstallPaths, tool: Tool, 
     const external = tool === "codex" || tool === "claude"
       ? enabledNativePlugins(writer, paths, tool, marketplace)?.some((id) =>
         savedMode !== "plugin" || id !== corePlugin || agentkitMarketplaceOwnership(writer, paths, tool) !== "owned")
+      : tool === "pi" ? savedMode !== "plugin" && piPackageRegistered(paths)
       : existingCursor && savedMode !== "plugin";
     if (external) throw new Error(`Disable the existing Agentkit plugin in ${tool} before installing linked skills.`);
     if (savedMode === "plugin" && !removeNative(writer, paths, tool, repository)) {
@@ -119,6 +122,11 @@ function reconcileTool(writer: InstallerFiles, paths: InstallPaths, tool: Tool, 
     const installed = reconcileCursorPlugin(writer, paths, repository, existingCursor, refreshNative);
     if (strictNative && wanted === "native" && !installed) throw new Error("Native Agentkit delivery could not be verified for Cursor.");
     return installed ? "plugin" : savedMode ?? "links";
+  }
+  if (tool === "pi") {
+    const installed = reconcilePiPackage(writer, paths);
+    if (strictNative && wanted === "native" && !installed) throw new Error("Native Agentkit delivery could not be verified for Pi.");
+    return installed ? "plugin" : "links";
   }
   return savedMode ?? "links";
 }

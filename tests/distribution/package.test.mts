@@ -108,7 +108,7 @@ test("the staged plugin runs outside the development checkout with only operatio
   assert.equal(installerHelp.status, 0, installerHelp.stderr);
   assert.match(installerHelp.stdout, /^Options:/m);
   for (const name of [
-    ".git", "AGENTS.md", "commands/evals.md", "evals", "node_modules", "package.json",
+    ".git", "AGENTS.md", "commands/evals.md", "evals", "node_modules",
     "package-lock.json", "scripts/test_install.py", "skills/design/scripts/to-tickets/validate-tickets.mts",
     "skills/design/scripts/to-tickets/validate_tickets.py", "src", "tests", "tsconfig.json",
   ]) {
@@ -120,6 +120,14 @@ test("the staged plugin runs outside the development checkout with only operatio
   assert.equal(band.showEvals, false);
   assert.deepEqual(JSON.parse(readFileSync(join(destination, ".agents/plugins/marketplace.json"), "utf8")).plugins[0].source,
     { source: "local", path: "./" });
+  assert.deepEqual(JSON.parse(readFileSync(join(destination, "package.json"), "utf8")), {
+    name: "agentkit", private: true,
+    pi: { skills: ["./skills"], extensions: [], prompts: [], themes: [] },
+    "pi-subagents": { agents: ["./hooks/runtime/profiles/pi/agents"] },
+  });
+  for (const agent of ["blind-reviewer", "implementer", "scout", "web-researcher"]) {
+    assert.ok(files.includes(`hooks/runtime/profiles/pi/agents/${agent}.md`), agent);
+  }
   const makefile = readFileSync(join(destination, "Makefile"), "utf8");
   assert.match(makefile, /^update:/m);
   assert.match(makefile, /^uninstall:/m);
