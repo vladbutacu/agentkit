@@ -51,7 +51,7 @@ Integrations shows which tools Control detects and which have Agentkit set up.
 - [Scout](agents/scout.md) finds and summarizes evidence in local files.
 - [Web researcher](agents/web-researcher.md) researches public sources and cites them.
 
-Pi runs the subagents through the [pi-subagents](https://github.com/nicobailon/pi-subagents) package, and the web researcher also needs [pi-web-access](https://github.com/nicobailon/pi-web-access). Agentkit writes them to the `agents` folder of the Pi profile that `PI_CODING_AGENT_DIR` names, `~/.pi/agent` by default.
+Pi loads Agentkit as a Pi package when `pi` is on PATH, and gets skill and agent links otherwise. Pi runs the subagents through the [pi-subagents](https://github.com/nicobailon/pi-subagents) package, and the web researcher also needs [pi-web-access](https://github.com/nicobailon/pi-web-access). Set `PI_CODING_AGENT_DIR` to the same profile for installation, updates and removal.
 
 ## Runtime and optional features
 

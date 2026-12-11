@@ -134,7 +134,7 @@ export function syncAgents(
     const { path: folder } = destination;
     const suffix = tool === "codex" || tool === "vibe" ? ".toml" : ".md";
     scans.set(folder, { suffix, root: destination.root });
-    if ((tool === "claude" || tool === "cursor") && modes[tool] === "plugin") continue;
+    if ((tool === "claude" || tool === "cursor" || tool === "pi") && modes[tool] === "plugin") continue;
     for (const agent of agents) {
       if (tool === "vibe" && ["scout", "web-researcher"].includes(agent.name)) continue;
       wanted.set(join(folder, agent.name + suffix), {

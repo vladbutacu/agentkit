@@ -44,6 +44,10 @@ export const pluginFiles = [
   "hooks/runtime/plugins/manifest.json",
   "hooks/runtime/plugins/manifest.schema.json",
   "hooks/runtime/profiles/codex/agentkit-implementer.config.toml",
+  "hooks/runtime/profiles/pi/agents/blind-reviewer.md",
+  "hooks/runtime/profiles/pi/agents/implementer.md",
+  "hooks/runtime/profiles/pi/agents/scout.md",
+  "hooks/runtime/profiles/pi/agents/web-researcher.md",
 
   // Skills, instructions and host commands
   "agents/blind-reviewer.md",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "smol-toml";
@@ -472,4 +472,50 @@ test("Pi receives linked skills, global rules and subagents without changing per
   assert.equal(readFileSync(rules, "utf8").match(/agentkit:begin/g)?.length, 1);
   assertSuccess(kit.invoke("--uninstall"));
   assert.deepEqual(snapshot(profile), before);
+});
+
+test("Pi loads Agentkit as a native package and falls back to links without the CLI", { skip: process.platform === "win32" }, (t) => {
+  const kit = installerFixture(t);
+  const profile = join(kit.root, "native Pi");
+  kit.env.PI_CODING_AGENT_DIR = profile;
+  putJson(join(kit.repo, "package.json"), { name: "agentkit", pi: { skills: ["./skills"] } });
+  put(join(kit.repo, "agents", "scout.md"), "---\nname: scout\ndescription: Reads for the caller\ntools: Read\nreadonly: true\n---\n\nScout body.\n");
+  const settings = join(profile, "settings.json");
+  putJson(settings, { packages: ["npm:pi-subagents@0.90.0"] });
+  const bin = join(kit.root, "pi-bin");
+  const calls = join(kit.root, "pi-calls.log");
+  put(join(bin, "pi"), `#!${process.execPath}
+const fs = require("node:fs");
+const [action, source] = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(calls)}, action + " " + source + "\\n");
+const file = require("node:path").join(process.env.PI_CODING_AGENT_DIR, "settings.json");
+const data = JSON.parse(fs.readFileSync(file, "utf8"));
+data.packages = action === "install" ? [...data.packages, source] : data.packages.filter((entry) => entry !== source);
+fs.writeFileSync(file, JSON.stringify(data));
+`);
+  chmodSync(join(bin, "pi"), 0o755);
+  const path = kit.env.PATH ?? "";
+  kit.env.PATH = `${bin}:${path}`;
+  const flags = ["--tools", "pi", "--plugins", "none", "--delivery", "native", "--instructions", "append"];
+  const root = realpathSync(kit.repo);
+  const first = kit.invoke(...flags);
+  assertSuccess(first);
+  assertSuccess(kit.invoke(...flags));
+  assert.equal(readFileSync(calls, "utf8"), `install ${root}\n`);
+  assert.deepEqual(readJson(settings).packages, ["npm:pi-subagents@0.90.0", root]);
+  assert.deepEqual(readJson(join(kit.state, "delivery.json")).resolved, { pi: "plugin" });
+  assert.equal(existsSync(join(profile, "skills", "example")), false);
+  assert.equal(existsSync(join(profile, "agents", "scout.md")), false);
+  assert.match(readFileSync(join(profile, "AGENTS.md"), "utf8"), /Shared instructions/);
+  assertSuccess(kit.invoke("--uninstall"));
+  assert.equal(readFileSync(calls, "utf8"), `install ${root}\nremove ${root}\n`);
+  assert.deepEqual(readJson(settings).packages, ["npm:pi-subagents@0.90.0"]);
+
+  kit.env.PATH = path.split(":").filter((entry) => !existsSync(join(entry, "pi"))).join(":");
+  const fallback = kit.invoke(...flags);
+  assertSuccess(fallback);
+  assert.match(fallback.stdout, /put the pi CLI on PATH/);
+  assert.deepEqual(readJson(join(kit.state, "delivery.json")).resolved, { pi: "links" });
+  assert.ok(lstatSync(join(profile, "skills", "example")).isSymbolicLink());
+  assert.ok(existsSync(join(profile, "agents", "scout.md")));
 });

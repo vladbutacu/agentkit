@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,4 +100,16 @@ test("Pi agents use pi-subagents tool names and keep read-only agents read-only"
   assert.match(researcher, /\ntools: web_search, fetch_content\n[\s\S]*acceptanceRole: read-only\nasync: true\n---\n/);
   for (const text of [scout, researcher]) assert.doesNotMatch(text, /\b(edit|write|bash|Read|Glob|Grep)\b,|tools: .*\b(edit|write|bash)\b/);
   assert.doesNotMatch(scout, /async:/);
+});
+
+test("the shipped Pi package agents match the Pi renderer", () => {
+  const sources = fileURLToPath(new URL("../../agents/", import.meta.url));
+  const shipped = fileURLToPath(new URL("../../hooks/runtime/profiles/pi/agents/", import.meta.url));
+  const names = readdirSync(sources).filter((name) => name.endsWith(".md")).sort();
+  assert.deepEqual(readdirSync(shipped).sort(), names);
+  for (const name of names) {
+    // Windows checkouts may convert the committed copies to CRLF.
+    assert.equal(readFileSync(join(shipped, name), "utf8").replaceAll("\r\n", "\n"), renderAgent("pi", parseAgent(join(sources, name))),
+      `Regenerate hooks/runtime/profiles/pi/agents/${name} from agents/${name}`);
+  }
 });
