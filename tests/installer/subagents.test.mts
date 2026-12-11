@@ -108,7 +108,8 @@ test("the shipped Pi package agents match the Pi renderer", () => {
   const names = readdirSync(sources).filter((name) => name.endsWith(".md")).sort();
   assert.deepEqual(readdirSync(shipped).sort(), names);
   for (const name of names) {
-    assert.equal(readFileSync(join(shipped, name), "utf8"), renderAgent("pi", parseAgent(join(sources, name))),
+    // Windows checkouts may convert the committed copies to CRLF.
+    assert.equal(readFileSync(join(shipped, name), "utf8").replaceAll("\r\n", "\n"), renderAgent("pi", parseAgent(join(sources, name))),
       `Regenerate hooks/runtime/profiles/pi/agents/${name} from agents/${name}`);
   }
 });
