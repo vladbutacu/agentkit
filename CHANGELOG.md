@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.5](https://github.com/vladbutacu/agentkit/compare/v0.27.4...v0.27.5) (2026-12-10)
+
+
+### Bug Fixes
+
+* warn when Codex skips untrusted Agentkit hooks ([#120](https://github.com/vladbutacu/agentkit/issues/120)) ([f777f2a](https://github.com/vladbutacu/agentkit/commit/f777f2a21d7a6b60b8bf7defee7fad30bdb8fa61))
+
 ## [0.27.4](https://github.com/vladbutacu/agentkit/compare/v0.27.3...v0.27.4) (2026-12-09)
 
 
