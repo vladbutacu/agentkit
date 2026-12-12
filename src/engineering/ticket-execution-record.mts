@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { isRecord } from "../../hooks/runtime/value.mjs";
+import { isRecord } from "../../hooks/runtime/value.mts";
 import { withCleanup, type SynchronousCallback } from "../../hooks/runtime/value.mts";
 
 const wait = new Int32Array(new SharedArrayBuffer(4));

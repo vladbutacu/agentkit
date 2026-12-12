@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 export const repoOps = new URL("../../skills/repo-ops/", import.meta.url);
 export const gitlabOnly = ["GitLab", "GITLAB_TOKEN", "/-/issues"];
-const renderer = fileURLToPath(new URL("scripts/render-template.mjs", repoOps));
+const renderer = fileURLToPath(new URL("scripts/render-template.mts", repoOps));
 const hostKeys = new Set(["GIT_HOST_NAME", "GIT_TOKEN_VAR", "GIT_TOKEN_HINT", "ISSUES_SUFFIX"]);
 
 export function withFolder<T>(run: (folder: string) => T): T {

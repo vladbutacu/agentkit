@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const renderer = fileURLToPath(new URL("../../skills/repo-ops/scripts/render-template.mjs", import.meta.url));
+const renderer = fileURLToPath(new URL("../../skills/repo-ops/scripts/render-template.mts", import.meta.url));
 
 function run(...args: string[]) {
   return spawnSync(process.execPath, [renderer, ...args], { encoding: "utf8" });
@@ -101,7 +101,7 @@ test("reads CRLF and lone CR templates and substitutes values verbatim", (t) => 
   mkdirSync(templates, { recursive: true });
   const installed = join(scripts, "render-template.mjs");
   const output = join(directory, "Makefile");
-  copyFileSync(renderer, installed);
+  copyFileSync(renderer.replace(/\.mts$/, ".mjs"), installed); // the generated bundle is what a skill install copies
   writeFileSync(join(templates, "synthetic.mk"), "first\r\nsecond = {{VALUE}}\rthird\n");
 
   const result = spawnSync(process.execPath, [
@@ -110,4 +110,57 @@ test("reads CRLF and lone CR templates and substitutes values verbatim", (t) => 
 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(output, "utf8"), ["first", "second = y $(z) {{Q}} = a", "next", "third", ""].join(EOL));
+});
+
+const sources = await import("../../skills/repo-ops/scripts/render-template.mts") as typeof import("../../skills/repo-ops/scripts/render-template.mts");
+
+test("the Git host table must be an object of objects of strings", () => {
+  const fill = (text: string, host = "gitlab", keys = ["ISSUES_SUFFIX"]) => {
+    const settings = new Map([["GIT_HOST", host]]);
+    sources.fillGitHost(new Set(keys), settings, () => text);
+    return Object.fromEntries(settings);
+  };
+  assert.deepEqual(fill('{"gitlab":{"ISSUES_SUFFIX":"/x","OTHER":"y"}}'), { GIT_HOST: "gitlab", ISSUES_SUFFIX: "/x" });
+  assert.deepEqual(sources.fillGitHost(new Set(), new Map()), undefined);
+  assert.throws(() => fill("[]"), /expected an object in git-hosts\.json/);
+  assert.throws(() => fill('{"gitlab":[]}'), /expected an object for GIT_HOST: gitlab/);
+  assert.throws(() => fill('{"gitlab":{"ISSUES_SUFFIX":3}}'), /expected a string for gitlab\.ISSUES_SUFFIX in git-hosts\.json/);
+  assert.throws(() => fill("{}"), /unknown GIT_HOST: gitlab\. Expected one of other/);
+  assert.deepEqual(fill('{"gitlab":{"ISSUES_SUFFIX":3}}', "other"), { GIT_HOST: "other" });
+});
+
+test("an error prints its message and any other thrown value prints as text", () => {
+  assert.equal(sources.messageOf(new Error("boom")), "boom");
+  assert.equal(sources.messageOf("plain"), "plain");
+});
+
+test("a render with no settings lists everything it is missing", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "agentkit renderer "));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const result = run("makefile", "render", "python-service", "--out", join(directory, "Makefile"));
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /missing: \['SERVICE_PORT', 'SERVICE_SLUG', 'VENV_PROMPT'\]; unused: \[\]/);
+});
+
+test("arguments are checked before any template is read", (t) => {
+  const usage = "Usage:\n  render-template.mjs <makefile|pyproject> list NAME\n  render-template.mjs <makefile|pyproject> render NAME --set KEY=VALUE ... --out PATH";
+  const directory = mkdtempSync(join(tmpdir(), "agentkit renderer "));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const out = join(directory, "out");
+  for (const args of [["--help"], ["-h"], ["makefile", "--help"], ["makefile", "-h"], ["makefile", "list", "--help"], ["makefile", "render", "-h"]]) {
+    const result = run(...args);
+    assert.deepEqual([result.status, result.stdout.trim()], [0, usage], args.join(" "));
+  }
+  const rejected = [
+    [], ["makefile"], ["other", "list", "x"], ["makefile", "other", "x"], ["makefile", "list"], ["makefile", "list", "a", "b"],
+    ["makefile", "list", "x", "--out", out], ["makefile", "list", "x", "--set", "A=b"], ["makefile", "render", "x"],
+  ];
+  for (const args of rejected) {
+    const result = run(...args);
+    assert.deepEqual([result.status, result.stderr.trim()], [2, usage], args.join(" "));
+  }
+  const unknown = run("makefile", "list", "x", "--bogus");
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /^error: Unknown option '--bogus'/);
+  assert.equal(existsSync(out), false);
 });

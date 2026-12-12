@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mjs";
-import { runtimeArtifacts } from "./runtime-inventory.mjs";
+import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mts";
+import { runtimeArtifacts } from "./runtime-inventory.mts";
 
 const compiledRoot = new URL("../../", import.meta.url);
 const checkoutRoot = new URL("../", compiledRoot);

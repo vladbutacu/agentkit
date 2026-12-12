@@ -20,9 +20,8 @@ function ticketBody(text: string): string {
 }
 
 function ticketProblems(number: number, text: string | null, body: string | null): string[] {
-  if (text === null) return ["could not read as UTF-8"];
+  if (text === null || body === null) return ["could not read as UTF-8"];
   if (text.includes("\0")) return ["contains a NUL character"];
-  if (body === null) return ["could not read as UTF-8"];
   const problems: string[] = [];
   const heading = HEADING.exec(body)?.[1];
   if (heading === undefined) {
@@ -42,7 +41,7 @@ type Ticket = { name: string; body: string; blockers: string[] };
 export type Snapshot = Readonly<Record<string, string | null>>;
 
 export function validateTickets(texts: Snapshot): { problems: string[]; tickets: Ticket[] } {
-  const tickets = Object.entries(texts).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+  const tickets = Object.entries(texts).sort(([left], [right]) => left < right ? -1 : 1) // object keys are unique, so two names are never equal
     .flatMap(([name, text]) => {
       const number = FILE_NAME.exec(name)?.[1];
       return number === undefined ? [] : [{ name, text, number: Number(number) }];
@@ -59,8 +58,7 @@ export function validateTickets(texts: Snapshot): { problems: string[]; tickets:
   const known = new Set(numbers);
   const validated: Ticket[] = [];
   for (const { name, number, text, body } of parsed) {
-    if (text === null) continue;
-    if (body === null) continue;
+    if (text === null || body === null) continue;
     const field = BLOCKED_BY.exec(body)?.[1];
     if (field === undefined) {
       problems.push(`${name}: missing **Blocked by:** line`);

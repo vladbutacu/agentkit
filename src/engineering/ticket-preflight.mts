@@ -1,9 +1,9 @@
 import { lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { ExecutionRecord } from "./ticket-execution-record.mjs";
+import { ExecutionRecord } from "./ticket-execution-record.mts";
 import { errorText } from "../../hooks/runtime/value.mts";
-import { fingerprint, readTickets } from "./ticket-execution-tickets.mjs";
-import { runCommand } from "./ticket-execution-command.mjs";
+import { fingerprint, readTickets } from "./ticket-execution-tickets.mts";
+import { runCommand } from "./ticket-execution-command.mts";
 
 type Receipt = {
   version: 1;

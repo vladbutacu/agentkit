@@ -22,12 +22,10 @@ function ticketBody(text) {
   return lines.slice(0, done < 0 ? lines.length : done).join("\n");
 }
 function ticketProblems(number, text, body) {
-  if (text === null)
+  if (text === null || body === null)
     return ["could not read as UTF-8"];
   if (text.includes("\0"))
     return ["contains a NUL character"];
-  if (body === null)
-    return ["could not read as UTF-8"];
   const problems = [];
   const heading = HEADING.exec(body)?.[1];
   if (heading === void 0) {
@@ -47,7 +45,7 @@ function ticketProblems(number, text, body) {
   return problems;
 }
 function validateTickets(texts) {
-  const tickets = Object.entries(texts).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).flatMap(([name, text]) => {
+  const tickets = Object.entries(texts).sort(([left], [right]) => left < right ? -1 : 1).flatMap(([name, text]) => {
     const number = FILE_NAME.exec(name)?.[1];
     return number === void 0 ? [] : [{ name, text, number: Number(number) }];
   });
@@ -62,9 +60,7 @@ function validateTickets(texts) {
   const known = new Set(numbers);
   const validated = [];
   for (const { name, number, text, body } of parsed) {
-    if (text === null)
-      continue;
-    if (body === null)
+    if (text === null || body === null)
       continue;
     const field = BLOCKED_BY.exec(body)?.[1];
     if (field === void 0) {
