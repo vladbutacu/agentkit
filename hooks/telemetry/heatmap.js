@@ -45,10 +45,10 @@ export function drawHeatmap(doc, chart, readout, data, selected, choose) {
   for (let band = bands.length - 1; band >= 0; band--) {
     const label = doc.createElement("span");
     label.className = "heat-axis";
-    label.textContent = bands[band] ?? "";
+    label.textContent = /** @type {string} */ (bands[band]);
     grid.append(label);
     for (const column of columns) {
-      const count = column.bands[band] ?? 0;
+      const count = /** @type {number} */ (column.bands[band]);
       const cell = doc.createElement("button");
       cell.type = "button";
       cell.className = "heat-cell";
