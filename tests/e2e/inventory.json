@@ -93,7 +93,6 @@
     {
       "id": "review.dialog",
       "area": "review",
-      "pending": "07",
       "behaviour": "The review dialog names the change, shows its progress or failure, and closes on Cancel, Close or a finished change.",
       "elements": [
         "dashboard.html:button#control-review-close",
@@ -104,7 +103,6 @@
     {
       "id": "review.vault-dialog",
       "area": "review",
-      "pending": "07",
       "behaviour": "The Vault review dialog shows the nightly dream choice and preview, applies or cancels the change.",
       "elements": [
         "dashboard.html:button#vault-dream-preview",
