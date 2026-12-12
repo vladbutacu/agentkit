@@ -6,7 +6,7 @@ Thanks for helping. Open an issue first for anything larger than a small fix, so
 
 1. Fork the repository and create a branch from `main`.
 2. Make the change, with a test for any behaviour change or bug fix.
-3. Run `npm ci --ignore-scripts`, then `make test`. The gate checks TypeScript, verifies the generated runtime and runs the core tests with coverage. It fails when line, branch or function coverage drops below `coverage-thresholds.json`. Raise those figures when you add tests; CI fails a pull request that lowers them. Run `make test-evals` for changes to the eval suite or dashboard.
+3. Run `npm ci --ignore-scripts`, then `make test`. The gate checks TypeScript, verifies the generated runtime and runs the core tests with coverage. It fails when line, branch or function coverage drops below `coverage-thresholds.json`. Raise those figures when you add tests; CI fails a pull request that lowers them. Run `make test-evals` for changes to the eval suite or dashboard. Run `npx playwright install chromium` once, then `make test-e2e` for changes to Agentkit Control: it opens each page in a real browser on a seeded fake home. `tests/e2e/inventory.json` lists every interactive element in Control, and `make test` fails when an element has no entry or an entry has no browser test.
 4. Sign off every commit with `git commit -s` (see below).
 5. Open a pull request using the template.
 

@@ -28,10 +28,12 @@
     "test": "npm run prepare:runtime && node src/distribution/test-coverage.mts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@opencode/plugin": "2.4.5",
     "@opencode/theme": "2.4.5",
     "@opentui/core": "0.9.13",
     "@opentui/solid": "0.9.13",
+    "@playwright/test": "1.66.0",
     "@types/node": "26.6.11",
     "cross-spawn": "8.0.0",
     "esbuild": "0.28.2",
