@@ -494,9 +494,9 @@ test("the operational package registers the Cursor, Kiro, Kilo, Vibe and Freehan
     [join(home, ".cursor", "hooks.json"), /engineering-mode\.mjs/],
     [join(home, ".kiro", "hooks", "agentkit-engineering-mode.json"), /kiro-mode\.mjs/],
     [join(config, "kilo", "plugin", "agentkit-engineering-mode.ts"), /hooks\/kilo\/server\.mjs/],
-    [join(home, ".kiro", "hooks", "agentkit-analytics.json"), /telemetry\/record\.mjs.* kiro/],
-    [join(home, ".vibe", "hooks.toml"), /telemetry\/record\.mjs.* vibe/],
-    [join(home, ".freehand", "config.json"), /telemetry\/record\.mjs.* freehand --agentkit-managed/],
+    [join(home, ".kiro", "hooks", "agentkit-analytics.json"), /telemetry[\\/]+record\.mjs.*\bkiro\b/],
+    [join(home, ".vibe", "hooks.toml"), /telemetry[\\/]+record\.mjs.*\bvibe\b/],
+    [join(home, ".freehand", "config.json"), /telemetry[\\/]+record\.mjs.*\bfreehand\W+--agentkit-managed/],
   ] as const;
   const cursor = registrations[0][0];
   mkdirSync(join(home, ".cursor"));

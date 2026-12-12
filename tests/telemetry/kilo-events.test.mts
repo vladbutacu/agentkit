@@ -26,7 +26,7 @@ test("the Kilo plugin records sessions, turns, tools, skills and subagents for A
   const { root, store } = sandbox(t);
   const skill = fileURLToPath(new URL("../../skills/engineering/SKILL.md", import.meta.url));
   mkdirSync(join(root, "home", ".kilo", "skills"), { recursive: true });
-  symlinkSync(fileURLToPath(new URL("../../skills/design", import.meta.url)), join(root, "home", ".kilo", "skills", "design"), "dir");
+  symlinkSync(fileURLToPath(new URL("../../skills/design", import.meta.url)), join(root, "home", ".kilo", "skills", "design"), process.platform === "win32" ? "junction" : "dir");
   const hooks = await plugin.server({ client: { session: { get: async () => ({ data: {} }) } }, directory: "/work" } as never) as Record<string, (...args: never[]) => Promise<void>>;
   const call = (name: string, ...args: unknown[]) => hooks[name]?.(...args as never[]);
 

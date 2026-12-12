@@ -58,7 +58,7 @@ test("Kiro records Analytics through its own hook file that install, reinstall a
   assert.deepEqual(file.hooks.map((hook: { trigger: string }) => hook.trigger),
     ["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SubagentStop", "SessionEnd"]);
   assert.ok(file.hooks.every((hook: { action: { type: string; command: string }; timeout: number }) =>
-    hook.action.type === "command" && /record\.mjs'? kiro$/.test(hook.action.command) && hook.timeout <= 5));
+    hook.action.type === "command" && /record\.mjs["']? "?kiro"?$/.test(hook.action.command) && hook.timeout <= 5));
   syncKiroHooks(writer, paths, true);
   assert.equal(readFileSync(config, "utf8"), first);
   syncKiroHooks(writer, paths, false);

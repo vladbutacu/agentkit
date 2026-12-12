@@ -33,7 +33,7 @@ test("Vibe records Analytics through a managed block in hooks.toml that keeps th
   const hooks = parse(first).hooks as Hook[];
   assert.deepEqual(hooks.map((hook) => hook.type), ["pre_tool", "session_start", "pre_agent", "post_tool", "post_agent", "session_end"]);
   assert.ok(first.startsWith("# my notes\n"));
-  assert.ok(hooks.slice(1).every((hook) => hook.name.startsWith("agentkit-analytics-") && /record\.mjs'? vibe$/.test(hook.command) && hook.timeout <= 5));
+  assert.ok(hooks.slice(1).every((hook) => hook.name.startsWith("agentkit-analytics-") && /record\.mjs["']? "?vibe"?$/.test(hook.command) && hook.timeout <= 5));
   syncVibeHooks(writer, paths, true);
   assert.equal(readFileSync(file, "utf8"), first);
   syncVibeHooks(writer, paths, false);
@@ -80,7 +80,7 @@ test("Freehand records Analytics through config.json hooks that install, reinsta
   for (const event of ["on_session_start", "post_bash", "post_turn"]) {
     const ours = saved.hooks[event].filter((hook: unknown) => typeof hook === "object");
     assert.equal(ours.length, 1);
-    assert.match(ours[0].command, /record\.mjs'? freehand --agentkit-managed$/);
+    assert.match(ours[0].command, /record\.mjs["']? "?freehand"? "?--agentkit-managed"?$/);
     assert.ok(ours[0].timeout_s <= 5);
   }
   syncFreehandHooks(writer, paths, true);
