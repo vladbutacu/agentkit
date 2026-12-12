@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_RUNS, main, parseRuns, repeatTests } from "../../src/distribution/test-repeat.mts";
+import { DEFAULT_RUNS, failingFiles, main, parseRuns, repeatTests } from "../../src/distribution/test-repeat.mts";
 
 const repo = new URL("../../", import.meta.url);
 
@@ -47,6 +47,23 @@ test("a passing file runs every time and reports no failure", (t) => {
   const file = fixture(root, "steady.test.mjs");
   assert.equal(repeatTests([file], { runs: 4, env: { ...process.env, FAIL_ON: "0" } }), undefined);
   assert.equal(count(root, "steady.test.mjs"), 4);
+});
+
+test("files repeat together and a failure names only the file that failed", (t) => {
+  const root = tempRoot(t);
+  const steady = fixture(root, "together-steady.test.mjs");
+  const flaky = join(root, "together-flaky.test.mjs");
+  writeFileSync(flaky, `import { test } from "node:test";
+import { appendFileSync, readFileSync } from "node:fs";
+const counter = ${JSON.stringify(`${flaky}.count`)};
+test("fails on run 2", () => { appendFileSync(counter, "x"); if (readFileSync(counter, "utf8").length === 2) throw new Error("second run"); });
+`);
+  const failure = repeatTests([steady, flaky], { runs: 5, env: { ...process.env, FAIL_ON: "0" } });
+  assert.equal(failure?.run, 2);
+  assert.equal(failure?.file, flaky);
+  assert.equal(count(root, "together-steady.test.mjs"), 2, "both files ran in each round");
+  assert.deepEqual(failingFiles("test at tests/a.test.mts:3:1\n", ["tests/a.test.mts", "tests/b.test.mts"], "/repo"), ["tests/a.test.mts"]);
+  assert.deepEqual(failingFiles("no runner listing\n", ["./tests/a.test.mts"]), []);
 });
 
 test("a command that cannot start is a failure on run 1", () => {

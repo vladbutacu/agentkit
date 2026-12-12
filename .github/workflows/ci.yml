@@ -57,6 +57,11 @@ jobs:
 
   e2e-repeat:
     if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Twenty rounds of every changed browser test, split over four runners.
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +72,10 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Repeat added or changed browser tests twenty times
         run: |
           git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
@@ -76,7 +85,7 @@ jobs:
             exit 0
           fi
           npx playwright install --with-deps chromium
-          npx playwright test --config tests/e2e/playwright.config.mts --repeat-each=20 $files
+          npx playwright test --config tests/e2e/playwright.config.mts --repeat-each=20 --shard=${{ matrix.shard }}/4 $files
 
   test:
     strategy:
@@ -139,6 +148,10 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - run: make test-e2e
         env:

@@ -1,7 +1,7 @@
 // Runs test files several times in a row so a timing race shows up before it
 // reaches main. Usage: node src/distribution/test-repeat.mts [--runs N] <file>...
 import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_RUNS = 20;
@@ -27,19 +27,31 @@ export function parseRuns(text: string | undefined): number {
   return Number(text);
 }
 
-/** Runs each file `runs` times; returns the first failure, or undefined when every run passed. */
+/** Names the files the Node test runner lists under its failing tests, in the order given. */
+export function failingFiles(output: string, files: readonly string[], cwd = process.cwd()): string[] {
+  // The runner prints each location relative to its working folder.
+  const named = new Set([...output.matchAll(/^test at (.+?):\d+:\d+$/gm)].map(([, path]) => resolve(cwd, path as string)));
+  return files.filter((file) => named.has(resolve(cwd, file)));
+}
+
+/**
+ * Runs all files together `runs` times, as `make test` runs them side by side, and
+ * returns the first failing round, or undefined when every round passed. One round
+ * is one runner process, so twenty rounds cost about twenty times the slowest file,
+ * not twenty times every file in turn.
+ */
 export function repeatTests(files: readonly string[], options: RepeatOptions = {}): RepeatFailure | undefined {
   const runs = options.runs ?? DEFAULT_RUNS;
   const [executable = process.execPath, ...leading] = options.command ?? [process.execPath, "--test"];
   // A parent test runner marks its children; a nested run must not report to it.
   const env = { ...(options.env ?? process.env) };
   delete env.NODE_TEST_CONTEXT;
-  for (const file of files) {
-    for (let run = 1; run <= runs; run++) {
-      const result = spawnSync(executable, [...leading, file], { cwd: options.cwd, env, encoding: "utf8" });
-      if (result.error || result.status !== 0) {
-        return { file, run, runs, output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}` };
-      }
+  for (let run = 1; run <= runs; run++) {
+    const result = spawnSync(executable, [...leading, ...files], { cwd: options.cwd, env, encoding: "utf8" });
+    if (result.error || result.status !== 0) {
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}`;
+      const failing = failingFiles(output, files, options.cwd);
+      return { file: (failing.length ? failing : files).join(" "), run, runs, output };
     }
   }
   return undefined;
