@@ -186,7 +186,8 @@ class FakeElement {
     for (const name of classes) this.classes.add(name);
     Object.assign(this.dataset, data);
   }
-  get isConnected() { return true; }
+  connected = true;
+  get isConnected() { return this.connected; }
   add(...children: FakeElement[]) { for (const child of children) { child.parent = this; this.children.push(child); } return this; }
   setAttribute(name: string, value: string) { this.attributes.set(name, value); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
@@ -198,6 +199,7 @@ class FakeElement {
     const attribute = /^\[data-([a-z-]+)\]$/.exec(part);
     if (attribute) return (attribute[1] ?? "").replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()) in this.dataset;
     if (part === "[aria-selected]") return this.attributes.has("aria-selected");
+    if (part === "[aria-current=true]") return this.attributes.get("aria-current") === "true";
     return this.tag === part;
   }
   matches(selector: string): boolean {
@@ -282,6 +284,27 @@ test("the detail panel closes on Esc, its close button and any click outside it,
   sheet.closeSheet({ notify: false });
   assert.equal(view.sheet.hidden, true);
   assert.equal(closed, 3);
+});
+
+test("closing the panel returns focus to the current tool row when the opener was redrawn", async () => {
+  Object.assign(globalThis, { Element: FakeElement });
+  const sheet = await import("../../hooks/telemetry/control-sheet.js");
+  const view = controlPage();
+  sheet.installSheet(view.document as unknown as Document);
+  sheet.openSheet("inventory-tools");
+  // The list was rebuilt while the panel was open: the first opener is gone, the second row is current.
+  view.row.connected = false;
+  view.other.setAttribute("aria-current", "true");
+  sheet.closeSheet({ notify: false });
+  assert.equal(view.other.focused, 1);
+  assert.equal(view.row.focused, 0);
+  assert.equal(view.other.getAttribute("aria-current"), null, "the row stops being current");
+  // Closing with a page change leaves focus alone.
+  sheet.openSheet("inventory-tools");
+  view.other.setAttribute("aria-current", "true");
+  view.row.connected = false;
+  sheet.closeSheet({ notify: false, restoreFocus: false });
+  assert.equal(view.other.focused, 1);
 });
 
 test("the Custom dates popover opens under its button and closes on Esc or an outside click", async () => {

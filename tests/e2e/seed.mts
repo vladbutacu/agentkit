@@ -97,7 +97,7 @@ export type ControlApp = {
 };
 
 /** Seeds a fake home under a new temporary folder and starts Control on it. */
-export async function startControl(): Promise<ControlApp> {
+export async function startControl(options: Partial<Parameters<typeof startDashboard>[0]> = {}): Promise<ControlApp> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agentkit-e2e-")));
   const home = join(root, "home");
   const state = join(home, ".local", "state", "agentkit");
@@ -140,7 +140,7 @@ export async function startControl(): Promise<ControlApp> {
     seedTelemetry(telemetry, Date.now());
 
     const dashboard = await startDashboard({
-      stateDirectory: telemetry, installationStateDirectory: state, persistent: true, preferredPort: 0,
+      stateDirectory: telemetry, installationStateDirectory: state, persistent: true, preferredPort: 0, ...options,
     });
     return {
       url: dashboard.url, origin: new URL(dashboard.url).origin, root, home, state,

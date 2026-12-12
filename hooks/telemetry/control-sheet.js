@@ -35,8 +35,12 @@ export function closeSheet({ notify = true, restoreFocus = true } = {}) {
   sheet().hidden = true;
   d.getElementById("app").classList.toggle("sheet-open", false);
   d.getElementById("scrim").hidden = true;
+  // A tool row marks itself current; the rows are redrawn while the panel is open, so the opener can be stale.
+  const selectedRow = d.querySelector?.("[aria-current=true]");
   for (const row of d.querySelectorAll?.("[aria-selected]") ?? []) row.removeAttribute("aria-selected");
-  if (restoreFocus && opener?.isConnected) opener.focus();
+  selectedRow?.removeAttribute("aria-current");
+  const back = opener?.isConnected && opener !== d.body ? opener : selectedRow;
+  if (restoreFocus && back?.isConnected) back.focus();
   opener = undefined;
   if (notify) onClose?.();
 }
