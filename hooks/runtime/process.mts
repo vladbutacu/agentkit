@@ -41,8 +41,7 @@ export function splitCommand(command: string, windows = process.platform === "wi
   let word = "";
   let started = false;
   for (let index = 0; index < command.length; index++) {
-    const character = command[index];
-    if (character === undefined) break;
+    const character = command[index]!;
     if (character === "\\" && !windows && quote !== "'") {
       const next = command[++index];
       if (next === undefined) throw new Error("No escaped character");

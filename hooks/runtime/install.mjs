@@ -372,8 +372,6 @@ function splitCommand(command, windows = process.platform === "win32") {
   let started = false;
   for (let index = 0; index < command.length; index++) {
     const character = command[index];
-    if (character === void 0)
-      break;
     if (character === "\\" && !windows && quote !== "'") {
       const next = command[++index];
       if (next === void 0)
@@ -5091,9 +5089,6 @@ function* iterateEvents(filters = {}, stateDirectory) {
         AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`).iterate(...values);
     for (const row of rows) {
-      if (!isRecord(row)) {
-        throw new Error("Invalid telemetry event row in database");
-      }
       if (!isTelemetryTimestamp(row.at))
         continue;
       if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))

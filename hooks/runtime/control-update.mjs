@@ -144,6 +144,7 @@ function unseal(key, challenge, value) {
     return;
   }
 }
+var unavailable = () => new Error("Dashboard service is unavailable.");
 function readLine(socket, receive, reject) {
   let data = "";
   socket.setEncoding("utf8");
@@ -168,13 +169,13 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
   const directory = resolve(stateDirectory);
   const key = await readRegularFile(join(directory, keyName), 32);
   if (key.length !== 32)
-    throw new Error("Dashboard service is unavailable.");
+    throw unavailable();
   const record = JSON.parse((await readRegularFile(join(directory, recordName))).toString("utf8"));
   if (!record || !Number.isSafeInteger(record.pid) || !Number.isSafeInteger(record.port) || typeof record.endpoint !== "string" || typeof record.instance !== "string" || record.endpoint !== endpointFor(directory)) {
-    throw new Error("Dashboard service is unavailable.");
+    throw unavailable();
   }
   const socket = createConnection(record.endpoint);
-  socket.setTimeout(timeoutMs, () => socket.destroy(new Error("Dashboard service is unavailable.")));
+  socket.setTimeout(timeoutMs, () => socket.destroy(unavailable()));
   return await new Promise((resolveUrl, reject) => {
     let stage = "challenge";
     let challenge = "";
@@ -184,13 +185,13 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
         message = JSON.parse(line);
       } catch {
         socket.destroy();
-        reject(new Error("Dashboard service is unavailable."));
+        reject(unavailable());
         return;
       }
       if (stage === "challenge") {
         if (typeof message.challenge !== "string" || !/^[a-f0-9]{64}$/.test(message.challenge)) {
           socket.destroy();
-          reject(new Error("Dashboard service is unavailable."));
+          reject(unavailable());
           return;
         }
         challenge = message.challenge;
@@ -203,7 +204,7 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
             reply = JSON.parse(line2);
           } catch {
             socket.destroy();
-            reject(new Error("Dashboard service is unavailable."));
+            reject(unavailable());
             return;
           }
           const url2 = unseal(key, challenge, reply);
@@ -213,15 +214,12 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
             return;
           }
           resolveUrl(url2);
-        }, (error) => reject(error));
+        }, () => reject(unavailable()));
         return;
       }
-    }, (error) => reject(error));
-    socket.once("error", () => reject(new Error("Dashboard service is unavailable.")));
-    socket.once("close", () => {
-      if (stage !== "challenge")
-        reject(new Error("Dashboard service is unavailable."));
-    });
+    }, () => reject(unavailable()));
+    socket.once("error", () => reject(unavailable()));
+    socket.once("close", () => reject(unavailable()));
   });
 }
 async function assertDashboardServiceStopped(stateDirectory = dashboardServiceDirectory()) {
@@ -2939,9 +2937,6 @@ function* iterateEvents(filters = {}, stateDirectory) {
         AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`).iterate(...values);
     for (const row of rows) {
-      if (!isRecord(row)) {
-        throw new Error("Invalid telemetry event row in database");
-      }
       if (!isTelemetryTimestamp(row.at))
         continue;
       if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))

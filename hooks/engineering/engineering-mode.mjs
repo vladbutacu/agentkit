@@ -6,16 +6,16 @@ import { errorText } from "../runtime/value.mjs";
 import { engineeringContext } from "./context.mjs";
 import { codexStats } from "./session-stats.mjs";
 import { isDashboardCommand } from "../telemetry/commands.mjs";
-async function main() {
-    const host = process.argv[2] ?? "claude";
+export async function main(args = process.argv, source = stdin) {
+    const host = args[2] ?? "claude";
     if (host !== "claude" && host !== "codex" && host !== "cursor")
         return;
     let input;
     let event;
     try {
         input = "";
-        stdin.setEncoding("utf8");
-        for await (const chunk of stdin)
+        source.setEncoding("utf8");
+        for await (const chunk of source)
             input += chunk;
         event = JSON.parse(input);
     }
@@ -66,5 +66,7 @@ async function main() {
         console.error(`Agentkit could not prepare engineering context; the host session will continue. ${errorText(error)}`);
     }
 }
+// Runs only when this file is started as a script; `main` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
 if (import.meta.main)
     await main();

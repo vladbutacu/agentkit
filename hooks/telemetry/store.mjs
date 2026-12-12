@@ -86,7 +86,7 @@ function lstatIfPresent(path) {
 }
 function isBusy(error) {
     const sqliteError = error;
-    return sqliteError.code === "ERR_SQLITE_ERROR" && ((sqliteError.errcode ?? 0) & 0xff) === sqliteBusy;
+    return sqliteError.code === "ERR_SQLITE_ERROR" && (sqliteError.errcode & 0xff) === sqliteBusy;
 }
 function transaction(db, apply) {
     // busy_timeout can run out while several first hooks write at once on a slow disk, so retry within a budget.
@@ -150,6 +150,8 @@ function connectStore(path, timeout) {
         if (version() === 0) {
             db.exec("PRAGMA journal_mode = WAL");
             transaction(db, () => {
+                // Another process created the schema while this one waited for the write lock.
+                /* node:coverage ignore next */
                 if (version() !== 0)
                     return;
                 db.exec(`
@@ -384,9 +386,6 @@ export function* iterateEvents(filters = {}, stateDirectory) {
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`)
             .iterate(...values);
         for (const row of rows) {
-            if (!isRecord(row)) {
-                throw new Error("Invalid telemetry event row in database");
-            }
             if (!isTelemetryTimestamp(row.at))
                 continue;
             // A newer Agentkit may record hosts or kinds this build does not know yet; skip them so its Analytics keeps working.

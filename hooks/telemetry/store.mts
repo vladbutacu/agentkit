@@ -42,7 +42,7 @@ function lstatIfPresent(path: string) {
 
 function isBusy(error: unknown): boolean {
   const sqliteError = error as { code?: string; errcode?: number };
-  return sqliteError.code === "ERR_SQLITE_ERROR" && ((sqliteError.errcode ?? 0) & 0xff) === sqliteBusy;
+  return sqliteError.code === "ERR_SQLITE_ERROR" && (sqliteError.errcode! & 0xff) === sqliteBusy;
 }
 
 function transaction(db: DatabaseSync, apply: () => void): void {
@@ -101,6 +101,8 @@ function connectStore(path: string, timeout: number): DatabaseSync {
     if (version() === 0) {
       db.exec("PRAGMA journal_mode = WAL");
       transaction(db, () => {
+        // Another process created the schema while this one waited for the write lock.
+        /* node:coverage ignore next */
         if (version() !== 0) return;
         db.exec(`
           CREATE TABLE events (
@@ -286,9 +288,6 @@ export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): 
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`)
     .iterate(...values) as IterableIterator<Record<string, unknown>>;
   for (const row of rows) {
-    if (!isRecord(row)) {
-      throw new Error("Invalid telemetry event row in database");
-    }
     if (!isTelemetryTimestamp(row.at)) continue;
     // A newer Agentkit may record hosts or kinds this build does not know yet; skip them so its Analytics keeps working.
     if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind)) continue;

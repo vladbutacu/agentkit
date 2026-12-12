@@ -128,6 +128,7 @@ function equalHex(left, right) {
         return false;
     return timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
 }
+const unavailable = () => new Error("Dashboard service is unavailable.");
 function send(socket, value) {
     socket.end(`${JSON.stringify(value)}\n`);
 }
@@ -161,12 +162,7 @@ export async function startServiceTransport({ stateDirectory, openDashboard }) {
         const timer = setTimeout(() => socket.destroy(), timeoutMs).unref();
         socket.once("close", () => clearTimeout(timer));
         socket.write(`${JSON.stringify({ challenge })}\n`);
-        let authenticated = false;
         readLine(socket, line => {
-            if (authenticated) {
-                socket.destroy();
-                return;
-            }
             let request;
             try {
                 request = JSON.parse(line);
@@ -179,7 +175,6 @@ export async function startServiceTransport({ stateDirectory, openDashboard }) {
                 socket.destroy();
                 return;
             }
-            authenticated = true;
             void openDashboard().then(url => {
                 send(socket, seal(key, challenge, url));
             }).catch(() => socket.destroy());
@@ -189,6 +184,8 @@ export async function startServiceTransport({ stateDirectory, openDashboard }) {
         server.once("error", reject);
         server.listen(endpoint, () => { server.off("error", reject); resolveListen(); });
     }).catch(async (error) => {
+        // A named pipe on Windows cannot be probed for staleness; only the Unix-socket recovery below applies elsewhere.
+        /* node:coverage ignore next */
         if (process.platform === "win32" || error.code !== "EADDRINUSE")
             throw new Error("Dashboard service is already running.");
         const info = await stat(endpoint).catch(() => undefined);
@@ -210,6 +207,8 @@ export async function startServiceTransport({ stateDirectory, openDashboard }) {
     });
     if (process.platform !== "win32")
         await chmod(endpoint, 0o600);
+    // A named pipe on Windows has no file to compare when closing.
+    /* node:coverage ignore next */
     const endpointInfo = process.platform === "win32" ? undefined : await stat(endpoint);
     const metadataPath = join(directory, recordName);
     const instance = randomBytes(16).toString("hex");
@@ -244,13 +243,13 @@ export async function requestServiceOpen(stateDirectory = dashboardServiceDirect
     const directory = resolve(stateDirectory);
     const key = await readRegularFile(join(directory, keyName), 32);
     if (key.length !== 32)
-        throw new Error("Dashboard service is unavailable.");
+        throw unavailable();
     const record = JSON.parse((await readRegularFile(join(directory, recordName))).toString("utf8"));
     if (!record || !Number.isSafeInteger(record.pid) || !Number.isSafeInteger(record.port) || typeof record.endpoint !== "string" || typeof record.instance !== "string" || record.endpoint !== endpointFor(directory)) {
-        throw new Error("Dashboard service is unavailable.");
+        throw unavailable();
     }
     const socket = createConnection(record.endpoint);
-    socket.setTimeout(timeoutMs, () => socket.destroy(new Error("Dashboard service is unavailable.")));
+    socket.setTimeout(timeoutMs, () => socket.destroy(unavailable()));
     return await new Promise((resolveUrl, reject) => {
         let stage = "challenge";
         let challenge = "";
@@ -261,13 +260,13 @@ export async function requestServiceOpen(stateDirectory = dashboardServiceDirect
             }
             catch {
                 socket.destroy();
-                reject(new Error("Dashboard service is unavailable."));
+                reject(unavailable());
                 return;
             }
             if (stage === "challenge") {
                 if (typeof message.challenge !== "string" || !/^[a-f0-9]{64}$/.test(message.challenge)) {
                     socket.destroy();
-                    reject(new Error("Dashboard service is unavailable."));
+                    reject(unavailable());
                     return;
                 }
                 challenge = message.challenge;
@@ -280,7 +279,7 @@ export async function requestServiceOpen(stateDirectory = dashboardServiceDirect
                     }
                     catch {
                         socket.destroy();
-                        reject(new Error("Dashboard service is unavailable."));
+                        reject(unavailable());
                         return;
                     }
                     const url = unseal(key, challenge, reply);
@@ -291,13 +290,12 @@ export async function requestServiceOpen(stateDirectory = dashboardServiceDirect
                         return;
                     }
                     resolveUrl(url);
-                }, error => reject(error));
+                }, () => reject(unavailable()));
                 return;
             }
-        }, error => reject(error));
-        socket.once("error", () => reject(new Error("Dashboard service is unavailable.")));
-        socket.once("close", () => { if (stage !== "challenge")
-            reject(new Error("Dashboard service is unavailable.")); });
+        }, () => reject(unavailable()));
+        socket.once("error", () => reject(unavailable()));
+        socket.once("close", () => reject(unavailable()));
     });
 }
 export async function assertDashboardServiceStopped(stateDirectory = dashboardServiceDirectory()) {

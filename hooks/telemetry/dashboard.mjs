@@ -425,7 +425,7 @@ function json(response, status, value) {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     response.end(JSON.stringify(value));
 }
-export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust } = {}) {
+export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust, serviceOperations } = {}) {
     const catalog = referenceCatalog();
     const sessions = createDashboardSessions(persistent, rememberedBrowserDirectory, now);
     let origin = "";
@@ -455,7 +455,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
         if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== origin)) {
             return json(response, 403, { error: "This request must come from the local dashboard." });
         }
-        const location = new URL(request.url ?? "/", origin);
+        const location = new URL(request.url, origin);
         const path = location.pathname;
         const get = request.method === "GET";
         const asset = get ? assets.get(path) : undefined;
@@ -472,7 +472,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
         const control = await controlRoute(request, path, origin, readRequestBody, installationStateDirectory);
         if (control)
             return json(response, control.status, control.body);
-        const settings = await controlSettingsRoute(request, path, origin, readRequestBody, installationStateDirectory, run => { response.once("finish", run); });
+        const settings = await controlSettingsRoute(request, path, origin, readRequestBody, installationStateDirectory, run => { response.once("finish", run); }, serviceOperations);
         if (settings)
             return json(response, settings.status, settings.body);
         const release = await controlReleaseRoute(request, path, origin, readRequestBody, installationStateDirectory);
@@ -545,7 +545,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
             resolve();
         });
     }).catch(async (error) => {
-        if (!persistent || error.code !== "EADDRINUSE")
+        if (error.code !== "EADDRINUSE")
             throw error;
         await new Promise((resolve, reject) => {
             server.once("error", reject);
@@ -553,6 +553,8 @@ export async function startDashboard({ stateDirectory, installationStateDirector
         });
     });
     const address = server.address();
+    // A TCP listener always reports an address object; the check narrows the type.
+    /* node:coverage ignore next */
     if (!address || typeof address === "string")
         throw new Error("Dashboard could not bind to loopback.");
     host = `127.0.0.1:${address.port}`;
@@ -743,8 +745,8 @@ export async function startDashboardService(stateDirectory = dashboardServiceDir
         },
     };
 }
-async function main() {
-    const mode = dashboardMode(process.argv.slice(2), process.send !== undefined);
+export async function main(args = process.argv.slice(2), hasIpc = process.send !== undefined) {
+    const mode = dashboardMode(args, hasIpc);
     if (mode === "status") {
         console.log(JSON.stringify({ collection: "automatic", retentionDays: readRetention() }));
     }
@@ -779,16 +781,17 @@ async function main() {
     }
     else {
         const background = mode === "background";
-        const { url } = await startDashboard({ background });
+        const dashboard = await startDashboard({ background });
         if (background) {
-            process.send?.(url, () => process.disconnect?.());
+            process.send?.(dashboard.url, () => process.disconnect?.());
         }
         else {
-            console.log(`Agentkit activity\n${url}`);
+            console.log(`Agentkit activity\n${dashboard.url}`);
         }
+        return dashboard;
     }
 }
-if (import.meta.main) {
+export async function run() {
     try {
         await main();
     }
@@ -797,3 +800,7 @@ if (import.meta.main) {
         process.exitCode = 1;
     }
 }
+// Runs only when this file is started as a script; `run` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
+if (import.meta.main)
+    await run();

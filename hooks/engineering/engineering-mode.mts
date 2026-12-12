@@ -8,15 +8,17 @@ import { engineeringContext } from "./context.mjs";
 import { codexStats } from "./session-stats.mjs";
 import { isDashboardCommand } from "../telemetry/commands.mjs";
 
-async function main(): Promise<void> {
-  const host = process.argv[2] ?? "claude";
+type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
+
+export async function main(args: readonly string[] = process.argv, source: Source = stdin): Promise<void> {
+  const host = args[2] ?? "claude";
   if (host !== "claude" && host !== "codex" && host !== "cursor") return;
   let input: string;
   let event: unknown;
   try {
     input = "";
-    stdin.setEncoding("utf8");
-    for await (const chunk of stdin) input += chunk;
+    source.setEncoding("utf8");
+    for await (const chunk of source) input += chunk;
     event = JSON.parse(input);
   } catch {
     console.error("Agentkit could not process hook input; the host session will continue.");
@@ -59,4 +61,6 @@ async function main(): Promise<void> {
   }
 }
 
+// Runs only when this file is started as a script; `main` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
 if (import.meta.main) await main();
