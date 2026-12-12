@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mock, test } from "node:test";
 import { createInstallerPlan, createVaultPlan, acceptVaultPlan, readVaultJob, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
+import { controlServiceDefinition } from "../../src/installer/control-service.mts";
+import { installPaths } from "../../src/installer/paths.mts";
 import { acquireWriterLock } from "../../src/installer/updates/writer-lock.mts";
 import { put, putJson, skill } from "./installer-fixture.mts";
 import { installHarness } from "./install-harness.mts";
@@ -114,6 +116,35 @@ test("a scheduled update does nothing while automatic updates are off", async (t
   const manual = await kit.run("--update");
   assert.equal(manual.code, 1);
   assert.ok(manual.err.length > 0);
+});
+
+test("a scheduled update leaves the work to a Control update that is already queued", async (t) => {
+  const kit = installHarness(t);
+  putJson(join(kit.state, "update-schedule.json"), { repo: kit.repo, enabled: true });
+  put(join(kit.repo, "hooks", "runtime", "control-update.mjs"), "");
+  // The Control service is registered by this installation and reports itself running, through stand-in service commands.
+  const definition = controlServiceDefinition(installPaths(kit.repo));
+  putJson(definition.record, { owner: "Agentkit Control managed service", id: definition.id, platform: definition.platform,
+    registration: definition.registration, shortcut: definition.shortcut });
+  const answers = join(kit.root, "service-answers.mjs");
+  put(answers, `const [name, ...args] = process.argv.slice(2);
+if (name === "schtasks" && args.includes("/XML")) console.log("<Description>Agentkit Control managed service:${definition.id}</Description>");
+else if (name === "schtasks") console.log("Status: running");
+else if (name === "launchctl") console.log("state = running");
+else if (args.includes("show")) console.log("active");
+`);
+  for (const name of ["launchctl", "systemctl", "schtasks"]) {
+    const path = join(kit.shims, process.platform === "win32" ? `${name}.cmd` : name);
+    put(path, process.platform === "win32" ? `@echo off\r\n"${process.execPath}" "${answers}" ${name} %*\r\n`
+      : `#!/bin/sh\nexec "${process.execPath}" "${answers}" ${name} "$@"\n`);
+    chmodSync(path, 0o755);
+  }
+  putJson(join(kit.state, "control-release-update.json"), { id: randomUUID(), repo: kit.repo, version: "9.9.9", installed: "0.0.1",
+    baseline: "a".repeat(64), tools: [], updatedAt: Date.now(), status: "queued" });
+  mock.method(globalThis, "fetch", async () => { throw new Error("no network in this test"); });
+  const result = await kit.run("--run-auto-update");
+  assert.equal(result.code, 0, result.err);
+  assert.equal(result.out, "");
 });
 
 test("checking for updates reports through the Git remote or fails clearly", async (t) => {
@@ -449,10 +480,11 @@ test("a plugin that ships a command line tool gets its own isolated install", { 
   kit.commit(upstream, "plugin");
   kit.mirror(upstream, "https://example.test/cli.git");
   putJson(kit.manifest, { toolbox: { repository: "https://example.test/cli.git", skills: "skills", cli: true }, marketonly: { repository: "https://example.test/cli.git", marketplace: "market-only", opencode: "skills" },
-    bare: { repository: "https://example.test/cli.git", marketplace: "bare-market" } });
+    bare: { repository: "https://example.test/cli.git", marketplace: "bare-market" },
+    clionly: { repository: "https://example.test/cli.git", cli: true } });
   process.env.FAKE_FAIL_PLUGIN = "1";
   const setup = ["--tools", "codex,claude", "--delivery", "links", "--no-auto-update", "--instructions", "keep", ...subagents];
-  const result = await kit.run(...setup, "--plugins", "toolbox,marketonly,bare");
+  const result = await kit.run(...setup, "--plugins", "toolbox,marketonly,bare,clionly");
   assert.equal(result.code, 0, result.err);
   assert.match(result.out, /Install isolated Desloppify CLI/);
   assert.ok(existsSync(join(kit.home, ".local", "bin", "desloppify")));

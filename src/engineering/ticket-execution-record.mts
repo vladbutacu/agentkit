@@ -50,6 +50,8 @@ export function reclaimDeadOwner(lock: string, owner: string): void {
     const existing = readIfPresent(recovery);
     if (lockOwnerLiveness(existing) === "dead" && readIfPresent(recovery) === existing) {
       try { unlinkSync(recovery); }
+      // shortcut: a pending delete (EPERM, EBUSY) only exists on Windows, so no test on another system can reach the second test.
+      /* node:coverage ignore next */
       catch (unlinkError) { if (!unavailable(unlinkError, "ENOENT") && !pendingDelete(unlinkError)) throw unlinkError; }
     }
     return;

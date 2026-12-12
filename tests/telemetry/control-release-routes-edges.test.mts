@@ -91,3 +91,11 @@ test("a manual check refreshes the cache even under the manual policy", async (t
   assert.equal((await call(state, "POST", "/api/check", {}))?.status, 200);
   assert.equal(calls, 1);
 });
+
+test("a release request whose body cannot be read gets a plain 409 even when the failure is not an Error", async (t) => {
+  const { state } = managedInstall(t);
+  const request = { method: "PUT", headers: { origin } } as IncomingMessage;
+  const failing = (reason: unknown) => controlReleaseRoute(request, "/api/releases", origin, async () => { throw reason; }, state);
+  assert.deepEqual((await failing("boom"))?.body, { error: "The release operation is unavailable." });
+  assert.deepEqual((await failing(new Error("too large")))?.body, { error: "too large" });
+});
