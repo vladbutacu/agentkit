@@ -121,7 +121,7 @@
       </section>
 
       <section data-control-page="analytics" hidden>
-        <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1></div>
+        <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1><button class="btn quiet sm refresh" type="button" id="refresh" aria-label="Refresh dashboard"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button></div>
         <nav class="subtabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a></nav>
         <form class="filters" id="filters" aria-label="Analytics filters">
           <label class="fl"><span class="t-detail">Client</span><select class="sel" id="host"><option value="">All clients</option></select></label>
@@ -130,7 +130,6 @@
             <span class="rangebar"><span class="seg" id="range" role="group" aria-labelledby="range-label-title"><button type="button" data-range="1" aria-pressed="false">Today</button><button type="button" data-range="7" aria-pressed="false">7 days</button><button type="button" data-range="30" aria-pressed="true">30 days</button><button type="button" data-range="90" aria-pressed="false">90 days</button><button type="button" data-range="all" aria-pressed="false">All time</button><button type="button" id="range-custom" data-pop="range-picker" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false">Custom</button></span>
             <span class="seg" role="group" aria-label="Move time range"><button type="button" id="range-back" aria-label="Move time range back"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg></button><button type="button" id="range-forward" aria-label="Move time range forward" disabled><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-chev-r"/></svg></button><button type="button" id="range-zoom" aria-label="Zoom out"><span aria-hidden="true">−</span></button></span></span>
             <div class="pop" id="range-picker" role="dialog" aria-label="Custom dates" hidden><div class="acts"><label class="fl"><span class="t-detail">From</span><input class="inp date" id="range-from" type="date"></label><label class="fl"><span class="t-detail">To</span><input class="inp date" id="range-to" type="date"></label><button class="btn primary sm" type="button" id="range-apply">Apply</button></div><p class="t-detail err" id="range-error" role="alert"></p></div></span>
-          <button class="btn quiet sm refresh" type="button" id="refresh" aria-label="Refresh dashboard"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button>
         </form>
         <p class="t-detail" id="notice" role="status">Loading local activity…</p>
 

@@ -99,3 +99,6 @@
 /* A status that wraps also matches the page container class .wrap; keep only its wrapping. */
 .st.wrap{width:auto;margin:0;padding:0}
 .bar-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);flex-wrap:wrap}
+
+/* The bucket still filling: a dashed tail, so a low "so far" value does not read as a fall. */
+.ln-s.partial{stroke-dasharray:3 4;opacity:.7}

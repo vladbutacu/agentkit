@@ -83,7 +83,8 @@ test("the shipped UI has no collapsible sections", () => {
 });
 
 test("Custom dates is a popover anchored under the time range control", () => {
-  const range = page.slice(page.indexOf('id="range-label-title"'), page.indexOf('id="refresh"'));
+  const start = page.indexOf('id="range-label-title"');
+  const range = page.slice(start, page.indexOf("</form>", start));
   assert.match(range, /id="range-custom" data-pop="range-picker" aria-haspopup="dialog" aria-expanded="false"[^>]*>Custom</);
   assert.match(range, /<div class="pop" id="range-picker" role="dialog" aria-label="Custom dates" hidden>/);
   // The popover is a child of the time range field, so it hangs from it instead of pushing content down.
@@ -299,4 +300,20 @@ test("the Custom dates popover opens under its button and closes on Esc or an ou
   view.click(view.custom);
   view.key("Escape");
   assert.equal(view.pop.hidden, true);
+});
+
+test("Refresh sits in the Analytics header, not in the filter row", () => {
+  const head = page.slice(page.indexOf('<h1 class="t-page" tabindex="-1">Analytics</h1>'), page.indexOf('<nav class="subtabs" aria-label="Analytics pages">'));
+  assert.match(head, /id="refresh"/);
+  const filters = page.slice(page.indexOf('<form class="filters"'), page.indexOf("</form>", page.indexOf('<form class="filters"')));
+  assert.doesNotMatch(filters, /id="refresh"/);
+});
+
+test("the bucket still filling is drawn as a dashed tail without fill or end dot", () => {
+  const insights = read("hooks/telemetry/skill-insights.js");
+  assert.match(insights, /const partial = latest !== undefined && latest\.at \+ data\.seriesIntervalMs > Date\.now\(\);/);
+  assert.match(insights, /tail\.setAttribute\("class", "ln-s partial"\)/);
+  assert.match(insights, /values\.at\(open \? -2 : -1\)/);
+  assert.match(insights, /· so far/);
+  assert.match(css, /\.ln-s\.partial\{stroke-dasharray:/);
 });

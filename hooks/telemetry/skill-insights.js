@@ -296,8 +296,9 @@ function curve(points) {
   }).join("");
 }
 
-/** @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling @param {boolean} fill */
-function chartLines(doc, series, ceiling, fill) {
+/** The latest bucket is still filling when its period has not ended, so it is drawn dashed and left out of the fill.
+ * @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling @param {boolean} fill @param {boolean} [partial] */
+function chartLines(doc, series, ceiling, fill, partial = false) {
   const svg = doc.createElementNS(svgNamespace, "svg");
   svg.setAttribute("viewBox", "0 0 100 100");
   svg.setAttribute("preserveAspectRatio", "none");
@@ -308,7 +309,10 @@ function chartLines(doc, series, ceiling, fill) {
     // One value draws a flat line across the plot.
     /** @type {[number, number][]} */
     const points = values.length === 1 ? [[0, y(values[0] ?? 0)], [100, y(values[0] ?? 0)]] : values.map((value, i) => [i / (values.length - 1) * 100, y(value)]);
-    const path = curve(points);
+    const open = partial && points.length > 2;
+    const closed = open ? points.slice(0, -1) : points;
+    const path = curve(closed);
+    const end = closed.at(-1) ?? [100, 100];
     const group = doc.createElementNS(svgNamespace, "g");
     group.setAttribute("class", color);
     if (fill && index === 0) {
@@ -327,24 +331,34 @@ function chartLines(doc, series, ceiling, fill) {
       const area = doc.createElementNS(svgNamespace, "path");
       area.setAttribute("class", "area-g");
       area.setAttribute("fill", `url(#${id})`);
-      area.setAttribute("d", `${path}L100,100L0,100Z`);
+      area.setAttribute("d", `${path}L${end[0].toFixed(2)},100L0,100Z`);
       group.append(defs, area);
     }
     const line = doc.createElementNS(svgNamespace, "path");
     line.setAttribute("class", "ln-s");
     line.setAttribute("d", path);
     group.append(line);
+    const last = points.at(-1);
+    if (open && last) {
+      const tail = doc.createElementNS(svgNamespace, "path");
+      tail.setAttribute("class", "ln-s partial");
+      tail.setAttribute("d", `M${end[0].toFixed(2)},${end[1].toFixed(2)}L${last[0].toFixed(2)},${last[1].toFixed(2)}`);
+      group.append(tail);
+    }
     svg.append(group);
   });
   return svg;
 }
 
-/** @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling */
-function endDots(doc, series, ceiling) {
+/** The dot marks the latest complete value; a partial bucket keeps its dashed tail without one.
+ * @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling @param {boolean} [partial] */
+function endDots(doc, series, ceiling, partial = false) {
   return series.filter(({ values }) => values.length > 1).map(({ values, color }) => {
+    const open = partial && values.length > 2;
     const dot = doc.createElement("i");
     dot.className = `dot ${color}`;
-    dot.style.top = `${100 - (values.at(-1) ?? 0) / ceiling * 100}%`;
+    dot.style.top = `${100 - (values.at(open ? -2 : -1) ?? 0) / ceiling * 100}%`;
+    if (open) dot.style.right = `${100 / (values.length - 1)}%`;
     return dot;
   });
 }
@@ -357,11 +371,13 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   const calls = series.map(point => point.calls);
   const sessions = series.map(point => Object.values(point.hostSessions).reduce((sum, count) => sum + count, 0));
   const rates = series.map(point => point.routeStarts ? point.routed / point.routeStarts : 0);
+  const latest = series.at(-1);
+  const partial = latest !== undefined && latest.at + data.seriesIntervalMs > Date.now();
   for (const [id, values, color] of /** @type {const} */ ([["calls-spark", calls, "c2"], ["sessions-spark", sessions, "c4"], ["routing-spark", series.some(point => point.routeStarts) ? rates : [], "good"]])) {
     const ceiling = Math.max(1, ...values) * 1.15;
     const holder = node(doc, id);
     holder.replaceChildren();
-    if (values.length > 1) holder.append(chartLines(doc, [{ name: "", color, values }], ceiling, true), ...endDots(doc, [{ name: "", color, values }], ceiling));
+    if (values.length > 1) holder.append(chartLines(doc, [{ name: "", color, values }], ceiling, true, partial), ...endDots(doc, [{ name: "", color, values }], ceiling, partial));
   }
   const clients = /** @type {(keyof typeof clientNames)[]} */ (Object.keys(clientNames)).filter(name => data.availableClients.includes(name) && (!host || name === host));
   const all = clients.map(client => ({ name: clientNames[client], color: client, values: series.map(point => point.hostSessions[client]) }));
@@ -369,7 +385,7 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   const legend = node(doc, "session-legend");
   legend.replaceChildren();
   const active = new Set(all.map(({ name }) => name));
-  const drawSessions = () => plotTrend(doc, "session-chart", dates, all.filter(item => active.has(item.name)), intervalDays, zoom, true, hourly);
+  const drawSessions = () => plotTrend(doc, "session-chart", dates, all.filter(item => active.has(item.name)), intervalDays, zoom, true, hourly, partial);
   for (const line of all) {
     const toggle = label(doc, "button", line.name, line.color);
     toggle.setAttribute("type", "button");
@@ -384,7 +400,7 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   }
   drawSessions();
   node(doc, "trend-title").textContent = hourly ? "Skill invocations per hour" : intervalDays === 1 ? "Skill invocations per day" : `Skill invocations per ${intervalDays} days`;
-  plotTrend(doc, "chart", dates, [{ name: "Invocations", color: "c2", values: calls }], intervalDays, zoom, true, hourly);
+  plotTrend(doc, "chart", dates, [{ name: "Invocations", color: "c2", values: calls }], intervalDays, zoom, true, hourly, partial);
   node(doc, "chart-details").hidden = !series.some(point => point.calls || point.reads);
   node(doc, "chart-table").replaceChildren(...series.map(({ at, calls, reads }) => {
     const row = doc.createElement("tr");
@@ -394,8 +410,8 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
 }
 
 /** @param {Document} doc @param {string} id @param {number[]} dates @param {GraphSeries[]} lines
- * @param {number} intervalDays @param {(from:number,to:number)=>void} zoom @param {boolean} [fill] @param {boolean} [hourly] */
-function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hourly = false) {
+ * @param {number} intervalDays @param {(from:number,to:number)=>void} zoom @param {boolean} [fill] @param {boolean} [hourly] @param {boolean} [partial] */
+function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hourly = false, partial = false) {
   const chart = node(doc, id);
   chart.replaceChildren();
   const max = Math.max(0, ...lines.flatMap(line => line.values));
@@ -470,7 +486,8 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hour
     crosshair.hidden = tooltip.hidden = false;
     crosshair.style.left = `${x}%`;
     const stamp = new Date(dates[index] ?? 0);
-    const head = label(doc, "b", hourly ? `${tipDate.format(stamp)}, ${chartHour.format(stamp)}` : tipDate.format(stamp));
+    const when = hourly ? `${tipDate.format(stamp)}, ${chartHour.format(stamp)}` : tipDate.format(stamp);
+    const head = label(doc, "b", partial && index === count - 1 ? `${when} · so far` : when);
     tooltip.replaceChildren(head, ...lines.map(line => {
       const row = doc.createElement("span");
       row.className = line.color;
@@ -492,6 +509,6 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hour
     brush.hidden = true;
   });
   plot.addEventListener("pointercancel", () => { start = -1; brush.hidden = true; });
-  plot.append(chartLines(doc, lines, ceiling, fill), ...endDots(doc, lines, ceiling), points, brush, crosshair, tooltip);
+  plot.append(chartLines(doc, lines, ceiling, fill, partial), ...endDots(doc, lines, ceiling, partial), points, brush, crosshair, tooltip);
   chart.append(scale, plot, axis);
 }
