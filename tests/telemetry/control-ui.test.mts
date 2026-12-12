@@ -317,3 +317,68 @@ test("the bucket still filling is drawn as a dashed tail without fill or end dot
   assert.match(insights, /· so far/);
   assert.match(css, /\.ln-s\.partial\{stroke-dasharray:/);
 });
+
+
+// A small element for control-updates.js: text, visibility, children and the nested status icon.
+class UpdateNode {
+  textContent = "";
+  hidden = false;
+  className = "";
+  title = "";
+  value = "";
+  disabled = false;
+  children: UpdateNode[] = [];
+  readonly attributes = new Map<string, string>();
+  get childNodes() { return this.children; }
+  get firstElementChild(): UpdateNode { return this.children[0] ?? this.add(new UpdateNode()); }
+  get lastElementChild(): UpdateNode { return this.children.at(-1) ?? this.add(new UpdateNode()); }
+  add(child: UpdateNode) { this.children.push(child); return child; }
+  append(...nodes: UpdateNode[]) { this.children.push(...nodes); }
+  replaceChildren(...nodes: UpdateNode[]) { this.children = [...nodes]; }
+  hasChildNodes() { return this.children.length > 0; }
+  setAttribute(name: string, value: string) { this.attributes.set(name, value); }
+  addEventListener() {}
+  get text(): string { return [this.textContent, ...this.children.map(child => child.text)].join(" ").trim(); }
+}
+
+async function updatesTab(release: Record<string, unknown>) {
+  const nodes = new Map<string, UpdateNode>();
+  const state = new UpdateNode();
+  state.add(new UpdateNode()).add(new UpdateNode());
+  state.add(new UpdateNode());
+  nodes.set("control-update-state", state);
+  Object.assign(globalThis, { document: {
+    getElementById: (id: string) => nodes.get(id) ?? nodes.set(id, new UpdateNode()).get(id),
+    createElement: () => new UpdateNode(),
+  } });
+  // Loaded by URL so the type checker does not pull the untyped browser module into the build.
+  const { startReleaseControls } = await import(new URL("../../hooks/telemetry/control-updates.js", import.meta.url).href) as {
+    startReleaseControls(options: { request: () => Promise<unknown>; showReview: () => void }): { refresh(): Promise<void>; setInventory(value: unknown): void } };
+  const controls = startReleaseControls({ request: async () => release, showReview: () => {} });
+  controls.setInventory({ tools: [{ id: "pi", enrolled: true, version: { value: "0.29.0", status: "current" } }] });
+  await controls.refresh();
+  return { scope: nodes.get("control-update-scope")!, tools: nodes.get("control-update-tools")! };
+}
+
+const finishedResults = [{ id: "pi", name: "Pi", state: "current", version: null, observed: null }];
+
+test("a finished update hides Tools included instead of repeating its saved results", async () => {
+  const { scope, tools } = await updatesTab({ installed: "0.29.0", latest: "0.29.0", checkedAt: 1, policy: "check", releases: [],
+    job: { id: "j1", status: "done", version: "0.29.0", results: finishedResults } });
+  assert.equal(scope.hidden, true);
+  assert.doesNotMatch(tools.text, /Installed version unknown/);
+});
+
+test("a failed update shows Tools included with each tool's result", async () => {
+  const { scope, tools } = await updatesTab({ installed: "0.29.0", latest: "0.29.0", checkedAt: 1, policy: "check", releases: [],
+    job: { id: "j2", status: "failed", version: "0.29.0", results: finishedResults } });
+  assert.equal(scope.hidden, false);
+  assert.match(tools.text, /Pi Installed version unknown · Running version unknown/);
+});
+
+test("an available update lists the enrolled tools from the live inventory", async () => {
+  const { scope, tools } = await updatesTab({ installed: "0.29.0", latest: "0.30.0", checkedAt: 1, policy: "check", releases: [],
+    job: { id: "j3", status: "done", version: "0.29.0", results: finishedResults } });
+  assert.equal(scope.hidden, false);
+  assert.match(tools.text, /Pi 0\.29\.0 → 0\.30\.0/);
+});

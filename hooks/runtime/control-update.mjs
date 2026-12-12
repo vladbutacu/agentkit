@@ -2933,6 +2933,8 @@ function* iterateEvents(filters = {}, stateDirectory) {
       }
       if (!isTelemetryTimestamp(row.at))
         continue;
+      if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))
+        continue;
       if (!includes(hosts, row.host) || typeof row.session !== "string" || !includes(kinds, row.kind)) {
         throw new Error("Invalid telemetry event row in database");
       }
