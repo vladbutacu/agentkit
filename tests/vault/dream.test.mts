@@ -7,10 +7,10 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { RUNNERS, runnerCommand, runnerInput } from "../../features/obsidian/scripts/vault-dream.mjs";
-import { MARKER } from "../../features/obsidian/scripts/vault-sessions.mjs";
+import { RUNNERS, runnerCommand, runnerInput } from "../../features/obsidian/scripts/vault-dream.mts";
+import { MARKER } from "../../features/obsidian/scripts/vault-sessions.mts";
 
-const script = fileURLToPath(new URL("../../features/obsidian/scripts/vault-dream.mjs", import.meta.url));
+const script = fileURLToPath(new URL("../../features/obsidian/scripts/vault-dream.mts", import.meta.url));
 const stamp = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 
 function fixture(t: TestContext) {
