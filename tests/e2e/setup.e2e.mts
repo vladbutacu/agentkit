@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test as base, type Page } from "@playwright/test";
-import { covers, expect } from "./fixtures.mts";
+import { type Page } from "@playwright/test";
+import { browserTest as base, covers, expect } from "./fixtures.mts";
 import { startControl, type ControlApp } from "./seed.mts";
 
 /** Setup changes the fake home, so each test starts its own Control instead of sharing the worker's. */

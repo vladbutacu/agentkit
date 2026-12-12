@@ -50,7 +50,7 @@ test("Cursor plugin ownership accepts a clone whose origin matches and rejects a
 test("a repository that is the install itself is copied into Cursor and refreshed in place", (t) => {
   const { w, log, plugin } = cursorWorld(t);
   assert.equal(reconcileCursorPlugin(w.writer, w.paths, undefined, false, false), false);
-  assert.equal(reconcileCursorPlugin(w.writer, w.paths, w.repo, false, false), true);
+  assert.equal(reconcileCursorPlugin(w.writer, w.paths, w.repo, false, false), true, log.join("\n"));
   assert.equal(readFileSync(join(plugin, ".cursor-plugin", "plugin.json"), "utf8"), "{}");
   assert.ok(log.includes("Cursor: reload Cursor to load the agentkit plugin"));
   assert.equal(reconcileCursorPlugin(w.writer, w.paths, w.repo, true, true), true);
