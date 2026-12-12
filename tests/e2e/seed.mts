@@ -89,6 +89,8 @@ export type ControlApp = {
   url: string;
   origin: string;
   root: string;
+  /** The seeded release folder the installation points at. */
+  release: string;
   home: string;
   state: string;
   /** A fresh single-use launch URL, for a second page or a reload. */
@@ -97,11 +99,14 @@ export type ControlApp = {
 };
 
 /** Seeds a fake home under a new temporary folder and starts Control on it. */
-export async function startControl(options: Partial<Parameters<typeof startDashboard>[0]> = {}): Promise<ControlApp> {
+export async function startControl(
+  { releaseInHome, ...options }: Partial<Parameters<typeof startDashboard>[0]> & { releaseInHome?: boolean } = {},
+): Promise<ControlApp> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agentkit-e2e-")));
   const home = join(root, "home");
   const state = join(home, ".local", "state", "agentkit");
-  const release = join(root, "release");
+  // The real installer refuses a release in a temporary folder unless it lives inside a temporary home.
+  const release = releaseInHome ? join(home, ".agentkit") : join(root, "release");
   const bin = join(root, "bin");
   const saved = Object.fromEntries(environmentNames.map((name) => [name, process.env[name]]));
   const restore = () => {
@@ -143,7 +148,7 @@ export async function startControl(options: Partial<Parameters<typeof startDashb
       stateDirectory: telemetry, installationStateDirectory: state, persistent: true, preferredPort: 0, ...options,
     });
     return {
-      url: dashboard.url, origin: new URL(dashboard.url).origin, root, home, state,
+      url: dashboard.url, origin: new URL(dashboard.url).origin, root, release, home, state,
       launchUrl: () => `${new URL(dashboard.url).origin}/#launch-${dashboard.createLaunchCredential()}`,
       close: async () => {
         try { await dashboard.close(); } finally {

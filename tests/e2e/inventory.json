@@ -118,7 +118,6 @@
     {
       "id": "setup.wizard",
       "area": "setup",
-      "pending": "04",
       "behaviour": "The wizard walks choosing tools, configuring, review and results, with back and forward, validation and resume.",
       "elements": [
         "control-setup.js:assistedLink:a#1",
