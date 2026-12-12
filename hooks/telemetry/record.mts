@@ -368,10 +368,12 @@ export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDir
   writeEvents(activity.map(event => ({ at, host, session, ...event })), stateDirectory);
 }
 
-async function main(): Promise<void> {
-  const host = process.argv[2];
+type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
+
+export async function main(args: readonly string[] = process.argv, source: Source = stdin): Promise<void> {
+  const host = args[2];
   if (host === "--activate") {
-    const [, , , turnKey, name] = process.argv;
+    const [, , , turnKey, name] = args;
     if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name)) throw new Error("Expected a Codex turn key and an Agentkit skill name.");
     const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
     process.stdout.write(readFileSync(join(root, path), "utf8"));
@@ -387,8 +389,8 @@ async function main(): Promise<void> {
     const at = Date.now();
     let input = "";
     let oversized = false;
-    stdin.setEncoding("utf8");
-    for await (const chunk of stdin) {
+    source.setEncoding("utf8");
+    for await (const chunk of source) {
       if (!oversized) input += chunk;
       if (input.length > 8 * 1024 * 1024) {
         input = "";

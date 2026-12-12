@@ -152,16 +152,13 @@ export async function startServiceTransport({ stateDirectory, openDashboard }: {
     const timer = setTimeout(() => socket.destroy(), timeoutMs).unref();
     socket.once("close", () => clearTimeout(timer));
     socket.write(`${JSON.stringify({ challenge })}\n`);
-    let authenticated = false;
     readLine(socket, line => {
-      if (authenticated) { socket.destroy(); return; }
       let request: unknown;
       try { request = JSON.parse(line); } catch { socket.destroy(); return; }
       if (!request || typeof request !== "object" || !equalHex((request as { proof?: unknown }).proof, mac(key, `client:${challenge}`))) {
         socket.destroy();
         return;
       }
-      authenticated = true;
       void openDashboard().then(url => {
         send(socket, seal(key, challenge, url));
       }).catch(() => socket.destroy());

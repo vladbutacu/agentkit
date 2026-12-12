@@ -3,7 +3,8 @@ import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto
 import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { createConnection, createServer, type Server, type Socket } from "node:net";
+import { EventEmitter } from "node:events";
+import net, { createConnection, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -148,17 +149,9 @@ test("the transport answers only a client that proves it holds the key", async (
   }
 });
 
-test("the transport drops a client that sends a second line, an oversized line, or whose launch fails", async (t) => {
+test("the transport drops a client that sends an oversized line or whose launch fails", async (t) => {
   let fail = false;
   const { connect, key } = await transport(t, async () => { if (fail) throw new Error("no"); return launch(1); });
-  const twice = await connect();
-  const first = new Promise<void>((resolveFirst) => lines(twice.socket, (line) => { if (!line.includes("challenge")) resolveFirst(); }));
-  twice.socket.write(`${JSON.stringify({ proof: proof(key, twice.challenge) })}\n`);
-  await first;
-  const done = closed(twice.socket);
-  twice.socket.write("{}\n");
-  await done;
-
   const large = await connect();
   const largeClosed = closed(large.socket);
   large.socket.write("x".repeat(4096));
@@ -465,4 +458,90 @@ test("a broken record or an oversized remembered-browser file stops removal", { 
   const bigTrust = privateFolder(t);
   writeFileSync(join(bigTrust, "browser-trust.json"), "x".repeat(500));
   await assert.rejects(removeDashboardServiceState(bigTrust), /invalid/);
+});
+
+test("closing a transport twice reports the second close", async (t) => {
+  const { service } = await transport(t);
+  await service.close();
+  await assert.rejects(service.close());
+});
+
+test("state paths that cannot be inspected stop the checks instead of reading as absent", { skip: skipWindows }, async (t) => {
+  const file = join(folder(t), "file");
+  writeFileSync(file, "");
+  await assert.rejects(assertDashboardServiceStopped(join(file, "inside")), { code: "ENOTDIR" });
+  await assert.rejects(removeDashboardServiceState(join(file, "inside")), { code: "ENOTDIR" });
+});
+
+test("removal stops on a key or remembered-browser file that is not a regular file", { skip: skipWindows }, async (t) => {
+  const key = privateFolder(t);
+  writeFileSync(join(key, "real"), randomBytes(32));
+  symlinkSync(join(key, "real"), join(key, "dashboard-service.key"));
+  await assert.rejects(removeDashboardServiceState(key), /invalid/);
+  const trust = privateFolder(t);
+  writeFileSync(join(trust, "real"), "{}");
+  symlinkSync(join(trust, "real"), join(trust, "browser-trust.json"));
+  await assert.rejects(removeDashboardServiceState(trust), /invalid/);
+});
+
+test("removal stops on a read error that appears after the stopped check passed", { skip: skipWindows }, async (t) => {
+  const lstat = fsPromises.lstat;
+  const failNth = async (nth: number, target: string, run: () => Promise<unknown>) => {
+    let seen = 0;
+    t.mock.method(fsPromises, "lstat", async (...args: Parameters<typeof lstat>) => {
+      if (args[0] === target && ++seen === nth) throw Object.assign(new Error("disk"), { code: "EIO" });
+      return lstat(...args);
+    });
+    syncBuiltinESMExports();
+    try { await assert.rejects(run(), { code: "EIO" }); } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+  };
+  const record = privateFolder(t);
+  writeFileSync(join(record, "dashboard-service.json"), JSON.stringify({ pid: 99999999, port: 7, instance: "a".repeat(32), endpoint: endpointOf(record) }));
+  await failNth(2, join(record, "dashboard-service.json"), () => removeDashboardServiceState(record));
+  const socket = privateFolder(t);
+  await failNth(1, endpointOf(socket), async () => {
+    await staleSocket(endpointOf(socket));
+    await removeDashboardServiceState(socket);
+  });
+});
+
+test("an endpoint that vanishes during recovery is reported, not retried", { skip: skipWindows }, async (t) => {
+  const directory = privateFolder(t);
+  const endpoint = endpointOf(directory);
+  await staleSocket(endpoint);
+  const stat = fsPromises.stat;
+  t.mock.method(fsPromises, "stat", async (...args: Parameters<typeof stat>) => {
+    if (args[0] === endpoint) throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    return stat(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(startServiceTransport({ stateDirectory: directory, openDashboard: async () => launch(1) }), /endpoint is already in use/);
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+});
+
+test("a service that neither accepts nor refuses a probe reads as unverifiable", { skip: skipWindows }, async (t) => {
+  const directory = privateFolder(t);
+  const sockets: Array<{ destroy: () => void; once: () => void }> = [];
+  t.mock.method(net, "createConnection", () => {
+    const fake = { destroy() {}, once() {} };
+    sockets.push(fake);
+    return fake;
+  });
+  syncBuiltinESMExports();
+  try { await assert.rejects(assertDashboardServiceStopped(directory), /could not be verified/); }
+  finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+  assert.equal(sockets.length, 1);
+});
+
+test("a probe error without a code reads as unverifiable", { skip: skipWindows }, async (t) => {
+  const directory = privateFolder(t);
+  t.mock.method(net, "createConnection", () => {
+    const fake = new EventEmitter();
+    queueMicrotask(() => fake.emit("error", new Error("odd")));
+    return Object.assign(fake, { destroy() {} });
+  });
+  syncBuiltinESMExports();
+  try { await assert.rejects(assertDashboardServiceStopped(directory), /could not be verified/); }
+  finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });

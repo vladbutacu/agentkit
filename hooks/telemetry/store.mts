@@ -42,7 +42,7 @@ function lstatIfPresent(path: string) {
 
 function isBusy(error: unknown): boolean {
   const sqliteError = error as { code?: string; errcode?: number };
-  return sqliteError.code === "ERR_SQLITE_ERROR" && ((sqliteError.errcode ?? 0) & 0xff) === sqliteBusy;
+  return sqliteError.code === "ERR_SQLITE_ERROR" && (sqliteError.errcode! & 0xff) === sqliteBusy;
 }
 
 function transaction(db: DatabaseSync, apply: () => void): void {
@@ -101,6 +101,8 @@ function connectStore(path: string, timeout: number): DatabaseSync {
     if (version() === 0) {
       db.exec("PRAGMA journal_mode = WAL");
       transaction(db, () => {
+        // Another process created the schema while this one waited for the write lock.
+        /* node:coverage ignore next */
         if (version() !== 0) return;
         db.exec(`
           CREATE TABLE events (
