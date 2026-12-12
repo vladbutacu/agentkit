@@ -189,7 +189,6 @@
     {
       "id": "analytics.filters",
       "area": "analytics",
-      "pending": "05",
       "behaviour": "The client, skill and range controls change the numbers, and Refresh reloads them.",
       "elements": [
         "dashboard.html:button#range-apply",
@@ -213,7 +212,6 @@
     {
       "id": "analytics.skills",
       "area": "analytics",
-      "pending": "05",
       "behaviour": "The skills table, references sort buttons and chart points select a skill or range.",
       "elements": [
         "dashboard.html:button#ref-count-sort",
@@ -227,7 +225,6 @@
     {
       "id": "analytics.sessions",
       "area": "analytics",
-      "pending": "05",
       "behaviour": "The sessions list, filters, pager and review links open and page through sessions.",
       "elements": [
         "dashboard-client.js:drawActions:tabindex#1",
@@ -246,7 +243,6 @@
     {
       "id": "analytics.session-drawer",
       "area": "analytics",
-      "pending": "05",
       "behaviour": "The session drawer pages through events and saves an assessment.",
       "elements": [
         "dashboard.html:button#event-next",
