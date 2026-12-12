@@ -192,7 +192,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
       drawBrowserAccess(true);
       show("control-settings-status", "This browser is remembered. Bookmark this page to open Control again.");
     } catch (error) {
-      show("control-settings-status", error instanceof Error ? error.message : "Could not change browser access.");
+      show("control-settings-status", error.message);
     } finally {
       browserUpdating = false;
       rememberButton.disabled = reopen;
@@ -389,7 +389,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     } else {
       config.push(row("Installed as", el("span", deliveryLabels[tool.delivery] ?? "—", "t-detail")));
     }
-    for (const feature of tool.features ?? []) {
+    for (const feature of tool.features) {
       const label = feature.id === "obsidian" ? "Vault" : feature.id === "desloppify" ? "Desloppify" : feature.id;
       if (feature.id === "obsidian" && canToggleVault(tool)) {
         const toggle = el("input", "", "switch");

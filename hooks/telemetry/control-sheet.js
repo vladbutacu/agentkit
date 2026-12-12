@@ -5,7 +5,7 @@ let doc;
 let current;
 let opener;
 
-const page = () => doc ?? globalThis.document;
+const page = () => doc;
 const sheet = () => page().getElementById("sheet");
 
 /** @param {string} pane Id of the pane to show. @param {(() => void)} [onClose] Called when the person closes the panel. */
