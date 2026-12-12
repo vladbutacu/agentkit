@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/vladbutacu/agentkit/compare/v0.29.0...v0.29.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep Analytics readable across versions and drop stale update results ([#127](https://github.com/vladbutacu/agentkit/issues/127)) ([8db8e3c](https://github.com/vladbutacu/agentkit/commit/8db8e3cfe4bd368b027d8926da9ec6e795722fcd))
+
 ## [0.29.0](https://github.com/vladbutacu/agentkit/compare/v0.28.0...v0.29.0) (2026-12-12)
 
 
