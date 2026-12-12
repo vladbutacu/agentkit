@@ -329,10 +329,32 @@ export function latestTurnKey(host, session, at, stateDirectory) {
         return undefined;
     }
 }
-export function* iterateEvents(filters = {}, stateDirectory) {
-    const env_4 = { stack: [], error: void 0, hasError: false };
+/** Turns a session has finished so far. Freehand has no turn id, so this numbers its turns. */
+export function completedTurns(host, session, stateDirectory) {
     try {
-        const db = __addDisposableResource(env_4, openExistingStore(stateDirectory), false);
+        const env_4 = { stack: [], error: void 0, hasError: false };
+        try {
+            const db = __addDisposableResource(env_4, openExistingStore(stateDirectory), false);
+            const count = db?.prepare(`SELECT count(*) AS count FROM events WHERE host = ? AND session = ? AND kind = 'turn' AND phase = 'end'`).get(host, session)?.count;
+            return typeof count === "number" ? count : 0;
+        }
+        catch (e_4) {
+            env_4.error = e_4;
+            env_4.hasError = true;
+        }
+        finally {
+            __disposeResources(env_4);
+        }
+    }
+    catch {
+        // The turn is numbered from zero when the store cannot be read.
+        return 0;
+    }
+}
+export function* iterateEvents(filters = {}, stateDirectory) {
+    const env_5 = { stack: [], error: void 0, hasError: false };
+    try {
+        const db = __addDisposableResource(env_5, openExistingStore(stateDirectory), false);
         if (!db)
             return;
         const retention = retentionDays(db);
@@ -396,28 +418,6 @@ export function* iterateEvents(filters = {}, stateDirectory) {
             };
         }
     }
-    catch (e_4) {
-        env_4.error = e_4;
-        env_4.hasError = true;
-    }
-    finally {
-        __disposeResources(env_4);
-    }
-}
-export function readEvents(filters = {}, stateDirectory) {
-    return [...iterateEvents(filters, stateDirectory)];
-}
-export function readClients(stateDirectory) {
-    const env_5 = { stack: [], error: void 0, hasError: false };
-    try {
-        const db = __addDisposableResource(env_5, openExistingStore(stateDirectory), false);
-        if (!db)
-            return [];
-        const retention = retentionDays(db);
-        const cutoff = retention === null ? 0 : Math.max(0, Date.now() - retention * day);
-        return db.prepare("SELECT DISTINCT host FROM events WHERE at >= ? ORDER BY host").all(cutoff)
-            .map(row => row.host).filter(isTelemetryHost);
-    }
     catch (e_5) {
         env_5.error = e_5;
         env_5.hasError = true;
@@ -426,13 +426,19 @@ export function readClients(stateDirectory) {
         __disposeResources(env_5);
     }
 }
-export function readRetention(stateDirectory) {
+export function readEvents(filters = {}, stateDirectory) {
+    return [...iterateEvents(filters, stateDirectory)];
+}
+export function readClients(stateDirectory) {
     const env_6 = { stack: [], error: void 0, hasError: false };
     try {
         const db = __addDisposableResource(env_6, openExistingStore(stateDirectory), false);
         if (!db)
-            return null;
-        return retentionDays(db);
+            return [];
+        const retention = retentionDays(db);
+        const cutoff = retention === null ? 0 : Math.max(0, Date.now() - retention * day);
+        return db.prepare("SELECT DISTINCT host FROM events WHERE at >= ? ORDER BY host").all(cutoff)
+            .map(row => row.host).filter(isTelemetryHost);
     }
     catch (e_6) {
         env_6.error = e_6;
@@ -442,16 +448,13 @@ export function readRetention(stateDirectory) {
         __disposeResources(env_6);
     }
 }
-export function setRetention(days, stateDirectory) {
+export function readRetention(stateDirectory) {
     const env_7 = { stack: [], error: void 0, hasError: false };
     try {
-        if (!isRetentionDays(days))
-            throw new RangeError("Retention must be a positive whole number of days");
-        const db = __addDisposableResource(env_7, openStore(stateDirectory), false);
-        transaction(db, () => {
-            db.prepare("UPDATE settings SET retention_days = ? WHERE id = 1").run(days);
-            prune(db);
-        });
+        const db = __addDisposableResource(env_7, openExistingStore(stateDirectory), false);
+        if (!db)
+            return null;
+        return retentionDays(db);
     }
     catch (e_7) {
         env_7.error = e_7;
@@ -461,11 +464,30 @@ export function setRetention(days, stateDirectory) {
         __disposeResources(env_7);
     }
 }
-export function readReviews(directory) {
+export function setRetention(days, stateDirectory) {
     const env_8 = { stack: [], error: void 0, hasError: false };
     try {
+        if (!isRetentionDays(days))
+            throw new RangeError("Retention must be a positive whole number of days");
+        const db = __addDisposableResource(env_8, openStore(stateDirectory), false);
+        transaction(db, () => {
+            db.prepare("UPDATE settings SET retention_days = ? WHERE id = 1").run(days);
+            prune(db);
+        });
+    }
+    catch (e_8) {
+        env_8.error = e_8;
+        env_8.hasError = true;
+    }
+    finally {
+        __disposeResources(env_8);
+    }
+}
+export function readReviews(directory) {
+    const env_9 = { stack: [], error: void 0, hasError: false };
+    try {
         const reviews = new Map();
-        const db = __addDisposableResource(env_8, openExistingStore(directory), false);
+        const db = __addDisposableResource(env_9, openExistingStore(directory), false);
         if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'skill_reviews'").get())
             return reviews;
         for (const row of db.prepare("SELECT host, session, reason, skill FROM skill_reviews").iterate()) {
@@ -475,12 +497,12 @@ export function readReviews(directory) {
         }
         return reviews;
     }
-    catch (e_8) {
-        env_8.error = e_8;
-        env_8.hasError = true;
+    catch (e_9) {
+        env_9.error = e_9;
+        env_9.hasError = true;
     }
     finally {
-        __disposeResources(env_8);
+        __disposeResources(env_9);
     }
 }
 export function saveReview(host, session, review, directory) {

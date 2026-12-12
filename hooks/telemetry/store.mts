@@ -245,6 +245,18 @@ export function latestTurnKey(host: string, session: string, at: number, stateDi
   }
 }
 
+/** Turns a session has finished so far. Freehand has no turn id, so this numbers its turns. */
+export function completedTurns(host: string, session: string, stateDirectory?: string): number {
+  try {
+    using db = openExistingStore(stateDirectory);
+    const count: unknown = db?.prepare(`SELECT count(*) AS count FROM events WHERE host = ? AND session = ? AND kind = 'turn' AND phase = 'end'`).get(host, session)?.count;
+    return typeof count === "number" ? count : 0;
+  } catch {
+    // The turn is numbered from zero when the store cannot be read.
+    return 0;
+  }
+}
+
 export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): Generator<TelemetryEvent> {
   using db = openExistingStore(stateDirectory);
   if (!db) return;

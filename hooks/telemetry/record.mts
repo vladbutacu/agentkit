@@ -6,7 +6,8 @@ import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mjs";
 import { isDashboardCommand } from "./commands.mjs";
-import { latestTurnKey, recordCodexActivation, writeEvents } from "./store.mts";
+import { fromFreehand, fromVibe } from "./host-events.mts";
+import { completedTurns, latestTurnKey, recordCodexActivation, writeEvents } from "./store.mts";
 import { skillNames, type Host, type TelemetryEvent } from "./contracts.mts";
 
 type Input = Record<string, unknown>;
@@ -70,7 +71,9 @@ function namedSkill(host: Host, value: unknown, allowLinked: boolean): string | 
   const hostDirectory = host === "claude" ? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")
     : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex")
     : host === "opencode" ? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode")
-    : host === "kilo" ? join(homedir(), ".kilo") : join(homedir(), ".cursor");
+    : host === "kilo" ? join(homedir(), ".kilo")
+    : host === "vibe" ? process.env.VIBE_HOME || join(homedir(), ".vibe")
+    : host === "freehand" ? process.env.FREEHAND_HOME || join(homedir(), ".freehand") : join(homedir(), ".cursor");
   return ownSkillFile(join(hostDirectory, "skills", value, "SKILL.md")) === value ? value : undefined;
 }
 
@@ -225,7 +228,7 @@ function ownReference(path: string | undefined): string | undefined {
 
 function pluginVersion(host: Host): string | undefined {
   try {
-    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin" };
+    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin", vibe: ".codex-plugin", freehand: ".codex-plugin" };
     const manifest: unknown = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
     if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version)) return manifest.version;
   } catch {
@@ -249,8 +252,8 @@ function toolActivity(host: Host, kind: string, event: Input, key?: string, turn
   const outcome = outcomeOf(host, kind, name, event);
   const events: Activity[] = [{ kind: "tool", phase: "end", name, key, outcome, durationMs: reportedDuration(event) }];
   if (kind === "PostToolUse" && outcome !== "failure") {
-    // OpenCode and Kilo load a skill in-process through their `skill` tool, so the tool call is the only evidence.
-    const nameFromTool = (host === "claude" || host === "kilo" || host === "opencode") && name === "skill" && isRecord(event.tool_input)
+    // OpenCode, Kilo and Vibe load a skill in-process through their `skill` tool, so the tool call is the only evidence.
+    const nameFromTool = (host === "claude" || host === "kilo" || host === "opencode" || host === "vibe") && name === "skill" && isRecord(event.tool_input)
       ? namedSkill(host, event.tool_input.skill ?? event.tool_input.name ?? event.tool_input.id, true) : undefined;
     if (nameFromTool) events.push({ kind: "skill", phase: "start", name: nameFromTool, key: host !== "claude" && turnKey ? `${turnKey}:${nameFromTool}` : key, origin: "agent" });
     const seen = new Set<string>();
@@ -337,7 +340,8 @@ function activities(host: Host, kind: string, event: Input, session: string, kir
   }
 }
 
-export function recordHook(host: Host, payload: unknown, { at = Date.now(), stateDirectory }: { at?: number; stateDirectory?: string } = {}): void {
+export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDirectory }: { at?: number; stateDirectory?: string } = {}): void {
+  const payload = host === "vibe" ? fromVibe(raw) : host === "freehand" ? fromFreehand(raw) : raw;
   if (!isRecord(payload) || typeof payload.hook_event_name !== "string") return;
   const event = payload.hook_event_name;
   const kind = host === "cursor" ? cursorKinds.get(event) : event;
@@ -345,8 +349,14 @@ export function recordHook(host: Host, payload: unknown, { at = Date.now(), stat
   const identifier = id(host === "cursor" ? payload.parent_conversation_id ?? payload.conversation_id ?? payload.session_id : payload.session_id);
   if (!identifier) return;
   const session = hash(host, identifier);
+  const toolEvent = kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure";
   // Kiro's hooks carry no turn or agent type. A prompt opens a turn, and later events join the latest open one.
-  const kiroTurn = host !== "kiro" ? undefined : kind === "UserPromptSubmit" ? hash(session, `prompt-${at}`)
+  // Vibe's tool hooks carry no turn either, though its agent hooks do. Freehand has no turn id at all: a turn is the
+  // next one after those it has already finished, and the shell calls before its end belong to it.
+  const kiroTurn = host === "freehand" ? kind === "SessionStart" || kind === "SessionEnd" ? undefined
+      : hash(session, `turn-${completedTurns(host, session, stateDirectory)}`)
+    : host === "vibe" ? toolEvent ? latestTurnKey(host, session, at, stateDirectory) : undefined
+    : host !== "kiro" ? undefined : kind === "UserPromptSubmit" ? hash(session, `prompt-${at}`)
     : kind === "SessionStart" || kind === "SessionEnd" ? undefined : latestTurnKey(host, session, at, stateDirectory);
   const input = host === "kiro" && payload.agent_type === undefined && payload.agent_name !== undefined
     ? { ...payload, agent_type: payload.agent_name } : payload;
@@ -372,7 +382,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  if (host !== "claude" && host !== "codex" && host !== "cursor" && host !== "kiro") return;
+  if (host !== "claude" && host !== "codex" && host !== "cursor" && host !== "kiro" && host !== "vibe" && host !== "freehand") return;
   try {
     const at = Date.now();
     let input = "";

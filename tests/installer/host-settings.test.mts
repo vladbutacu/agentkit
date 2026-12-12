@@ -405,7 +405,7 @@ test("Freehand refreshes linked skills and global rules without changing persona
   assertSuccess(kit.invoke(...flags));
   assert.ok(lstatSync(example).isSymbolicLink());
   assert.match(readFileSync(rules, "utf8"), /Shared instructions/);
-  assert.deepEqual(readdirSync(profile).sort(), ["AGENTS.md", "settings.json", "skills"]);
+  assert.deepEqual(readdirSync(profile).sort(), ["AGENTS.md", "config.json", "settings.json", "skills"]);
   assert.equal(existsSync(join(kit.home, ".freehand")), false);
   put(join(kit.repo, "instructions", "global.md"), "Updated rules\n");
   assertSuccess(kit.invoke(...flags));

@@ -476,7 +476,7 @@ syncBuiltinESMExports();
   assert.equal(existsSync(bothFailures.destination), true);
 });
 
-test("the operational package registers the Cursor, Kiro, and Kilo adapters and removes their registrations", (t) => {
+test("the operational package registers the Cursor, Kiro, Kilo, Vibe and Freehand adapters and removes their registrations", (t) => {
   const temp = mkdtempSync(join(tmpdir(), "agentkit host adapters "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const home = join(temp, "home");
@@ -495,11 +495,13 @@ test("the operational package registers the Cursor, Kiro, and Kilo adapters and 
     [join(home, ".kiro", "hooks", "agentkit-engineering-mode.json"), /kiro-mode\.mjs/],
     [join(config, "kilo", "plugin", "agentkit-engineering-mode.ts"), /hooks\/kilo\/server\.mjs/],
     [join(home, ".kiro", "hooks", "agentkit-analytics.json"), /telemetry\/record\.mjs.* kiro/],
+    [join(home, ".vibe", "hooks.toml"), /telemetry\/record\.mjs.* vibe/],
+    [join(home, ".freehand", "config.json"), /telemetry\/record\.mjs.* freehand --agentkit-managed/],
   ] as const;
   const cursor = registrations[0][0];
   mkdirSync(join(home, ".cursor"));
   writeFileSync(cursor, '{"version":1,"hooks":{}}\n');
-  const installed = invoke("--tools", "cursor,kiro-ide,kiro-cli,kilo", "--plugins", "none", "--delivery", "links");
+  const installed = invoke("--tools", "cursor,kiro-ide,kiro-cli,kilo,vibe,freehand", "--plugins", "none", "--delivery", "links");
   assert.equal(installed.status, 0, installed.stdout + installed.stderr);
   for (const [path, runtime] of registrations) assert.match(readFileSync(path, "utf8"), runtime);
 
