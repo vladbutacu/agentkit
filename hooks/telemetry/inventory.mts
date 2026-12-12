@@ -129,6 +129,19 @@ function codexEvidence(path: string, repo: string) {
   }
 }
 
+/** Version of the local Agentkit package a Pi profile lists in settings.json packages. */
+function piEvidence(path: string): string | undefined {
+  const packages = readRecord(join(path, "settings.json")).packages;
+  if (!Array.isArray(packages)) return undefined;
+  for (const entry of packages) {
+    const source = typeof entry === "string" ? entry : isRecord(entry) ? entry.source : undefined;
+    if (typeof source !== "string" || /^(npm|git):|^[a-z]+:\/\//i.test(source)) continue;
+    const manifest = readRecord(join(resolve(path, source), ".codex-plugin", "plugin.json"));
+    if (manifest.name === "agentkit") return packageVersion(manifest.version);
+  }
+  return undefined;
+}
+
 function toolEvidence(path: string, id: string, mode: string, repo: string, current?: string) {
   if (mode === "links") {
     const skillsRoot = join(repo, "skills");
@@ -143,6 +156,7 @@ function toolEvidence(path: string, id: string, mode: string, repo: string, curr
     if (!observed.version) return { status: observed.status, version: null };
     version = observed.version;
   }
+  if (id === "pi") version = piEvidence(path);
   if (id === "cursor") {
     const manifest = readRecord(join(path, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
     if (manifest.name === "agentkit") version = packageVersion(manifest.version);

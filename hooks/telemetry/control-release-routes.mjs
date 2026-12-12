@@ -2396,7 +2396,7 @@ import { join as join10 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // .typescript-build/hooks/telemetry/contracts.mjs
-var hosts = ["claude", "codex", "cursor"];
+var hosts = ["claude", "codex", "cursor", "kiro", "pi", "opencode", "kilo", "vibe", "freehand"];
 var kinds = ["session", "turn", "skill", "skill-access", "command", "tool", "subagent", "reference-read", "subagent-reference", "plugin-version"];
 var phases = ["start", "end"];
 var outcomes = ["success", "failure"];
@@ -2531,9 +2531,9 @@ function retentionDays(db) {
   throw new Error("Telemetry retention setting is missing or invalid");
 }
 function* iterateEvents(filters = {}, stateDirectory) {
-  const env_3 = { stack: [], error: void 0, hasError: false };
+  const env_5 = { stack: [], error: void 0, hasError: false };
   try {
-    const db = __addDisposableResource(env_3, openExistingStore(stateDirectory), false);
+    const db = __addDisposableResource(env_5, openExistingStore(stateDirectory), false);
     if (!db)
       return;
     const retention = retentionDays(db);
@@ -2601,11 +2601,11 @@ function* iterateEvents(filters = {}, stateDirectory) {
         tokens: number("tokens")
       };
     }
-  } catch (e_3) {
-    env_3.error = e_3;
-    env_3.hasError = true;
+  } catch (e_5) {
+    env_5.error = e_5;
+    env_5.hasError = true;
   } finally {
-    __disposeResources(env_3);
+    __disposeResources(env_5);
   }
 }
 
@@ -2731,6 +2731,20 @@ function codexEvidence(path3, repo) {
     return { status: error.code === "ENOENT" ? "missing" : "unknown" };
   }
 }
+function piEvidence(path3) {
+  const packages = readRecord2(join11(path3, "settings.json")).packages;
+  if (!Array.isArray(packages))
+    return void 0;
+  for (const entry of packages) {
+    const source = typeof entry === "string" ? entry : isRecord(entry) ? entry.source : void 0;
+    if (typeof source !== "string" || /^(npm|git):|^[a-z]+:\/\//i.test(source))
+      continue;
+    const manifest = readRecord2(join11(resolve7(path3, source), ".codex-plugin", "plugin.json"));
+    if (manifest.name === "agentkit")
+      return packageVersion(manifest.version);
+  }
+  return void 0;
+}
 function toolEvidence(path3, id, mode, repo, current) {
   if (mode === "links") {
     const skillsRoot = join11(repo, "skills");
@@ -2746,6 +2760,8 @@ function toolEvidence(path3, id, mode, repo, current) {
       return { status: observed.status, version: null };
     version2 = observed.version;
   }
+  if (id === "pi")
+    version2 = piEvidence(path3);
   if (id === "cursor") {
     const manifest = readRecord2(join11(path3, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"));
     if (manifest.name === "agentkit")

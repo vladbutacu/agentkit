@@ -16,9 +16,12 @@ test("the Node installer drives its status wizard, installs skill links and pres
   const instructions = join(codex, "AGENTS.md");
   const skill = join(codex, "skills", "design", "SKILL.md");
   mkdirSync(codex);
+  mkdirSync(join(home, "tmp"));
   writeFileSync(instructions, "My instructions\n");
   const env = {
     ...process.env, HOME: home, USERPROFILE: home,
+    // The checkout may itself live under the ambient temp dir (sandboxes); the installer rejects temp-dir sources.
+    TMPDIR: join(home, "tmp"), TMP: join(home, "tmp"), TEMP: join(home, "tmp"),
     CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, ".claude"),
     FREEHAND_HOME: join(home, ".freehand"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"), VIBE_HOME: join(home, ".vibe"), KIRO_AGENT_CONFIG_DIR: join(home, ".kiro", "agents"),
     XDG_CONFIG_HOME: join(home, "config"), XDG_DATA_HOME: join(home, "data"),

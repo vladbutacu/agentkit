@@ -1,7 +1,9 @@
 // @ts-check
-import { drawSkillInsights, drawAdoptionTrend, drawReferences, loadEvaluation } from "./skill-insights.js";
+import { drawSkillInsights, drawAdoptionTrend, drawDeltas, drawReferences, loadEvaluation } from "./skill-insights.js";
 import { drawHeatmap, heatLabel } from "./heatmap.js";
 import { renderInventory } from "./inventory-view.js";
+import { icon } from "./control-icons.js";
+import { closeSheet, openSheet, sheetPane, useSheetDocument } from "./control-sheet.js";
 import { startVaultControls } from "./dashboard-vault.js";
 import { skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
 
@@ -45,7 +47,7 @@ const dialog = (id) => /** @type {HTMLDialogElement} */ (byId(id));
 /** @param {string} id */
 const button = (id) => /** @type {HTMLButtonElement} */ (byId(id));
 /** @type {Record<Host, string>} */
-const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor" };
+const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
 /** @type {Partial<Record<DashboardEvent["kind"], string>>} */
 const kinds = { skill: "Skill use", "skill-access": "Skill file read", command: "Command", subagent: "Subagent start", "reference-read": "Reference read", "subagent-reference": "Subagent reference read", "plugin-version": "Plugin version" };
 /** @type {Record<string, string>} */
@@ -55,10 +57,18 @@ const formatNumber = new Intl.NumberFormat();
 const formatDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const localTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const localDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+/** Today and yesterday by name, older days by date, as in the Integrations list. @param {number} at */
+const when = at => {
+  const day = new Date(at).toDateString();
+  const label = day === new Date().toDateString() ? "Today" : day === new Date(Date.now() - 86_400_000).toDateString() ? "Yesterday" : localDay.format(at);
+  return `${label}, ${localTime.format(at)}`;
+};
 const day = 86_400_000;
 const token = context.token ?? location.hash.slice(1);
-const settings = dialog("settings");
-const detail = dialog("session-detail");
+const detail = byId("session-detail");
+useSheetDocument(document);
+const openDetail = () => sheetPane() === "session-detail";
 const inventoryRoot = byId("inventory-tools");
 const reviewToolAction = startVaultControls({ api, byId, write, button, select, dialog, document, listen, refreshInventory: () => refreshInventory() });
 
@@ -85,7 +95,7 @@ async function refreshInventory({ quiet = false } = {}) {
 void refreshInventory();
 /** Background refresh, skipped while the person is working in the tool table or a dialog. */
 function refreshInventoryQuietly() {
-  if (document.hidden || detail.open || byId("control-tool-table").contains(document.activeElement) ||
+  if (document.hidden || openDetail() || byId("control-tool-table").contains(document.activeElement) ||
       inventoryRoot.contains(document.activeElement)) return;
   void refreshInventory({ quiet: true });
 }
@@ -198,18 +208,21 @@ function drawActions({ actions, reportsAgentSelections }) {
   const max = matches[0]?.shownCount || 1;
   const total = matches.reduce((sum, action) => sum + action.shownCount, 0);
   const visible = matches.map(({ name, kind, origins, shownCount }) => {
-    const row = element("li", "", "action-row");
-    const details = element("div");
+    const row = element("div", "", "bar");
     const meta = origins ? `${kinds[kind]} · ${originsText(origins, reportsAgentSelections)}` : kinds[kind];
-    details.append(element("span", name, "item-label"), element("span", meta, "item-meta"));
-    const rail = element("span", "", "rail");
-    rail.setAttribute("aria-hidden", "true");
-    rail.style.setProperty("--share", `${100 * shownCount / max}%`);
-    rail.append(element("span"));
+    const tip = `${formatDecimal.format(shownCount * 100 / total)}% of the ${plural(total, "observation")} in this view`;
+    const label = element("span", name, "ell");
+    label.title = `${name} · ${meta}`;
+    const track = element("span", "", "trk");
+    track.setAttribute("aria-hidden", "true");
+    const fill = element("i");
+    fill.style.width = `${100 * shownCount / max}%`;
+    track.append(fill);
     row.tabIndex = 0;
-    row.dataset.tip = `${formatDecimal.format(shownCount * 100 / total)}% of the ${plural(total, "observation")} in this view`;
-    row.setAttribute("aria-label", `${name}, ${meta}, ${shownCount}. ${row.dataset.tip}`);
-    row.append(details, rail, element("strong", formatNumber.format(shownCount)));
+    row.title = tip;
+    row.setAttribute("role", "img");
+    row.setAttribute("aria-label", `${name}, ${meta}, ${shownCount}. ${tip}`);
+    row.append(label, track, element("span", formatNumber.format(shownCount), "n"));
     return row;
   });
   byId("actions").replaceChildren(...visible);
@@ -219,19 +232,23 @@ function drawActions({ actions, reportsAgentSelections }) {
 /** @param {OverviewResponse} data */
 function drawSessions(data) {
   const rows = data.sessions.map((session) => {
-    const row = element("li");
-    const button = element("button", "", "session-button");
-    button.type = "button";
-    const label = element("span");
-    label.append(element("span", hostNames[session.host], "host-label"), element("span", session.session.slice(0, 8), "session-id"));
-    if (select("work-filter").value) label.append(element("span", session.review ? reviewLabel(session.review) : session.reads ? "Skill file read" : "No skill evidence", "item-meta"));
-    button.append(label, element("span", localDate.format(session.last), "session-time"),
-      element("span", formatNumber.format(session.turns)), element("span", session.medianTurnMs == null ? "—" : formatDuration(session.medianTurnMs)));
-    button.addEventListener("click", () => {
-      button.dataset.selected = "true";
+    const row = element("button", "", "lrow srow");
+    row.type = "button";
+    row.dataset.sheetOpener = "";
+    row.dataset.session = session.session;
+    row.setAttribute("aria-label", `Open session ${session.session.slice(0, 8)}`);
+    if (currentSession?.session === session.session && currentSession.host === session.host && openDetail()) row.setAttribute("aria-selected", "true");
+    const id = element("span", session.session.slice(0, 8), "ell mono");
+    id.title = session.session;
+    if (select("work-filter").value) id.title += ` · ${session.review ? reviewLabel(session.review) : session.reads ? "Skill file read" : "No skill evidence"}`;
+    row.append(id, element("span", hostNames[session.host], "t-detail ell"), element("span", when(session.last), "t-detail nw"),
+      element("span", formatNumber.format(session.turns), "mono nw"),
+      element("span", session.medianTurnMs == null ? "—" : formatDuration(session.medianTurnMs), "mono nw"), icon("chev-r", "sm", document));
+    row.addEventListener("click", () => {
+      for (const other of byId("sessions").querySelectorAll?.("[aria-selected]") ?? []) other.removeAttribute("aria-selected");
+      row.setAttribute("aria-selected", "true");
       openSession(session);
     });
-    row.append(button);
     return row;
   });
   byId("sessions").replaceChildren(...rows);
@@ -240,7 +257,7 @@ function drawSessions(data) {
   byId("session-controls").hidden = !data.hasOlder && !data.hasNewer;
   button("session-previous").disabled = !data.hasNewer;
   button("session-next").disabled = !data.hasOlder;
-  write("session-page", selectedCell || select("work-filter").value ? `Page ${data.page + 1}` : pages ? `Page ${data.page + 1} of ${pages}` : "");
+  write("session-page", selectedCell || select("work-filter").value ? `Page ${data.page + 1}` : pages ? `${data.page * data.pageSize + 1}–${data.page * data.pageSize + data.sessions.length} of ${formatNumber.format(data.counts.sessions)}` : "");
 }
 
 /** @type {{from:number,to:number} | undefined} */
@@ -251,10 +268,10 @@ let referenceDirection = -1;
 const recentDay = () => Math.floor(Date.now() / day) * day;
 /** @param {number} at */
 const isoDay = at => new Date(at).toISOString().slice(0, 10);
-const ranges = { "1": "Today", "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days", all: "All time" };
 
 /** @type {Host[]} */
 let clientOptions = [];
+let range = "30";
 
 /** @param {Host[]} clients */
 function updateClientOptions(clients) {
@@ -274,11 +291,13 @@ function updateClientOptions(clients) {
 }
 
 function syncFilters() {
-  const span = select("range").value;
-  write("range-label", dateWindow ? `${isoDay(dateWindow.from)} to ${isoDay(dateWindow.to)}` : ranges[/** @type {keyof typeof ranges} */ (span)] ?? "Last 30 days");
-  button("range-back").disabled = !dateWindow && span === "all";
+  for (const choice of byId("range").querySelectorAll?.("button[data-range]") ?? []) {
+    choice.setAttribute("aria-pressed", String(!dateWindow && /** @type {HTMLElement} */ (choice).dataset.range === range));
+  }
+  byId("range-custom").setAttribute("aria-pressed", String(Boolean(dateWindow)));
+  button("range-back").disabled = !dateWindow && range === "all";
   button("range-forward").disabled = !dateWindow || dateWindow.to >= recentDay();
-  button("range-zoom").disabled = !dateWindow && span === "all";
+  button("range-zoom").disabled = !dateWindow && range === "all";
 }
 
 /** @param {number} from @param {number} to */
@@ -292,7 +311,8 @@ function chooseDates(from, to) {
   input("range-from").value = isoDay(from);
   input("range-to").value = isoDay(to);
   write("range-error", "");
-  /** @type {HTMLDetailsElement} */ (byId("range-picker")).open = false;
+  byId("range-picker").hidden = true;
+  byId("range-custom").setAttribute("aria-expanded", "false");
   syncFilters();
   selectedCell = null;
   void refresh(0);
@@ -308,7 +328,7 @@ function chooseSkill(skill) {
 }
 
 function filterParams() {
-  const params = new URLSearchParams({ range: select("range").value });
+  const params = new URLSearchParams({ range });
   const host = select("host").value;
   if (host) params.set("host", host);
   const skill = select("skill-filter").value;
@@ -318,6 +338,22 @@ function filterParams() {
     params.set("to", isoDay(dateWindow.to));
   }
   return params;
+}
+
+/** The same filters over the period of equal length just before this one. Today and All time have no such period.
+ * @param {AbortSignal} signal */
+async function previousPeriod(signal) {
+  if (!dateWindow && (range === "all" || range === "1")) return undefined;
+  const right = dateWindow?.to ?? recentDay();
+  const left = dateWindow?.from ?? right - (Number(range) - 1) * day;
+  const width = right - left + day;
+  if (left - width < 0) return undefined;
+  const params = filterParams();
+  params.set("from", isoDay(left - width));
+  params.set("to", isoDay(left - day));
+  params.set("page", "0");
+  try { return await api(`/api/overview?${params}`, isOverviewResponse, { signal }); }
+  catch { return undefined; }
 }
 
 async function refresh(requestedPage = page) {
@@ -340,7 +376,7 @@ async function refresh(requestedPage = page) {
     page = data.page;
     showNotice("notice", "");
     byId("overview").hidden = false;
-    write("updated", `Updated at ${localTime.format(Date.now())}`);
+    write("updated", `updated ${localTime.format(Date.now())}`);
     const next = JSON.stringify([data, selectedCell, params.toString()]);
     if (next === snapshot) return;
     snapshot = next;
@@ -355,7 +391,7 @@ async function refresh(requestedPage = page) {
     write("turn-count", formatNumber.format(data.performance.turns));
     write("turn-median", data.performance.medianTurnMs === null ? "—" : formatDuration(data.performance.medianTurnMs));
     write("timing-coverage", `${formatNumber.format(data.performance.timedTurns)} of ${plural(data.performance.turns, "turn")} timed`);
-    write("failure-count", data.performance.knownToolOutcomes ? `${formatNumber.format(data.performance.failures)} / ${formatNumber.format(data.performance.knownToolOutcomes)}` : "—");
+    write("failure-count", data.performance.knownToolOutcomes ? `${formatNumber.format(data.performance.failures)} of ${formatNumber.format(data.performance.knownToolOutcomes)} known` : "—");
     const nextHeat = JSON.stringify([data.heatmap, data.heatmapIntervalMs, selectedCell]);
     if (heatSnapshot !== nextHeat) {
       heatSnapshot = nextHeat;
@@ -363,11 +399,11 @@ async function refresh(requestedPage = page) {
         select("work-filter").value = "";
         selectedCell = { at, band };
         write("session-filter", "Loading matching sessions…");
-        button("clear-cell").hidden = false;
+        byId("session-chip").hidden = false;
         void refresh(0).then(() => { if (selectedCell?.at === at && selectedCell.band === band) button("clear-cell").focus(); });
       });
     }
-    button("clear-cell").hidden = !selectedCell;
+    byId("session-chip").hidden = !selectedCell;
     write("session-filter", selectedCell ? heatLabel(selectedCell.at, data.heatmapIntervalMs, selectedCell.band) : "");
     const { reviewed, expected, unnecessary, unobservable, uncertain } = data.assessments;
     write("review-summary", reviewed ? `${reviewed} reviewed · ${unnecessary} unnecessary · ${unobservable} visibility limited · ${uncertain} unclear` : "");
@@ -381,6 +417,8 @@ async function refresh(requestedPage = page) {
     write("token-coverage", tokensAvailable ? plural(data.performance.tokenSamples, "sampled turn") : "");
     drawActions(data);
     drawSessions(data);
+    drawDeltas(document, data, undefined);
+    if (!selectedCell && !work) void previousPeriod(signal).then(previous => { if (!signal.aborted && overview === data) drawDeltas(document, data, previous); });
   } catch (error) {
     if (!signal.aborted) showNotice("notice", error instanceof Error ? error.message : "Could not load the dashboard.", true);
   } finally {
@@ -400,17 +438,22 @@ function eventLabel(event) {
 
 /** @param {DashboardEvent} event */
 function drawEvent(event) {
-  const row = element("li", "", "event-row");
+  const row = element("div", "", "ev");
   const label = element("div");
-  label.append(element("span", eventLabel(event), "item-label"));
+  label.append(element("div", eventLabel(event), "t-item"));
   const meta = [];
   if (event.origin) meta.push(event.origin === "manual" ? "Manual" : "Agent-selected");
   if (event.outcome === "failure") meta.push("Failed");
   if (event.outcome === "success") meta.push(event.kind === "tool" ? "Succeeded" : "Completed");
   if (event.durationMs !== undefined) meta.push(formatDuration(event.durationMs));
   if (event.tokens !== undefined) meta.push(plural(event.tokens, "token"));
-  if (meta.length) label.append(element("span", meta.join(" · "), "item-meta"));
-  const time = element("time", localDate.format(event.at));
+  if (meta.length) {
+    const line = element("div", meta.join(" · "), "t-detail ell");
+    line.title = meta.join(" · ");
+    label.append(line);
+  }
+  const time = element("time", when(event.at));
+  time.title = localDate.format(event.at);
   time.dateTime = new Date(event.at).toISOString();
   row.append(label, time);
   return row;
@@ -444,7 +487,8 @@ async function loadSession(requestedPage = eventPage ?? 0) {
 function openSession(session) {
   currentSession = session;
   eventPage = 0;
-  write("detail-session", `${hostNames[session.host]} · ${session.session.slice(0, 8)}`);
+  write("detail-title", `${hostNames[session.host]} · ${session.session.slice(0, 8)}`);
+  write("detail-session", `${when(session.last)} · ${plural(session.turns, "turn")}${session.medianTurnMs == null ? "" : ` · median ${formatDuration(session.medianTurnMs)}`}`);
   byId("event-list").replaceChildren();
   byId("event-controls").hidden = true;
   byId("review-form").hidden = Boolean(session.calls || !(session.turns || session.tools || session.actions > session.reads));
@@ -454,7 +498,7 @@ function openSession(session) {
   byId("review-skill-label").hidden = session.review?.reason !== "skill-expected";
   write("review-status", session.review ? reviewLabel(session.review) : "");
   write("review-evidence", `${plural(session.turns, "completed turn")} · ${plural(session.tools, "completed tool call")} · ${plural(session.reads, "skill file read")}. No confirmed skill invocation in this period.`);
-  detail.showModal();
+  openSheet("session-detail", () => detailRequest?.abort());
   void loadSession();
 }
 
@@ -483,8 +527,19 @@ listen(byId("review-form"), "submit", async event => {
     if (currentSession === session) write("review-status", error instanceof Error ? error.message : "Could not save your assessment.");
   } finally { savingReview = false; }
 });
+/** @type {"indefinite"|"limited"} */
+let retentionChoice = "indefinite";
+const retentionMode = () => retentionChoice;
+/** @param {"indefinite"|"limited"} mode */
+function setRetentionMode(mode) {
+  retentionChoice = mode;
+  for (const choice of byId("retention-mode").querySelectorAll?.("button") ?? []) choice.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (choice).dataset.v === mode));
+  previewCutoff();
+}
+/** @param {number|null} days */
+const retentionText = days => days === null ? "Keeps activity indefinitely" : `Keeps the last ${days} ${days === 1 ? "day" : "days"}`;
 function previewCutoff() {
-  const limited = select("retention-mode").value === "limited";
+  const limited = retentionMode() === "limited";
   const days = input("retention-days");
   byId("day-field").hidden = !limited;
   days.disabled = !limited;
@@ -493,6 +548,51 @@ function previewCutoff() {
   const date = canPreview ? new Date(Date.now() - days.valueAsNumber * day) : undefined;
   const cutoff = date && Number.isFinite(date.getTime()) ? localDate.format(date) : "";
   write("cutoff", cutoff ? `Saving this limit permanently deletes events recorded before ${cutoff}.` : "");
+}
+
+async function loadRetention() {
+  settingsRequest?.abort();
+  settingsRequest = new AbortController();
+  const { signal } = settingsRequest;
+  try {
+    if (retentionSave) await retentionSave;
+    if (signal.aborted) return;
+    const { retentionDays } = await api("/api/settings", isRetentionSettings, { signal });
+    if (signal.aborted) return;
+    input("retention-days").value = retentionDays === null ? "" : String(retentionDays);
+    for (const choice of byId("retention-mode").querySelectorAll?.("button") ?? []) /** @type {HTMLButtonElement} */ (choice).disabled = false;
+    setRetentionMode(retentionDays === null ? "indefinite" : "limited");
+    write("control-retention", retentionText(retentionDays));
+  } catch (error) {
+    if (!signal.aborted) write("control-retention", error instanceof Error ? error.message : "Could not load retention settings.");
+  }
+}
+
+/** @param {number|null} retentionDays */
+function saveRetention(retentionDays) {
+  if (retentionSave) return;
+  button("save-settings").disabled = true;
+  /** @type {Promise<void>} */
+  let saving = Promise.resolve();
+  saving = (async () => {
+    try {
+      await api("/api/settings", isRetentionSettings, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retentionDays }),
+      });
+      write("control-retention", retentionText(retentionDays));
+      showNotice("control-settings-status", "Retention saved.");
+      if (active) void refresh();
+    } catch (error) {
+      showNotice("control-settings-status", error instanceof Error ? error.message : "Could not save retention settings.", true);
+    } finally {
+      button("save-settings").disabled = false;
+      if (retentionSave === saving) retentionSave = undefined;
+    }
+  })();
+  retentionSave = saving;
+  return saving;
 }
 
 listen(button("refresh"), "click", () => Promise.all([refresh(), refreshInventory()]));
@@ -510,10 +610,16 @@ for (const [id, filter] of /** @type {const} */ ([["open-reads", "reads-only"], 
 listen(byId("filters"), "change", event => {
   const target = /** @type {HTMLElement|null} */ (event.target);
   if (target?.id === "range-from" || target?.id === "range-to") return;
-  if (target?.id === "range") {
-    dateWindow = undefined;
-    /** @type {HTMLDetailsElement} */ (byId("range-picker")).open = false;
-  }
+  syncFilters();
+  selectedCell = null;
+  void refresh(0);
+});
+listen(byId("range"), "click", event => {
+  const choice = /** @type {HTMLElement|null} */ (/** @type {HTMLElement|null} */ (event.target)?.closest?.("button[data-range]"));
+  if (!choice?.dataset.range) return;
+  range = choice.dataset.range;
+  dateWindow = undefined;
+  byId("range-picker").hidden = true;
   syncFilters();
   selectedCell = null;
   void refresh(0);
@@ -522,7 +628,7 @@ listen(button("range-apply"), "click", () => chooseDates(Date.parse(input("range
 for (const [id, delta] of /** @type {const} */ ([["back",-1],["forward",1],["zoom",0]])) {
   listen(button(`range-${id}`), "click", () => {
     const right = dateWindow?.to ?? recentDay();
-    const left = dateWindow?.from ?? right - (Number(select("range").value) - 1) * day;
+    const left = dateWindow?.from ?? right - (Number(range === "all" ? 30 : range) - 1) * day;
     const width = right - left + day;
     if (delta === 0) chooseDates(Math.max(0, right - Math.min(3660 * day, width * 2) + day), right);
     else {
@@ -545,84 +651,33 @@ listen(button("session-previous"), "click", () => { void refresh(Math.max(0, pag
 listen(button("session-next"), "click", () => { void refresh(page + 1); });
 listen(button("event-previous"), "click", () => { void loadSession((eventPage ?? 0) + 1); });
 listen(button("event-next"), "click", () => { void loadSession(Math.max(0, (eventPage ?? 0) - 1)); });
-listen(detail, "close", () => {
-  detailRequest?.abort();
-  const selected = byId("sessions").querySelectorAll?.("[data-selected]");
-  selected?.forEach(node => node.removeAttribute("data-selected"));
+listen(document, "control:settings", () => loadRetention());
+listen(byId("retention-mode"), "click", event => {
+  const choice = /** @type {HTMLButtonElement|null} */ (/** @type {HTMLElement|null} */ (event.target)?.closest?.("button[data-v]"));
+  if (!choice || /** @type {HTMLButtonElement} */ (choice).disabled) return;
+  setRetentionMode(choice.dataset.v === "limited" ? "limited" : "indefinite");
+  if (choice.dataset.v === "indefinite") void saveRetention(null);
+  else input("retention-days").focus();
 });
-listen(settings, "close", () => settingsRequest?.abort());
-
-for (const dialog of [settings, detail]) {
-  const close = dialog.querySelector("[data-close]");
-  if (!close) throw new Error("Dashboard dialog is missing its close control.");
-  listen(close, "click", () => dialog.close());
-}
-listen(byId("settings-open"), "click", async () => {
-  settingsRequest?.abort();
-  settingsRequest = new AbortController();
-  const { signal } = settingsRequest;
-  button("save-settings").disabled = true;
-  select("retention-mode").disabled = true;
-  byId("day-field").hidden = true;
-  showNotice("settings-status", "Loading retention settings…");
-  settings.showModal();
-  try {
-    if (retentionSave) await retentionSave;
-    if (signal.aborted || !settings.open) return;
-    const { retentionDays } = await api("/api/settings", isRetentionSettings, { signal });
-    if (signal.aborted || !settings.open) return;
-    select("retention-mode").value = retentionDays === null ? "indefinite" : "limited";
-    input("retention-days").value = retentionDays === null ? "" : String(retentionDays);
-    previewCutoff();
-    select("retention-mode").disabled = false;
-    button("save-settings").disabled = false;
-    showNotice("settings-status");
-    byId("retention-mode").focus();
-  } catch (error) {
-    if (!signal.aborted) showNotice("settings-status", error instanceof Error ? error.message : "Could not load retention settings.", true);
-  }
-});
-listen(select("retention-mode"), "change", previewCutoff);
 listen(input("retention-days"), "input", previewCutoff);
-listen(byId("settings-form"), "submit", async (event) => {
-  event.preventDefault();
-  if (retentionSave) return;
-  const request = settingsRequest;
-  const isCurrent = () => request !== undefined && settingsRequest === request && !request.signal.aborted && settings.open;
-  button("save-settings").disabled = true;
-  const retentionDays = select("retention-mode").value === "indefinite" ? null : input("retention-days").valueAsNumber;
-  let saving = Promise.resolve();
-  saving = (async () => {
-    try {
-      await api("/api/settings", isRetentionSettings, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ retentionDays }),
-      });
-      if (isCurrent()) showNotice("settings-status", "Retention saved.");
-      if (active) void refresh();
-    } catch (error) {
-      if (isCurrent()) showNotice("settings-status", error instanceof Error ? error.message : "Could not save retention settings.", true);
-    } finally {
-      if (isCurrent()) button("save-settings").disabled = false;
-      if (retentionSave === saving) retentionSave = undefined;
-    }
-  })();
-  retentionSave = saving;
-  await saving;
+listen(button("save-settings"), "click", () => {
+  const days = input("retention-days");
+  if (!days.checkValidity()) { days.reportValidity?.(); return; }
+  return saveRetention(days.valueAsNumber);
 });
 
 void refresh();
 const timer = setInterval(() => {
-  if (!document.hidden && !detail.open && !byId("sessions").contains(document.activeElement)) void refresh();
+  if (!document.hidden && !openDetail() && !byId("sessions").contains(document.activeElement)) void refresh();
   refreshInventoryQuietly();
 }, 30_000);
 listen(document, "visibilitychange", () => {
-  if (!document.hidden && !detail.open) void refresh();
+  if (!document.hidden && !openDetail()) void refresh();
   refreshInventoryQuietly();
 });
 return () => {
   active = false;
+  if (openDetail()) closeSheet({ notify: false, restoreFocus: false });
   clearInterval(timer);
   listeners.abort();
   overviewRequest?.abort();

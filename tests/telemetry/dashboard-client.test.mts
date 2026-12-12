@@ -12,13 +12,13 @@ test("overview response rejects invalid counters", () => {
   const valid = {
     assessments: { reviewed: 0, expected: {}, unnecessary: 0, unobservable: 0, uncertain: 0 },
     availableClients: ["claude"],
-    sessionHosts: { codex: 1, claude: 0, cursor: 0 }, routing: [], references: [], versions: [], subagentReads: [],
+    sessionHosts: { codex: 1, claude: 0, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 }, routing: [], references: [], versions: [], subagentReads: [],
     workEvidence: { readsOnly: 0, noEvidence: 0 },
     counts: { sessions: 1, skills: 2, commands: 3, subagents: 4 },
     skillOrigins: { manual: 1, agent: 1, unknown: 0 },
     reportsAgentSelections: false,
     performance: { turns: 1, timedTurns: 1, tools: 1, failures: 0, knownToolOutcomes: 1, tokens: 5, tokenSamples: 1, medianTurnMs: 2.5 },
-    invokingSessions: 1, series: [{ at: 0, count: 1, sessions: 1, invokingSessions: 1, calls: 1, reads: 0, hostSessions: {codex: 1, claude: 0, cursor: 0}, routeStarts: 0, routed: 0 }], heatmap: [{ at: 0, bands: [0, 0, 0, 0, 0, 1] }], heatmapIntervalMs: 21_600_000,
+    invokingSessions: 1, series: [{ at: 0, count: 1, sessions: 1, invokingSessions: 1, calls: 1, reads: 0, hostSessions: {codex: 1, claude: 0, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0}, routeStarts: 0, routed: 0 }], heatmap: [{ at: 0, bands: [0, 0, 0, 0, 0, 1] }], heatmapIntervalMs: 21_600_000,
     intervalDays: 1, seriesIntervalMs: 86_400_000, page: 0, pageSize: 12, hasOlder: false, hasNewer: false,
     sessions: [{ calls: 0, reads: 0, tools: 0, host: "claude", session: "session", first: 0, last: 1, turns: 1, actions: 1, medianTurnMs: 2 }],
     actions: [{ kind: "skill", name: "example", count: 1, origins: { manual: 1, agent: 0, unknown: 0 } }],
@@ -154,6 +154,7 @@ test("served dashboard controls use the authenticated settings endpoint and igno
     }
     return networkFetch(new URL(path, url), options);
   };
+  const pageEvents = new Element();
   const document = {
     hidden: false,
     activeElement: null,
@@ -162,9 +163,8 @@ test("served dashboard controls use the authenticated settings endpoint and igno
     createElementNS: () => new Element(),
     createTextNode: () => new Element(),
     createDocumentFragment: () => new Element(),
-    addEventListener() {},
+    addEventListener: (name: string, listener: (event: any) => unknown) => pageEvents.addEventListener(name, listener),
   };
-  get("range").value = "30";
   t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(get("inventory-notice").textContent, "Inventory unavailable");
@@ -206,31 +206,28 @@ test("served dashboard controls use the authenticated settings endpoint and igno
   assert.equal(applyReads, 1);
   get("vault-review").close();
   malformedSettings = true;
-  await get("settings-open").emit("click");
-  assert.match(get("settings-status").textContent, /invalid response/i);
+  await pageEvents.emit("control:settings");
+  assert.match(get("control-retention").textContent, /invalid response/i);
   malformedSettings = false;
-  get("settings").close();
 
-  const settings = get("settings");
-  const opening = get("settings-open");
-  const first = opening.emit("click");
+  // Opening Settings twice: the first, slower read must not overwrite the second.
+  const first = pageEvents.emit("control:settings");
   await Promise.resolve();
   assert.equal(reads, 1);
-  settings.close();
-  const second = opening.emit("click");
+  const second = pageEvents.emit("control:settings");
   await Promise.resolve();
   assert.equal(reads, 2);
   await second;
   firstSettingsRead?.({ ok: true, json: async () => ({ retentionDays: null }) } as Response);
   await first;
-  assert.equal(get("retention-mode").value, "limited");
+  assert.equal(get("control-retention").textContent, "Keeps the last 7 days");
   assert.equal(get("retention-days").value, "7");
+  assert.equal(get("day-field").hidden, false);
 
-  get("retention-mode").value = "limited";
   get("retention-days").value = "7";
   get("retention-days").valueAsNumber = 7;
-  await get("settings-form").emit("submit", { preventDefault() {} });
-  assert.equal(get("settings-status").textContent, "Retention saved.");
+  await get("save-settings").emit("click");
+  assert.equal(get("control-settings-status").textContent, "Retention saved.");
   const persisted = await authorize("/api/settings");
   assert.equal(persisted.status, 200);
   assert.deepEqual(await persisted.json(), { retentionDays: 7 });
@@ -240,11 +237,11 @@ test("served dashboard controls use the authenticated settings endpoint and igno
   await assert.doesNotReject(get("retention-days").emit("input"));
   assert.equal(get("cutoff").textContent, "");
   assert.equal(get("save-settings").disabled, false);
-  await get("settings-form").emit("submit", { preventDefault() {} });
+  await get("save-settings").emit("click");
   assert.deepEqual(await (await authorize("/api/settings")).json(), { retentionDays: Number.MAX_SAFE_INTEGER });
 });
 
-test("a save finishing after the settings dialog reopens cannot change the new dialog", async (t: TestContext) => {
+test("reopening Settings while a retention save is in flight waits for the save, then shows the saved value", async (t: TestContext) => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit dashboard settings race "));
   const dashboard = await startDashboard({ stateDirectory });
   t.after(async () => {
@@ -279,38 +276,35 @@ test("a save finishing after the settings dialog reopens cannot change the new d
       ...options, headers: { authorization: `Bearer ${token}`, ...options.headers },
     });
   };
+  const pageEvents = new Element();
   const document = {
     hidden: false,
     activeElement: null,
     getElementById: get,
     createElement: () => new Element(),
     createDocumentFragment: () => new Element(),
-    addEventListener() {},
+    addEventListener: (name: string, listener: (event: any) => unknown) => pageEvents.addEventListener(name, listener),
   };
   t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
 
-  const settings = get("settings");
-  const opening = get("settings-open");
-  await opening.emit("click");
-  get("retention-mode").value = "limited";
+  await pageEvents.emit("control:settings");
+  assert.equal(get("control-retention").textContent, "Keeps activity indefinitely");
   get("retention-days").value = "7";
   get("retention-days").valueAsNumber = 7;
-  const saving = get("settings-form").emit("submit", { preventDefault() {} });
+  const saving = get("save-settings").emit("click");
   await Promise.resolve();
   assert.equal(get("save-settings").disabled, true);
 
-  settings.close();
-  const reopening = opening.emit("click");
+  const reopening = pageEvents.emit("control:settings");
   await Promise.resolve();
-  assert.equal(get("settings-status").textContent, "Loading retention settings…");
-  assert.equal(get("save-settings").disabled, true);
+  assert.equal(reads, 1, "the reload waits for the save");
   pendingSave?.({ ok: true, json: async () => ({ retentionDays: 7 }) } as Response);
   await saving;
-  await Promise.resolve();
-  assert.equal(get("settings-status").textContent, "Loading retention settings…");
-  assert.equal(get("save-settings").disabled, true);
+  for (let attempt = 0; attempt < 10 && reads < 2; attempt++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reads, 2);
   pendingRead?.({ ok: true, json: async () => ({ retentionDays: 7 }) } as Response);
   await reopening;
+  assert.equal(get("control-retention").textContent, "Keeps the last 7 days");
   assert.equal(get("save-settings").disabled, false);
 });
 
@@ -365,7 +359,6 @@ test("repeated timeline navigation during a pending request stays on a valid pag
     createDocumentFragment: () => new Element(),
     addEventListener() {},
   };
-  get("range").value = "7";
   get("host").value = "";
   t.after(loadClient(document, { hash: url.hash, href: url.href }, fetch));
 
@@ -373,7 +366,7 @@ test("repeated timeline navigation during a pending request stays on a valid pag
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   assert.equal(get("sessions").children.length, 1, get("notice").textContent);
-  const sessionButton = (get("sessions").children[0] as Element).children[0] as Element;
+  const sessionButton = get("sessions").children[0] as Element;
   await sessionButton.emit("click");
   await get("event-previous").emit("click");
   assert.equal(get("event-next").disabled, false);

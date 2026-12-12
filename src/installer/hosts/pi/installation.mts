@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readJson, resolved, type InstallerFiles } from "../../files.mts";
+import { pathToFileURL } from "node:url";
+import { isLink, readJson, readText, resolved, type InstallerFiles } from "../../files.mts";
 import { run } from "../../installer-commands.mts";
 import { isRecord } from "../../../../hooks/runtime/value.mts";
 import { executable } from "../../../../hooks/runtime/process.mts";
@@ -56,4 +58,24 @@ export function removePiPackage(writer: InstallerFiles, paths: InstallPaths): bo
     return false;
   }
   return !piPackageRegistered(paths);
+}
+
+const extensionMarker = "// agentkit: generated Pi extension; install replaces this file";
+
+/** Linked installs load Agentkit's Analytics extension through a one-line module in the profile's extensions folder. */
+export function syncPiExtension(writer: InstallerFiles, paths: InstallPaths, enabled: boolean): void {
+  const file = join(paths.tools.pi, "extensions", "agentkit.mjs");
+  writer.validateNativeParent(file, paths.tools.pi);
+  const present = existsSync(file) || isLink(file);
+  const owned = present && !isLink(file) && readText(file).startsWith(extensionMarker);
+  if (!enabled) {
+    if (owned) writer.removeFile(file, paths.tools.pi);
+    return;
+  }
+  if (present && !owned) {
+    console.log(`PENDING: ${file} is an extension you wrote; agentkit leaves it alone`);
+    return;
+  }
+  const source = pathToFileURL(join(paths.repo, "hooks", "pi", "extension.mjs")).href;
+  writer.writeText(file, `${extensionMarker}\nexport { default } from ${JSON.stringify(source)};\n`, paths.tools.pi);
 }

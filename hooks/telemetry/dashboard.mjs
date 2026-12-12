@@ -13,19 +13,20 @@ import { dashboardInstallationStateDirectory, dashboardServiceDirectory, request
 import { readInstallationInventory } from "./inventory.mjs";
 import { readCodexHookTrust } from "./codex-hooks.mjs";
 import { readClients, readReviews, saveReview, iterateEvents, readRetention, setRetention } from "./store.mjs";
-import { skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
+import { hosts, skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp } from "./contracts.mjs";
+const emptyHostCounts = () => Object.fromEntries(hosts.map(host => [host, 0]));
 const day = 86_400_000;
 const hour = 3_600_000;
 const idleTimeout = 5 * 60_000;
 const pageSize = 12;
 const timelineSize = 100;
+const controlLogos = ["claude-code", "codex", "codex-dark", "cursor", "freehand", "kilo-code", "kiro", "kiro-crew", "mistral", "opencode", "pi", "pi-dark"];
+const controlFonts = ["ibm-plex-sans-latin-400-normal", "ibm-plex-sans-latin-500-normal", "ibm-plex-sans-latin-600-normal", "ibm-plex-serif-latin-500-normal",
+    "ibm-plex-serif-latin-600-normal", "ibm-plex-mono-latin-400-normal", "ibm-plex-mono-latin-500-normal"];
 const assets = new Map([
     ["/", ["dashboard.html", "text/html; charset=utf-8"]],
     ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
     ["/control.css", ["control.css", "text/css; charset=utf-8"]],
-    ["/control-logos/codex.svg", ["../../assets/logos/codex.svg", "image/svg+xml"]],
-    ["/control-logos/claude-code.svg", ["../../assets/logos/claude-code.svg", "image/svg+xml"]],
-    ["/control-logos/cursor.svg", ["../../assets/logos/cursor.svg", "image/svg+xml"]],
     ["/control-ui.js", ["control-ui.js", "text/javascript; charset=utf-8"]],
     ["/control-setup.js", ["control-setup.js", "text/javascript; charset=utf-8"]],
     ["/control-updates.js", ["control-updates.js", "text/javascript; charset=utf-8"]],
@@ -37,7 +38,11 @@ const assets = new Map([
     ["/session-token.js", ["session-token.js", "text/javascript; charset=utf-8"]],
     ["/dashboard-vault.js", ["dashboard-vault.js", "text/javascript; charset=utf-8"]],
     ["/inventory-view.js", ["inventory-view.js", "text/javascript; charset=utf-8"]],
+    ["/control-sheet.js", ["control-sheet.js", "text/javascript; charset=utf-8"]],
+    ["/control-icons.js", ["control-icons.js", "text/javascript; charset=utf-8"]],
     ["/contracts.mjs", ["contracts.mjs", "text/javascript; charset=utf-8"]],
+    ...controlLogos.map(name => [`/control-logos/${name}.svg`, [`../../assets/logos/${name}.svg`, "image/svg+xml"]]),
+    ...controlFonts.map(name => [`/fonts/${name}.woff2`, [`fonts/${name}.woff2`, "font/woff2"]]),
 ]);
 function parseFilters(params) {
     const work = params.get("work") ?? undefined;
@@ -144,7 +149,7 @@ function summarize(events, filter, reviews, catalog) {
         const series = [];
         const heatmap = [];
         for (let at = initial; at <= seriesEnd; at += seriesIntervalMs)
-            series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: { codex: 0, claude: 0, cursor: 0 }, routeStarts: 0, routed: 0 });
+            series.push({ at, count: 0, sessions: 0, invokingSessions: 0, calls: 0, reads: 0, hostSessions: emptyHostCounts(), routeStarts: 0, routed: 0 });
         for (let at = initial; at < today + day; at += heatmapIntervalMs) {
             heatmap.push({ at, bands: [0, 0, 0, 0, 0, 0] });
         }
@@ -355,7 +360,7 @@ function summarize(events, filter, reviews, catalog) {
         if (!filter.skill || matchingSkillSessions.has(key))
             versions.set(version, (versions.get(version) ?? 0) + 1);
     }
-    const sessionHosts = { codex: 0, claude: 0, cursor: 0 };
+    const sessionHosts = emptyHostCounts();
     for (const [key, session] of sessions)
         if (activeSessions.has(key))
             sessionHosts[session.host]++;
@@ -446,7 +451,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+        response.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
         if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== origin)) {
             return json(response, 403, { error: "This request must come from the local dashboard." });
         }

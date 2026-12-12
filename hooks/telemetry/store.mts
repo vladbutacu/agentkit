@@ -232,6 +232,31 @@ export function recordCodexActivation(session: string, turnKey: string, name: st
   });
 }
 
+/** Key of the newest turn a session opened at or before `at`, so a host that sends no turn ID can still close its own turns. */
+export function latestTurnKey(host: string, session: string, at: number, stateDirectory?: string): string | undefined {
+  try {
+    using db = openExistingStore(stateDirectory);
+    const key: unknown = db?.prepare(`SELECT key FROM events WHERE host = ? AND session = ? AND kind = 'turn' AND phase = 'start'
+      AND key IS NOT NULL AND at <= ? ORDER BY at DESC, id DESC LIMIT 1`).get(host, session, at)?.key;
+    return typeof key === "string" ? key : undefined;
+  } catch {
+    // The turn simply stays unkeyed when the store cannot be read.
+    return undefined;
+  }
+}
+
+/** Turns a session has finished so far. Freehand has no turn id, so this numbers its turns. */
+export function completedTurns(host: string, session: string, stateDirectory?: string): number {
+  try {
+    using db = openExistingStore(stateDirectory);
+    const count: unknown = db?.prepare(`SELECT count(*) AS count FROM events WHERE host = ? AND session = ? AND kind = 'turn' AND phase = 'end'`).get(host, session)?.count;
+    return typeof count === "number" ? count : 0;
+  } catch {
+    // The turn is numbered from zero when the store cannot be read.
+    return 0;
+  }
+}
+
 export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): Generator<TelemetryEvent> {
   using db = openExistingStore(stateDirectory);
   if (!db) return;

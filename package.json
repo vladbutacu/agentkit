@@ -9,7 +9,9 @@
     "skills": [
       "./skills"
     ],
-    "extensions": [],
+    "extensions": [
+      "./hooks/pi/extension.mjs"
+    ],
     "prompts": [],
     "themes": []
   },

@@ -405,7 +405,7 @@ test("Freehand refreshes linked skills and global rules without changing persona
   assertSuccess(kit.invoke(...flags));
   assert.ok(lstatSync(example).isSymbolicLink());
   assert.match(readFileSync(rules, "utf8"), /Shared instructions/);
-  assert.deepEqual(readdirSync(profile).sort(), ["AGENTS.md", "settings.json", "skills"]);
+  assert.deepEqual(readdirSync(profile).sort(), ["AGENTS.md", "config.json", "settings.json", "skills"]);
   assert.equal(existsSync(join(kit.home, ".freehand")), false);
   put(join(kit.repo, "instructions", "global.md"), "Updated rules\n");
   assertSuccess(kit.invoke(...flags));
@@ -468,6 +468,8 @@ test("Pi receives linked skills, global rules and subagents without changing per
   assert.match(scout, /acceptanceRole: read-only\n---\n\n<!-- agentkit: generated from agents\/scout\.md/);
   assert.equal(readFileSync(personalAgent, "utf8"), "---\nname: implementer\ndescription: Mine\n---\n\nMy implementer.\n");
   assert.equal(existsSync(join(kit.home, ".pi")), false);
+  assert.match(readFileSync(join(profile, "extensions", "agentkit.mjs"), "utf8"),
+    /^\/\/ agentkit: generated Pi extension[^\n]*\nexport \{ default \} from "file:[^"]*\/hooks\/pi\/extension\.mjs";\n$/);
   assertSuccess(kit.invoke(...flags));
   assert.equal(readFileSync(rules, "utf8").match(/agentkit:begin/g)?.length, 1);
   assertSuccess(kit.invoke("--uninstall"));
@@ -506,6 +508,7 @@ fs.writeFileSync(file, JSON.stringify(data));
   assert.deepEqual(readJson(join(kit.state, "delivery.json")).resolved, { pi: "plugin" });
   assert.equal(existsSync(join(profile, "skills", "example")), false);
   assert.equal(existsSync(join(profile, "agents", "scout.md")), false);
+  assert.equal(existsSync(join(profile, "extensions", "agentkit.mjs")), false);
   assert.match(readFileSync(join(profile, "AGENTS.md"), "utf8"), /Shared instructions/);
   assertSuccess(kit.invoke("--uninstall"));
   assert.equal(readFileSync(calls, "utf8"), `install ${root}\nremove ${root}\n`);

@@ -1,22 +1,28 @@
 import { startDashboardClient } from "./dashboard-client.js";
 import { startControlUi } from "./control-ui.js";
 import { exchangeDashboardCredential } from "./session-token.js";
+import { installSheet } from "./control-sheet.js";
 
-const theme = document.querySelector("select#theme");
-if (theme instanceof HTMLSelectElement) {
+installSheet(document);
+
+const theme = document.getElementById("theme");
+if (theme) {
+  const buttons = [...theme.querySelectorAll("button[data-v]")];
   const url = new URL(location.href);
   const preset = url.searchParams.get("theme");
-  theme.value = preset === "dark" || preset === "light" ? preset : "system";
-  const apply = () => {
-    if (theme.value === "system") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme.value;
+  const choose = value => {
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.v === value));
+    if (value === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = value;
   };
-  apply();
-  theme.addEventListener("change", () => {
-    apply();
+  choose(preset === "dark" || preset === "light" ? preset : "system");
+  theme.addEventListener("click", event => {
+    const button = event.target instanceof Element ? event.target.closest("button[data-v]") : null;
+    if (!button) return;
+    choose(button.dataset.v);
     const current = new URL(location.href);
-    if (theme.value === "system") current.searchParams.delete("theme");
-    else current.searchParams.set("theme", theme.value);
+    if (button.dataset.v === "system") current.searchParams.delete("theme");
+    else current.searchParams.set("theme", button.dataset.v);
     history.replaceState(history.state, "", current);
   });
 }

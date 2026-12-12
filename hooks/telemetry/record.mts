@@ -6,7 +6,8 @@ import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mjs";
 import { isDashboardCommand } from "./commands.mjs";
-import { recordCodexActivation, writeEvents } from "./store.mts";
+import { fromFreehand, fromVibe } from "./host-events.mts";
+import { completedTurns, latestTurnKey, recordCodexActivation, writeEvents } from "./store.mts";
 import { skillNames, type Host, type TelemetryEvent } from "./contracts.mts";
 
 type Input = Record<string, unknown>;
@@ -21,9 +22,13 @@ const tools = new Map([
   ["bash", "shell"], ["powershell", "shell"], ["shell", "shell"], ["exec_command", "shell"],
   ["read", "read"], ["read_file", "read"], ["get_file_contents", "read"],
   ["write", "write"], ["edit", "write"], ["multiedit", "write"], ["apply_patch", "write"], ["delete", "write"],
-  ["glob", "search"], ["grep", "search"], ["rg", "search"], ["codesearch", "search"],
-  ["websearch", "network"], ["webfetch", "network"], ["web_search", "network"],
-  ["agent", "subagent"], ["task", "subagent"], ["spawn_agent", "subagent"], ["skill", "skill"],
+  ["fs_read", "read"], ["readfile", "read"], ["readcode", "read"],
+  ["fs_write", "write"], ["fswrite", "write"], ["fs_append", "write"], ["fsappend", "write"], ["str_replace", "write"], ["strreplace", "write"], ["delete_file", "write"], ["deletefile", "write"],
+  ["execute_bash", "shell"], ["executebash", "shell"], ["grep_search", "search"], ["grepsearch", "search"], ["file_search", "search"], ["filesearch", "search"],
+  ["list_directory", "search"], ["listdirectory", "search"], ["remote_web_search", "network"], ["web_fetch", "network"], ["invoke_sub_agent", "subagent"], ["invokesubagent", "subagent"],
+  ["glob", "search"], ["grep", "search"], ["rg", "search"], ["codesearch", "search"], ["find", "search"], ["ls", "search"],
+  ["websearch", "network"], ["webfetch", "network"], ["web_search", "network"], ["fetch_content", "network"],
+  ["agent", "subagent"], ["task", "subagent"], ["spawn_agent", "subagent"], ["subagent", "subagent"], ["skill", "skill"],
 ]);
 const cursorKinds = new Map([
   ["sessionStart", "SessionStart"], ["sessionEnd", "SessionEnd"], ["beforeSubmitPrompt", "UserPromptSubmit"],
@@ -64,7 +69,11 @@ function namedSkill(host: Host, value: unknown, allowLinked: boolean): string | 
   }
   if (!allowLinked || !skills.has(value)) return;
   const hostDirectory = host === "claude" ? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")
-    : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex") : join(homedir(), ".cursor");
+    : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex")
+    : host === "opencode" ? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode")
+    : host === "kilo" ? join(homedir(), ".kilo")
+    : host === "vibe" ? process.env.VIBE_HOME || join(homedir(), ".vibe")
+    : host === "freehand" ? process.env.FREEHAND_HOME || join(homedir(), ".freehand") : join(homedir(), ".cursor");
   return ownSkillFile(join(hostDirectory, "skills", value, "SKILL.md")) === value ? value : undefined;
 }
 
@@ -73,6 +82,12 @@ function slashSelection(host: Host, event: Input): string | undefined {
   if (host === "codex") {
     const name = /^\$(?<name>(?:agentkit:)?[a-z-]+)(?=$|\s)/.exec(event.prompt)?.groups?.name;
     return namedSkill(host, name, true);
+  }
+  if (host === "kiro") return;
+  if (host === "pi") {
+    // Pi's own `/skill:name` command loads a discovered skill by name.
+    const name = /^\/skill:([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
+    return name && skills.has(name) ? name : undefined;
   }
   if (host === "cursor") {
     const name = /^\/([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
@@ -91,8 +106,13 @@ function toolCategory(value: unknown): string | undefined {
 
 function outcomeOf(host: Host, kind: string, category: string, event: Input): Outcome | undefined {
   if (kind === "PostToolUseFailure") return event.is_interrupt === true ? undefined : "failure";
-  if (host !== "codex") return "success";
   const result = event.tool_response;
+  // Kiro reports a shell command's status only as text in the tool response, and Analytics reads just the status.
+  if (host === "kiro") {
+    const code = category === "shell" && typeof result === "string" ? /Exit Code: (\d+)\s*$/.exec(result)?.[1] : undefined;
+    return code === undefined ? "success" : code === "0" ? "success" : "failure";
+  }
+  if (host !== "codex") return "success";
   if (!isRecord(result)) return;
   if (category === "shell" && typeof result.exit_code === "number") return result.exit_code === 0 ? "success" : "failure";
   if (category === "mcp" && (typeof result.isError === "boolean" || Array.isArray(result.content))) {
@@ -208,7 +228,7 @@ function ownReference(path: string | undefined): string | undefined {
 
 function pluginVersion(host: Host): string | undefined {
   try {
-    const directory = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin" };
+    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin", vibe: ".codex-plugin", freehand: ".codex-plugin" };
     const manifest: unknown = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
     if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version)) return manifest.version;
   } catch {
@@ -232,9 +252,10 @@ function toolActivity(host: Host, kind: string, event: Input, key?: string, turn
   const outcome = outcomeOf(host, kind, name, event);
   const events: Activity[] = [{ kind: "tool", phase: "end", name, key, outcome, durationMs: reportedDuration(event) }];
   if (kind === "PostToolUse" && outcome !== "failure") {
-    const nameFromTool = host === "claude" && name === "skill" && isRecord(event.tool_input)
-      ? namedSkill(host, event.tool_input.skill, true) : undefined;
-    if (nameFromTool) events.push({ kind: "skill", phase: "start", name: nameFromTool, key, origin: "agent" });
+    // OpenCode, Kilo and Vibe load a skill in-process through their `skill` tool, so the tool call is the only evidence.
+    const nameFromTool = (host === "claude" || host === "kilo" || host === "opencode" || host === "vibe") && name === "skill" && isRecord(event.tool_input)
+      ? namedSkill(host, event.tool_input.skill ?? event.tool_input.name ?? event.tool_input.id, true) : undefined;
+    if (nameFromTool) events.push({ kind: "skill", phase: "start", name: nameFromTool, key: host !== "claude" && turnKey ? `${turnKey}:${nameFromTool}` : key, origin: "agent" });
     const seen = new Set<string>();
     for (const path of readPaths(event, name)) {
       const reference = ownReference(path);
@@ -264,12 +285,12 @@ function toolActivity(host: Host, kind: string, event: Input, key?: string, turn
   return events;
 }
 
-function activities(host: Host, kind: string, event: Input, session: string): Activity[] {
+function activities(host: Host, kind: string, event: Input, session: string, kiroTurn?: string): Activity[] {
   const operation = (value: unknown): string | undefined => {
     const identifier = id(value);
     return identifier ? hash(session, identifier) : undefined;
   };
-  const turn = () => operation(host === "cursor" ? event.generation_id : event.turn_id);
+  const turn = () => kiroTurn ?? operation(host === "cursor" ? event.generation_id : event.turn_id);
   switch (kind) {
     case "SessionStart":
     case "SessionEnd":
@@ -290,6 +311,12 @@ function activities(host: Host, kind: string, event: Input, session: string): Ac
       if (name) return [{ kind: "skill", phase: "start", name, origin: "manual" }];
       const command = /^agentkit:([a-z-]+)$/.exec(event.command_name)?.[1];
       return command && commands.has(command) ? [{ kind: "command", name: command }] : [];
+    }
+    case "SkillActivated": {
+      // A host's own skill-activation event; the key matches a direct read, so one turn counts each skill once.
+      const name = namedSkill(host, event.skill, true);
+      const key = turn();
+      return name ? [{ kind: "skill", phase: "start", name, key: key && `${key}:${name}`, origin: "agent" }] : [];
     }
     case "Stop":
     case "StopFailure":
@@ -313,7 +340,8 @@ function activities(host: Host, kind: string, event: Input, session: string): Ac
   }
 }
 
-export function recordHook(host: Host, payload: unknown, { at = Date.now(), stateDirectory }: { at?: number; stateDirectory?: string } = {}): void {
+export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDirectory }: { at?: number; stateDirectory?: string } = {}): void {
+  const payload = host === "vibe" ? fromVibe(raw) : host === "freehand" ? fromFreehand(raw) : raw;
   if (!isRecord(payload) || typeof payload.hook_event_name !== "string") return;
   const event = payload.hook_event_name;
   const kind = host === "cursor" ? cursorKinds.get(event) : event;
@@ -321,7 +349,18 @@ export function recordHook(host: Host, payload: unknown, { at = Date.now(), stat
   const identifier = id(host === "cursor" ? payload.parent_conversation_id ?? payload.conversation_id ?? payload.session_id : payload.session_id);
   if (!identifier) return;
   const session = hash(host, identifier);
-  const activity = activities(host, kind, payload, session);
+  const toolEvent = kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure";
+  // Kiro's hooks carry no turn or agent type. A prompt opens a turn, and later events join the latest open one.
+  // Vibe's tool hooks carry no turn either, though its agent hooks do. Freehand has no turn id at all: a turn is the
+  // next one after those it has already finished, and the shell calls before its end belong to it.
+  const kiroTurn = host === "freehand" ? kind === "SessionStart" || kind === "SessionEnd" ? undefined
+      : hash(session, `turn-${completedTurns(host, session, stateDirectory)}`)
+    : host === "vibe" ? toolEvent ? latestTurnKey(host, session, at, stateDirectory) : undefined
+    : host !== "kiro" ? undefined : kind === "UserPromptSubmit" ? hash(session, `prompt-${at}`)
+    : kind === "SessionStart" || kind === "SessionEnd" ? undefined : latestTurnKey(host, session, at, stateDirectory);
+  const input = host === "kiro" && payload.agent_type === undefined && payload.agent_name !== undefined
+    ? { ...payload, agent_type: payload.agent_name } : payload;
+  const activity = activities(host, kind, input, session, kiroTurn);
   if (kind === "SessionStart" || activity.some(event => event.kind === "skill" || event.kind === "reference-read")) {
     const version = pluginVersion(host);
     if (version) activity.push({ kind: "plugin-version", name: version, key: hash(version, String(Math.floor(at / 86_400_000))) });
@@ -343,7 +382,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  if (host !== "claude" && host !== "codex" && host !== "cursor") return;
+  if (host !== "claude" && host !== "codex" && host !== "cursor" && host !== "kiro" && host !== "vibe" && host !== "freehand") return;
   try {
     const at = Date.now();
     let input = "";

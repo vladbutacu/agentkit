@@ -5,369 +5,257 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Agentkit Control</title>
-  <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/control.css">
+  <link rel="stylesheet" href="/dashboard.css">
   <script type="module" src="/dashboard-start.js"></script>
 </head>
 <body>
-  <a class="skip-control" href="#main">Skip to content</a>
-  <div class="control-shell">
-    <aside class="control-rail">
-      <a class="control-brand" href="?view=overview" data-control-nav><span class="control-mark" aria-hidden="true"></span><span>Agentkit<small>Control</small></span></a>
-      <nav aria-label="Agentkit Control">
-        <a href="?view=overview" data-control-nav>Integrations</a>
-        <a href="?view=analytics" data-control-nav>Analytics</a>
-      </nav>
-      <div class="control-rail-end">
-        <nav aria-label="Preferences">
-          <a href="?view=settings" data-control-nav>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.6 2.4 2 .8 2.1-1.3 2.8 2.8-1.3 2.1.8 2L23 12v4l-2.4.6-.8 2 1.3 2.1-2.8 2.8-2.1-1.3-2 .8L14 25h-4l-.6-2.4-2-.8-2.1 1.3-2.8-2.8 1.3-2.1-.8-2L1 16v-4l2.4-.6.8-2L2.9 7.3l2.8-2.8 2.1 1.3 2-.8Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3.1"/></svg>
-            Settings
-          </a>
-        </nav>
-        <p id="control-service-line">This computer</p>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprite" aria-hidden="true">
+<symbol id="i-brand" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor" stroke="none"/><path class="brand-glyph" d="M7 15.5l5-7 5 7" fill="none"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2.5v5M15 2.5v5M6 7.5h12v3.2a6 6 0 0 1-12 0V7.5zM12 16.7v4.8"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18M6.5 17v-6M12 17V5.5M17.5 17v-8.5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6.5h9M17 6.5h3M4 17.5h3M11 17.5h9M15 3.5v6M9 14.5v6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8 5.2-5.6"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.6L2.9 19.4h18.2L12 3.6z"/><path d="M12 10v4.4M12 17.2v.1"/></symbol>
+<symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+<symbol id="i-dash" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.7v.1"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7M12 16.7v.1"/></symbol>
+<symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.2-4.3L4 9M4 4.5V9h4.5M4 13a8 8 0 0 0 14.2 4.3L20 15M20 19.5V15h-4.5"/></symbol>
+<symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6M4 20v-4.5h4.5"/></symbol>
+</svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="app" id="app">
+    <nav class="rail" id="rail" aria-label="Agentkit Control">
+      <a class="brand" href="?view=overview" data-control-nav><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-brand"/></svg>Agentkit Control</a>
+      <ul>
+        <li><a href="?view=overview" data-control-nav data-nav="overview"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-plug"/></svg>Integrations</a></li>
+        <li class="grp" data-g="analytics"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg>Analytics</a>
+          <ul>
+            <li><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a></li>
+            <li><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a></li>
+            <li><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a></li>
+          </ul>
+        </li>
+      </ul>
+      <ul class="foot">
+        <li><a href="?view=settings&amp;section=general" data-control-nav data-nav="settings"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-sliders"/></svg>Settings</a></li>
+      </ul>
+      <span class="end"><span class="st ok" id="control-service"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-check-circle"/></svg><span class="ell" id="control-service-line">This computer</span></span></span>
+    </nav>
+
+    <main id="main" tabindex="-1"><div class="wrap">
+      <p class="msg" id="control-auth-status" role="status"></p>
+      <p class="msg toast" id="inventory-notice" role="status"></p>
+
+      <section data-control-page="overview" hidden>
+        <div class="head"><div><h1 class="t-page" id="control-integrations-title" tabindex="-1">Integrations</h1><p class="t-detail" id="control-overview-notice">Loading installation status…</p></div>
+          <a class="btn primary" href="?view=setup" data-control-nav>Set up tools <svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a></div>
+        <div class="attn">
+          <div class="ln" id="codex-hook-notice" role="status" hidden><span class="st warn"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-alert"/></svg><span id="codex-hook-title"></span></span><button class="btn quiet sm" type="button" id="codex-hook-check">Check again</button></div>
+          <div class="ln" id="control-release-notice" hidden><span class="st info"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-sync"/></svg><span id="control-release-title"></span></span><button class="btn quiet sm" type="button" id="control-release-review">Review update</button></div>
+        </div>
+        <div class="tl" id="control-tool-table" hidden>
+          <div class="th" aria-hidden="true"><span>Tool</span><span>Status</span><span>Version</span><span>Installed as</span><span>Vault</span><span>Last seen</span><span></span></div>
+          <div id="control-inventory-rows"></div>
+        </div>
+      </section>
+
+      <section data-control-page="setup" hidden>
+        <p class="msg toast" id="control-setup-status" role="status"></p>
+        <div id="control-setup"></div>
+      </section>
+
+      <section data-control-page="settings" hidden>
+        <p class="msg toast" id="control-settings-status" role="status"></p>
+        <div data-settings-section="general">
+          <div class="head"><h1 class="t-page" tabindex="-1">Settings</h1></div>
+          <nav class="tabs" aria-label="Settings pages"><a href="?view=settings&amp;section=general" data-control-nav data-nav="settings/general">General</a><a href="?view=settings&amp;section=updates" data-control-nav data-nav="settings/updates">Updates</a></nav>
+          <div class="sset">
+            <section><h2 class="t-sec">Appearance</h2>
+              <div class="sset-b"><div class="rows"><div class="row inline"><span class="lab"><span class="t-item" id="theme-label">Theme</span></span><div class="ctl"><span class="seg" id="theme" role="group" aria-labelledby="theme-label"><button type="button" aria-pressed="true" data-v="system">System</button><button type="button" aria-pressed="false" data-v="light">Light</button><button type="button" aria-pressed="false" data-v="dark">Dark</button></span></div></div></div></div></section>
+            <section><h2 class="t-sec">Data</h2>
+              <div class="sset-b"><div class="rows">
+                <div class="row inline"><span class="lab"><span class="t-item" id="retention-label">History retention</span><span class="t-detail" id="control-retention">Loading…</span></span><div class="ctl"><span class="seg" id="retention-mode" role="group" aria-labelledby="retention-label"><button type="button" aria-pressed="true" data-v="indefinite" disabled>Indefinitely</button><button type="button" aria-pressed="false" data-v="limited" disabled>Set days</button></span></div></div>
+                <div class="row stackrow" id="day-field" hidden><div class="acts"><label class="t-detail" for="retention-days">Days to keep</label><input id="retention-days" class="inp days" type="number" min="1" max="9007199254740991" step="1" aria-describedby="cutoff"><button class="btn primary" type="button" id="save-settings">Save retention</button></div><p class="t-detail prose" id="cutoff" aria-live="polite"></p></div>
+              </div></div></section>
+            <section id="control-browser-access" hidden><h2 class="t-sec">Browser</h2>
+              <div class="sset-b"><div class="rows"><div class="row inline"><span class="lab"><span class="t-item">Browser access</span><span class="t-detail" id="control-browser-status">Not remembered</span></span><div class="ctl"><button class="btn" type="button" id="control-remember-browser" disabled>Remember this browser</button></div></div></div></div></section>
+            <section><h2 class="t-sec">Control service</h2>
+              <div class="sset-b"><div class="rows">
+                <div class="row inline"><span class="lab"><span class="t-item">Status</span></span><div class="ctl"><span class="st none" id="control-service-state"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-dash"/></svg><span>Checking…</span></span></div></div>
+                <div class="row inline keep"><label class="lab" for="control-startup"><span class="t-item">Start at login</span></label><div class="ctl"><input id="control-startup" class="switch" type="checkbox" role="switch" disabled></div></div>
+                <div class="row stackrow"><div class="hd"><span class="t-item">Install location</span><button class="btn quiet sm" type="button" id="control-copy-path"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>Copy</button></div><div class="pathbox" id="control-install-path">—</div></div>
+              </div>
+              <h3 class="t-sub">Maintenance</h3>
+              <div class="rows">
+                <div class="row inline"><span class="lab"><span class="t-item">Repair Control service</span></span><div class="ctl"><button class="btn" type="button" id="control-repair" disabled>Repair</button></div></div>
+                <div class="row inline"><span class="lab"><span class="t-item">Remove Control service</span></span><div class="ctl"><button class="btn danger" type="button" id="control-uninstall" disabled>Remove service</button></div></div>
+              </div></div></section>
+          </div>
+        </div>
+        <div data-settings-section="updates" hidden>
+          <div class="head"><h1 class="t-page" id="control-updates-title" tabindex="-1">Settings</h1></div>
+          <nav class="tabs" aria-label="Settings pages"><a href="?view=settings&amp;section=general" data-control-nav data-nav="settings/general">General</a><a href="?view=settings&amp;section=updates" data-control-nav data-nav="settings/updates">Updates</a></nav>
+          <div class="sset">
+            <section><h2 class="t-sec">Version</h2>
+              <div class="sset-b"><div class="stack tight"><div class="bigv"><span class="st none" id="control-update-state"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-dash"/></svg><span>Checking…</span></span><p class="t-sec big" id="control-update-title">Agentkit</p><p class="t-detail" id="control-update-versions"></p></div>
+                <div class="acts"><button class="btn primary" type="button" id="control-review-update" hidden disabled>Review installation</button><button class="btn" type="button" id="control-check-releases" disabled>Check now</button></div>
+                <p class="t-detail" id="control-update-status" role="status"></p></div>
+                <div class="rows"><div class="row inline"><label class="lab" for="control-policy"><span class="t-item">Update policy</span></label><div class="ctl"><select class="sel" id="control-policy" disabled><option value="check">Check while open</option><option value="manual">Manual checks</option><option value="automatic">Automatic updates</option></select></div></div></div></div></section>
+            <section id="release-changes" hidden><h2 class="t-sec" id="release-changes-title">Changes</h2><div class="sset-b"><div class="notes release-markdown" id="release-notes"></div></div></section>
+            <section id="control-update-scope" hidden><h2 class="t-sec">Tools included</h2><div class="sset-b"><ul class="scope" id="control-update-tools"></ul></div></section>
+          </div>
+        </div>
+      </section>
+
+      <section data-control-page="analytics" hidden>
+        <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1><button class="btn quiet sm refresh" type="button" id="refresh" aria-label="Refresh dashboard"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button></div>
+        <nav class="subtabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a></nav>
+        <form class="filters" id="filters" aria-label="Analytics filters">
+          <label class="fl"><span class="t-detail">Client</span><select class="sel" id="host"><option value="">All clients</option></select></label>
+          <label class="fl"><span class="t-detail">Skill</span><select class="sel" id="skill-filter"><option value="">All skills</option><option>audit</option><option>capabilities</option><option>design</option><option>engineering</option><option>frontend</option><option>inquiry</option><option>repo-ops</option><option>vault</option><option>writing</option></select></label>
+          <span class="fl"><span class="t-detail" id="range-label-title">Time range</span>
+            <span class="rangebar"><span class="seg" id="range" role="group" aria-labelledby="range-label-title"><button type="button" data-range="1" aria-pressed="false">Today</button><button type="button" data-range="7" aria-pressed="false">7 days</button><button type="button" data-range="30" aria-pressed="true">30 days</button><button type="button" data-range="90" aria-pressed="false">90 days</button><button type="button" data-range="all" aria-pressed="false">All time</button><button type="button" id="range-custom" data-pop="range-picker" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false">Custom</button></span>
+            <span class="seg" role="group" aria-label="Move time range"><button type="button" id="range-back" aria-label="Move time range back"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg></button><button type="button" id="range-forward" aria-label="Move time range forward" disabled><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-chev-r"/></svg></button><button type="button" id="range-zoom" aria-label="Zoom out"><span aria-hidden="true">−</span></button></span></span>
+            <div class="pop" id="range-picker" role="dialog" aria-label="Custom dates" hidden><div class="acts"><label class="fl"><span class="t-detail">From</span><input class="inp date" id="range-from" type="date"></label><label class="fl"><span class="t-detail">To</span><input class="inp date" id="range-to" type="date"></label><button class="btn primary sm" type="button" id="range-apply">Apply</button></div><p class="t-detail err" id="range-error" role="alert"></p></div></span>
+        </form>
+        <p class="t-detail" id="notice" role="status">Loading local activity…</p>
+
+        <div id="overview" hidden>
+          <div data-analytics-tab="overview">
+            <div class="band">
+              <section class="kpi" aria-labelledby="sessions-kpi"><div class="kh"><h2 class="t-detail ell" id="sessions-kpi">Active sessions</h2><span class="delta" id="sessions-delta" hidden></span></div><strong class="t-num" id="session-count"></strong><p class="t-detail clamp2" id="session-breakdown"></p><div class="spark" id="sessions-spark" aria-hidden="true"></div></section>
+              <section class="kpi" aria-labelledby="invocations-kpi"><div class="kh"><h2 class="t-detail ell" id="invocations-kpi">Skill invocations</h2><span class="delta" id="skills-delta" hidden></span></div><strong class="t-num" id="skill-count"></strong><p class="t-detail clamp2" id="read-count"></p><div class="spark" id="calls-spark" aria-hidden="true"></div></section>
+              <section class="kpi" aria-labelledby="routing-kpi"><div class="kh"><h2 class="t-detail ell" id="routing-kpi">Routing rate</h2><span class="delta" id="routing-delta" hidden></span></div><strong class="t-num" id="routing-rate"></strong><p class="t-detail clamp2" id="routing-count"></p><div class="spark" id="routing-spark" aria-hidden="true"></div></section>
+            </div>
+            <div class="two">
+              <section class="blk" aria-labelledby="session-trend-title"><h2 class="t-sec" id="session-trend-title">Active sessions by client</h2><div class="legend" id="session-legend"></div><div class="chart" id="session-chart"></div></section>
+              <section class="blk" aria-labelledby="trend-title"><h2 class="t-sec" id="trend-title">Skill invocations per day</h2><div class="chart" id="chart"></div>
+                <div class="vh" id="chart-details"><table><caption>Skill activity by period, UTC</caption><thead><tr><th scope="col">Period start (UTC)</th><th scope="col">Invocations</th><th scope="col">File reads</th></tr></thead><tbody id="chart-table"></tbody></table></div></section>
+            </div>
+          </div>
+
+          <div data-analytics-tab="skills" hidden>
+            <div class="two skl">
+              <section class="blk" aria-labelledby="skills-title"><h2 class="t-sec" id="skills-title">By skill</h2>
+                <div class="legend"><span class="c2">Typed by you</span><span class="c4">Picked by the model</span><span class="c5">Unknown</span><span class="good">Routing 80% and up</span><span class="warn">60 to 79%</span><span class="bad">Below 60%</span></div>
+                <div class="sk" id="skill-table"><div class="hd"><span>Skill</span><span>Invocations</span><span>Routing rate</span><span>Typed or picked</span></div><div id="skill-rows"></div></div></section>
+              <div class="stack">
+                <section class="blk" aria-labelledby="references-title"><h2 class="t-sec" id="references-title">References</h2>
+                  <div class="refhd"><span id="ref-name-heading"><button id="ref-name-sort" type="button">Reference</button></span><span id="ref-skill-heading"><button id="ref-skill-sort" type="button">Skill</button></span><span id="ref-count-heading" aria-sort="descending"><button id="ref-count-sort" type="button">Reads</button></span></div>
+                  <div id="reference-rows"></div><p class="t-detail" id="ref-summary"></p></section>
+                <section class="blk" aria-labelledby="subagent-title"><h2 class="t-sec" id="subagent-title">Subagent reference reads</h2><div id="subagent-reads" class="bars"></div></section>
+                <section class="blk" aria-labelledby="versions-title"><h2 class="t-sec" id="versions-title">Plugin versions</h2><div id="version-counts" class="bars"></div></section>
+              </div>
+            </div>
+          </div>
+
+          <div data-analytics-tab="sessions" hidden>
+            <div class="two">
+              <section class="blk" id="session-panel" tabindex="-1" aria-labelledby="sessions-title"><h2 class="t-sec" id="sessions-title">Sessions</h2>
+                <div class="acts"><label class="sr" for="work-filter">Session evidence</label><select class="sel" id="work-filter"><option value="">All sessions</option><option value="no-call">All work without a skill call</option><option value="reads-only">Skill file read only</option><option value="no-evidence">No skill evidence</option></select><span class="chip" id="session-chip" hidden><span id="session-filter"></span><button type="button" id="clear-cell" aria-label="Clear time filter"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></span></div>
+                <div class="shd" aria-hidden="true"><span>Session</span><span>Client</span><span>Last active</span><span>Turns</span><span>Median</span><span></span></div>
+                <div id="sessions"></div>
+                <p class="t-detail" id="sessions-empty">No sessions in this view.</p>
+                <div class="pager" id="session-controls" hidden><button class="btn sm" type="button" id="session-previous">Newer</button><span class="t-detail" id="session-page" aria-live="polite"></span><button class="btn sm" type="button" id="session-next">Older</button></div></section>
+              <div class="stack">
+                <section class="blk" id="diagnostics" aria-labelledby="work-title"><h2 class="t-sec" id="work-title">Work without a skill call</h2>
+                  <div><div class="lrow dg"><span>Sessions with a file read but no skill call</span><a href="#session-panel" id="open-reads" class="nw">Review <span id="reads-only"></span></a></div>
+                  <div class="lrow dg"><span>Sessions with no skill evidence</span><a href="#session-panel" id="open-neither" class="nw">Review <span id="no-evidence"></span></a></div>
+                  <div class="lrow dg"><span id="review-summary">No sessions reviewed yet.</span></div>
+                  <ul id="expected-skills" class="t-detail"></ul>
+                  <div class="lrow dg"><span>Routing evaluations</span><label class="btn sm"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-external"/></svg>Open results.json<input type="file" class="sr" id="eval-file" accept=".json,application/json"></label></div></div>
+                  <p class="t-detail" id="eval-status" role="status"></p>
+                  <table class="evtable" id="eval-summary" hidden><caption class="sr">Imported routing checks by skill</caption><thead><tr><th scope="col">Skill</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-skills"></tbody></table>
+                  <div id="eval-results"></div></section>
+                <section class="blk" id="usage-panel" aria-labelledby="actions-title"><h2 class="t-sec" id="actions-title">Activity breakdown</h2>
+                  <div class="acts"><label class="sr" for="action-kind">Activity type</label><select class="sel" id="action-kind"><option value="">All activity</option><option value="skill">Skill uses</option><option value="manual">Manual skill uses</option><option value="agent">Agent-selected skill uses</option><option value="skill-access">Skill reads</option><option value="command">Commands</option><option value="subagent">Subagents</option></select><span class="t-detail"><b id="command-count"></b> commands</span></div>
+                  <div id="actions" class="bars"></div><p class="t-detail" id="actions-empty">No Agentkit activity in this view.</p></section>
+              </div>
+            </div>
+            <div class="refs">
+              <section class="blk" aria-labelledby="heat-title"><h2 class="t-sec" id="heat-title">Turn recording</h2><div id="heat-chart"></div><p class="t-detail" id="heat-readout" aria-live="polite"></p></section>
+              <section class="blk" aria-labelledby="metrics-title"><h2 class="t-sec" id="metrics-title">Session metrics</h2>
+                <dl class="metrics">
+                  <div><dt class="t-detail">Turn endings</dt><dd class="t-item ell" id="turn-count"></dd></div>
+                  <div><dt class="t-detail">Median turn</dt><dd class="t-item ell" id="turn-median"></dd><dd class="t-detail" id="timing-coverage"></dd></div>
+                  <div><dt class="t-detail">Subagent starts</dt><dd class="t-item ell" id="subagent-count"></dd></div>
+                  <div><dt class="t-detail">Completed tool calls</dt><dd class="t-item ell" id="tool-count"></dd></div>
+                  <div><dt class="t-detail">Failures</dt><dd class="t-item ell" id="failure-count"></dd></div>
+                  <div><dt class="t-detail">Reported tokens</dt><dd class="t-item ell" id="token-count"></dd><dd class="t-detail" id="token-coverage"></dd></div>
+                </dl></section>
+              <section class="blk" aria-labelledby="coverage-title"><h2 class="t-sec" id="coverage-title">What each host reports</h2>
+                <dl class="cov">
+                  <div><dt class="t-item">Claude Code</dt><dd class="t-detail">Direct skill invocations, slash commands, tool and subagent events.</dd></div>
+                  <div><dt class="t-item">Codex</dt><dd class="t-detail">Explicit selections, router activations and skill file reads.</dd></div>
+                  <div><dt class="t-item">Cursor</dt><dd class="t-detail">Some explicit selections and skill file reads. Automatic picks are not reported. Tool durations, failures and subagent events depend on the host.</dd></div>
+                  <div><dt class="t-item">Kiro</dt><dd class="t-detail">Sessions, turns, tool calls and subagent events, plus skill file reads.</dd></div>
+                  <div><dt class="t-item">Pi</dt><dd class="t-detail">Sessions, turns and tool events from its extension, plus skill file reads.</dd></div>
+                  <div><dt class="t-item">OpenCode</dt><dd class="t-detail">Sessions, turns, tool events and its own skill activations, plus skill file reads.</dd></div>
+                  <div><dt class="t-item">Kilo</dt><dd class="t-detail">Sessions, turns, tool events and its own skill activations, plus skill file reads.</dd></div>
+                  <div><dt class="t-item">Mistral Vibe</dt><dd class="t-detail">Sessions, turns and tool events from its hooks, plus skill file reads.</dd></div>
+                  <div><dt class="t-item">Freehand</dt><dd class="t-detail">Sessions, shell calls and turns from its hooks, plus skill file reads. Print mode reports no turn end.</dd></div>
+                </dl></section>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div></main>
+
+    <aside class="sheet" id="sheet" hidden aria-label="Details" tabindex="-1">
+      <div id="inventory-tools" hidden></div>
+      <div id="session-detail" hidden>
+        <div class="top"><div><h2 class="t-sec" id="detail-title">Session activity</h2><p class="t-detail" id="detail-session"></p></div><button class="icon-btn" type="button" data-sheet-close aria-label="Close session"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+        <p class="t-detail" id="detail-status" role="status"></p>
+        <form class="sect" id="review-form" hidden><h3 class="t-item">Session assessment</h3><p class="t-detail prose" id="review-evidence"></p>
+          <label class="field"><span class="t-detail">Your assessment</span><select class="sel" id="review-reason" required><option value="">Choose a reason</option><option value="unnecessary">No skill was needed</option><option value="skill-expected">A skill was expected</option><option value="unobservable">Host visibility was insufficient</option><option value="uncertain">Reason remains unclear</option></select></label>
+          <label class="field" id="review-skill-label" hidden><span class="t-detail">Expected skill</span><select class="sel" id="review-skill"></select></label>
+          <div class="acts"><button class="btn primary" type="submit">Save assessment</button><span class="t-detail" id="review-status" role="status"></span></div></form>
+        <section class="sect"><h3 class="t-item">Activity</h3><div class="tline" id="event-list"></div>
+          <div class="pager" id="event-controls" hidden><button class="btn sm" type="button" id="event-previous">Earlier</button><button class="btn sm" type="button" id="event-next">Later</button></div></section>
       </div>
     </aside>
-    <main class="control-main" id="main" tabindex="-1">
-      <div class="control-topbar"><span>This computer</span><span id="control-installed"></span></div>
-      <p class="notice" id="control-auth-status" role="status"></p>
-      <p id="inventory-notice" class="notice" role="status"></p>
-      <div class="control-update-notice control-hook-notice" id="codex-hook-notice" role="status" hidden>
-        <div><strong id="codex-hook-title"></strong><p>Codex skips them, so Analytics records no Codex activity. In Codex, open Plugins › Agentkit and choose Trust all.</p></div>
-        <button class="control-button" type="button" id="codex-hook-check">Check again</button>
-      </div>
-      <section data-control-page="overview" hidden>
-        <header class="control-lead"><h1 id="control-integrations-title" tabindex="-1">Integrations</h1><a class="control-button" href="?view=setup" data-control-nav>Set up tools <span aria-hidden="true">→</span></a></header>
-        <div class="control-update-notice" id="control-release-notice" hidden>
-          <strong id="control-release-title"></strong>
-          <a class="control-button" href="?view=settings&amp;section=updates" data-control-nav>Review update</a>
-        </div>
-        <p id="control-overview-notice" class="notice">Loading installation status…</p>
-        <div class="control-card control-table-wrap" id="control-tool-table" hidden>
-          <table aria-labelledby="control-integrations-title"><thead><tr><th scope="col">Tool</th><th scope="col">Tool status</th><th scope="col">Agentkit version</th><th scope="col">Installation method <span id="control-install-help"></span></th><th scope="col">Vault <span id="control-vault-help"></span></th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody id="control-inventory-rows"></tbody></table>
-        </div>
-        <div id="inventory-tools"></div>
-      </section>
-      <section data-control-page="setup" hidden>
-        <header class="control-lead"><h1 tabindex="-1">Set up Agentkit</h1></header>
-        <p id="control-setup-status" class="notice" role="status"></p>
-        <div id="control-setup" class="control-card"></div>
-      </section>
-      <section data-control-page="settings" hidden>
-        <header class="control-lead"><h1 tabindex="-1">Settings</h1></header>
-        <p id="control-settings-status" class="notice" role="status"></p>
-        <div class="control-stack">
-          <section class="control-card"><h2>Local service</h2>
-            <div class="control-setting"><label for="control-startup">Start at login</label><input id="control-startup" type="checkbox" role="switch" disabled></div>
-            <div class="control-setting"><span>Install path</span><code id="control-install-path">—</code></div>
-            <div class="control-setting"><span>Service maintenance</span><div class="control-actions"><button type="button" id="control-repair" disabled>Repair Control</button><button type="button" id="control-uninstall" disabled>Remove Control service</button></div></div>
-          </section>
-          <section class="control-card" id="control-browser-access" hidden><h2>Browser access</h2>
-            <div class="control-setting">
-              <div><p>Remember a browser to open Control from a bookmark.</p><p id="control-browser-status" class="notice" role="status"></p></div>
-              <button type="button" id="control-remember-browser" disabled>Remember this browser</button>
-            </div>
-          </section>
-          <section class="control-card" aria-labelledby="control-updates-title">
-            <div class="control-setting control-update-heading"><h2 id="control-updates-title" tabindex="-1">Updates</h2><button type="button" class="control-button" id="control-check-releases" disabled>Check now</button></div>
-            <div class="control-setting"><label for="control-policy">Update policy</label><select id="control-policy" disabled><option value="check">Check while open</option><option value="manual">Manual checks</option><option value="automatic">Automatic updates</option></select></div>
-            <div class="control-setting">
-              <div><p id="control-update-versions"></p><p id="control-update-checked" class="control-update-meta"></p></div>
-              <button type="button" id="control-review-update" class="control-button" hidden disabled>Review installation</button>
-            </div>
-            <p id="control-update-status" class="notice" role="status"></p>
-            <details class="control-changes" id="release-changes" hidden>
-              <summary id="release-changes-title">Changes</summary>
-              <div id="release-notes" class="release-markdown"></div>
-            </details>
-            <section class="control-update-scope" id="control-update-scope" hidden><h3>Tools included</h3><div id="control-update-tools"></div></section>
-          </section>
-          <section class="control-card"><h2>Appearance</h2>
-            <div class="control-setting"><label for="theme">Control theme</label><select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
-          </section>
-          <section class="control-card"><h2>Telemetry</h2><div class="control-setting"><div><span>History retention</span><p class="notice" id="control-retention"></p></div><button id="settings-open" type="button">Change retention</button></div></section>
-        </div>
-      </section>
-      <section data-control-page="analytics" hidden>
-        <header class="control-lead"><h1 tabindex="-1">Analytics</h1></header>
-    <div class="controls">
-      <form id="filters" aria-label="Dashboard filters">
-        <label class="ctl" for="host">Client
-          <select id="host"><option value="">All clients</option></select>
-        </label>
-        <div class="seg date-controls">
-          <button type="button" id="range-back" aria-label="Move time range back">‹</button>
-          <details id="range-picker">
-            <summary><span aria-hidden="true">◷</span> <span id="range-label">Last 30 days</span></summary>
-            <div class="date-pop">
-              <div class="absolute-range">
-                <label>From <input id="range-from" type="date"></label>
-                <label>To <input id="range-to" type="date"></label>
-                <button type="button" id="range-apply">Apply time range</button>
-                <p id="range-error" role="alert"></p>
-              </div>
-              <label>Quick ranges
-                <select id="range">
-                  <option value="1">Today</option>
-                  <option value="7">Last 7 days</option>
-                  <option value="30" selected>Last 30 days</option>
-                  <option value="90">Last 90 days</option>
-                  <option value="all">All time</option>
-                </select>
-              </label>
-            </div>
-          </details>
-          <button type="button" id="range-forward" aria-label="Move time range forward" disabled>›</button>
-          <button type="button" id="range-zoom" aria-label="Zoom out">−</button>
-        </div>
-        <label class="ctl">Skill
-          <select id="skill-filter">
-            <option value="">All skills</option>
-            <option>audit</option><option>capabilities</option><option>design</option>
-            <option>engineering</option><option>frontend</option><option>inquiry</option>
-            <option>repo-ops</option><option>vault</option><option>writing</option>
-          </select>
-        </label>
-      </form>
-      <div class="ctl status-controls"><span id="updated" class="last-refresh"></span><button id="refresh" type="button" aria-label="Refresh dashboard" title="Refresh dashboard">↻</button></div>
-    </div>
 
-    <p id="notice" class="notice" role="status">Loading local activity…</p>
-    <div id="overview" hidden>
-      <details class="board-row" open>
-        <summary>Overview</summary>
-        <div class="board-grid">
-          <section class="panel stat s4" data-accent="teal" aria-labelledby="sessions-kpi">
-            <div class="panel-title"><h2 id="sessions-kpi">Active sessions</h2><button class="info" type="button" title="Sessions with at least one skill invocation, skill file read, or reference read." aria-label="Active sessions: sessions with at least one skill invocation, skill file read, or reference read">i</button></div>
-            <div class="panel-body"><strong id="session-count"></strong><p id="session-breakdown" class="kpi-meta"></p><div id="sessions-spark" class="spark" aria-hidden="true"></div></div>
-          </section>
-          <section class="panel stat s4" data-accent="blue" aria-labelledby="invocations-kpi">
-            <div class="panel-title"><h2 id="invocations-kpi">Skill invocations</h2><button class="info" type="button" title="Confirmed user and agent skill invocations." aria-label="Skill invocations: confirmed user and agent skill invocations">i</button></div>
-            <div class="panel-body"><strong id="skill-count"></strong><p id="read-count" class="kpi-meta"></p><div id="calls-spark" class="spark" aria-hidden="true"></div></div>
-          </section>
-          <section class="panel stat s4" data-accent="green" aria-labelledby="routing-kpi">
-            <div class="panel-title"><h2 id="routing-kpi">Routing rate</h2><button class="info" type="button" title="Tracked invocations with a reference read for the same skill in the same session and time range." aria-label="Routing rate: tracked invocations with a reference read for the same skill in the same session and time range">i</button></div>
-            <div class="panel-body"><div class="stat-value"><strong id="routing-rate"></strong><span id="routing-level" class="badge" hidden></span></div><p id="routing-count" class="kpi-meta"></p><div id="routing-spark" class="spark" aria-hidden="true"></div></div>
-          </section>
-          <section class="panel sessions-trend" aria-labelledby="session-trend-title">
-            <div class="panel-title"><h2 id="session-trend-title">Active sessions by client</h2><div id="session-legend" class="trend-legend"></div></div>
-            <div class="panel-body"><div id="session-chart" class="chart" role="group" aria-labelledby="session-trend-title"></div></div>
-          </section>
-        </div>
-      </details>
-
-      <details class="board-row" open>
-        <summary>Usage</summary>
-        <div class="board-grid">
-          <section class="panel s8" aria-labelledby="trend-title">
-            <h2 class="panel-title" id="trend-title">Skill invocations per day</h2>
-            <div class="panel-body">
-              <div id="chart" class="chart" role="group" aria-labelledby="trend-title"></div>
-              <details id="chart-details"><summary>Chart data</summary>
-                <div class="chart-data"><table><caption class="visually-hidden">Skill activity by period</caption>
-                  <thead><tr><th scope="col">Period start (UTC)</th><th scope="col">Invocations</th><th scope="col">File reads</th></tr></thead>
-                  <tbody id="chart-table"></tbody>
-                </table></div>
-              </details>
-            </div>
-          </section>
-          <section class="panel s4" aria-labelledby="subagent-title">
-            <h2 class="panel-title" id="subagent-title">Subagent reference reads</h2>
-            <div id="subagent-reads" class="panel-body gauges"></div>
-          </section>
-          <section class="panel s6" aria-labelledby="rank-title">
-            <h2 class="panel-title" id="rank-title">Invocations by skill</h2>
-            <div id="skill-ranking" class="panel-body gauges"></div>
-          </section>
-          <section class="panel s6" aria-labelledby="rates-title">
-            <h2 class="panel-title" id="rates-title">Routing rate by skill</h2>
-            <div class="panel-body"><div id="skill-routing" class="gauges"></div>
-              <div class="thresholds"><span>80% and up</span><span>60 to 79%</span><span>Below 60%</span></div>
-            </div>
-          </section>
-          <section class="panel s8" aria-labelledby="references-title">
-            <div class="panel-title"><h2 id="references-title">References</h2><span id="ref-summary"></span></div>
-            <div class="panel-body tablebox"><table>
-              <thead><tr>
-                <th scope="col" id="ref-name-heading"><button id="ref-name-sort" type="button">Reference</button></th>
-                <th scope="col" id="ref-skill-heading"><button id="ref-skill-sort" type="button">Skill</button></th>
-                <th scope="col" id="ref-count-heading" aria-sort="descending"><button id="ref-count-sort" type="button">Reads</button></th>
-              </tr></thead>
-              <tbody id="reference-rows"></tbody>
-            </table></div>
-          </section>
-          <section class="panel s4" aria-labelledby="versions-title">
-            <div class="panel-title"><h2 id="versions-title">Plugin versions</h2><span>Sessions</span></div>
-            <div id="version-counts" class="panel-body gauges"></div>
-          </section>
-        </div>
-      </details>
-
-      <details class="board-row" open>
-        <summary>How skills are triggered</summary>
-        <div class="board-grid">
-          <section class="panel" aria-labelledby="origin-title">
-            <div class="panel-title"><h2 id="origin-title">Typed or picked by the model</h2>
-              <div class="trend-legend"><span>Typed</span><span>Picked by model</span><span>Unknown</span></div>
-            </div>
-            <div id="trigger-counts" class="panel-body gauges"></div>
-          </section>
-        </div>
-      </details>
-
-      <details class="board-row" id="diagnostics">
-        <summary>Session diagnostics</summary>
-        <div class="panels">
-          <section class="work-inbox panel"><h3>Work without a skill call</h3>
-            <a href="#session-panel" id="open-reads">Review sessions with a file read <strong id="reads-only"></strong></a>
-            <a href="#session-panel" id="open-neither">Review sessions with no skill evidence <strong id="no-evidence"></strong></a>
-            <p id="review-summary"></p><ul id="expected-skills"></ul>
-          </section>
-          <section class="evaluation panel" aria-labelledby="eval-title"><h3 id="eval-title">Routing evaluations</h3>
-            <label class="report-picker">Open results.json<input type="file" id="eval-file" accept=".json,application/json"></label>
-            <p id="eval-status" role="status"></p>
-            <table id="eval-summary" hidden>
-              <caption class="visually-hidden">Imported routing checks by skill</caption>
-              <thead><tr><th scope="col">Skill</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead>
-              <tbody id="eval-skills"></tbody>
-            </table>
-            <div id="eval-results"></div>
-          </section>
-        </div>
-      <details class="session-metrics">
-        <summary>Session metrics</summary>
-        <dl class="secondary-readings">
-          <div><dt>Turn endings</dt><dd id="turn-count"></dd></div>
-          <div><dt>Median turn</dt><dd id="turn-median"></dd><dd id="timing-coverage"></dd></div>
-          <div><dt>Subagent starts</dt><dd id="subagent-count"></dd></div>
-          <div><dt>Completed tool calls</dt><dd id="tool-count"></dd></div>
-          <div><dt>Failures / known outcomes</dt><dd id="failure-count"></dd></div>
-          <div><dt>Reported tokens</dt><dd id="token-count"></dd><dd id="token-coverage"></dd></div>
-        </dl>
-      </details>
-      <section class="recording" aria-labelledby="heat-title">
-        <div class="panel-heading"><h2 id="heat-title">Turn recording</h2><div class="key"><span>Turn density · low to high</span></div></div>
-        <div class="instrument">
-          <div class="rail-heading"><b>Turn duration</b><span>UTC</span></div>
-          <div id="heat-chart"></div>
-          <p id="heat-readout" class="heat-readout" aria-live="polite"></p>
-        </div>
-      </section>
-      <div class="panels">
-        <section id="session-panel" tabindex="-1" class="panel" aria-labelledby="sessions-title">
-          <div class="panel-heading">
-            <div><h2 id="sessions-title">Sessions</h2><p id="session-filter"></p></div>
-          <div class="session-controls"><select aria-label="Session evidence" id="work-filter"><option value="">All sessions</option><option value="no-call">All work without a skill call</option><option value="reads-only">Skill file read only</option><option value="no-evidence">No skill evidence</option></select><button id="clear-cell" hidden>Clear selection</button></div></div>
-          <div class="session-columns"><span>Session</span><span>Last active</span><span>Turns</span><span>Median</span></div>
-          <ul id="sessions" class="collection"></ul>
-          <p id="sessions-empty" class="empty">No sessions in this view.</p>
-          <div class="page-controls" id="session-controls" hidden>
-            <button type="button" id="session-previous">Newer</button>
-            <span id="session-page" aria-live="polite"></span>
-            <button type="button" id="session-next">Older</button>
-          </div>
-        </section>
-        <section class="panel" id="usage-panel" aria-labelledby="actions-title">
-          <div class="panel-heading">
-            <div><h2 id="actions-title">Activity breakdown</h2></div>
-            <select id="action-kind" aria-label="Activity type">
-              <option value="">All activity</option>
-              <option value="skill">Skill uses</option>
-              <option value="manual">Manual skill uses</option>
-              <option value="agent">Agent-selected skill uses</option>
-              <option value="skill-access">Skill reads</option>
-              <option value="command">Commands</option>
-              <option value="subagent">Subagents</option>
-            </select>
-          </div>
-          <p class="usage-summary"><b id="command-count"></b> commands</p><ol id="actions" class="collection"></ol>
-          <p id="actions-empty" class="empty">No Agentkit activity in this view.</p>
-        </section>
-
-
-      </div>
-      </details>
-    </div>
-
-    <details class="coverage">
-      <summary>What each host reports</summary>
-      <dl>
-        <div><dt>Codex</dt><dd>Reports explicit selections, Agentkit router activations, and identifiable skill-file reads.</dd></div>
-        <div><dt>Claude Code</dt><dd>Reports direct Agentkit skill invocations and supported slash commands, plus tool and subagent events.</dd></div>
-        <div><dt>Cursor</dt><dd>Reports some explicit skill selections and observes Agentkit skill-file reads. Automatic skill picks are unavailable. Tool durations, failures, and subagent events depend on the host.</dd></div>
-      </dl>
-    </details>
-
-      </section>
-    </main>
+    <nav class="mbar" aria-label="Agentkit Control">
+      <a href="?view=overview" data-control-nav data-nav="overview"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-plug"/></svg><span>Integrations</span></a>
+      <a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg><span>Analytics</span></a>
+      <a href="?view=settings&amp;section=general" data-control-nav data-nav="settings"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-sliders"/></svg><span>Settings</span></a>
+    </nav>
   </div>
+  <div class="scrim" id="scrim" hidden></div>
 
-  <dialog id="control-review" aria-labelledby="control-review-title">
-    <div class="dialog-heading"><h2 id="control-review-title">Review change</h2><button id="control-review-close" type="button">Close</button></div>
-    <div id="control-review-content"></div>
-    <p id="control-review-status" class="notice" role="status"></p>
-    <button id="control-review-confirm" type="button" class="primary">Apply</button>
+  <dialog class="dlg" id="control-review" aria-labelledby="control-review-title">
+    <h2 class="t-sec full" id="control-review-title">Review change</h2>
+    <div class="field review-body" id="control-review-content"></div>
+    <p class="t-detail" id="control-review-status" role="status"></p>
+    <div class="acts"><button class="btn quiet" id="control-review-close" type="button">Cancel</button><button class="btn primary" id="control-review-confirm" type="button">Apply change</button></div>
   </dialog>
-      <dialog id="vault-review" aria-labelledby="vault-review-title">
-        <form method="dialog" id="vault-review-form">
-          <h2 id="vault-review-title">Review changes</h2>
-          <p id="vault-review-summary"></p>
-          <p id="vault-review-choice"></p>
-          <label id="vault-dream-field" hidden>Nightly dream
-            <select id="vault-dream-choice">
-              <option value="none">Stop the nightly dream</option>
-              <option value="codex">Run it with Codex</option>
-              <option value="claude">Run it with Claude Code</option>
-            </select>
-            <button type="button" id="vault-dream-preview">Update preview</button>
-          </label>
-          <p id="vault-job-status" role="status"></p>
-          <div class="dialog-actions">
-            <button type="button" id="vault-review-cancel">Cancel</button>
-            <button type="button" id="vault-review-apply">Apply change</button>
-          </div>
-        </form>
-      </dialog>
-
-
-  <dialog id="settings" aria-labelledby="settings-title">
-    <div class="dialog-heading">
-      <div><h2 id="settings-title">History retention</h2></div>
-      <button type="button" data-close>Close</button>
-    </div>
-    <form id="settings-form">
-      <label for="retention-mode">Keep activity</label>
-      <select id="retention-mode" autofocus>
-        <option value="indefinite">Indefinitely</option>
-        <option value="limited">For a set number of days</option>
-      </select>
-      <div id="day-field" hidden>
-        <label for="retention-days">Days to keep</label>
-        <input id="retention-days" type="number" min="1" max="9007199254740991" step="1" aria-describedby="cutoff">
-        <p id="cutoff" class="notice" aria-live="polite"></p>
+  <dialog class="dlg" id="vault-review" aria-labelledby="vault-review-title">
+    <form method="dialog" id="vault-review-form">
+      <h2 class="t-sec full" id="vault-review-title">Review changes</h2>
+      <div class="field review-body">
+        <p class="t-item" id="vault-review-summary"></p>
+        <p class="t-detail prose" id="vault-review-choice"></p>
+        <label class="field" id="vault-dream-field" hidden><span class="t-detail">Nightly dream</span>
+          <select class="sel" id="vault-dream-choice"><option value="none">Stop the nightly dream</option><option value="codex">Run it with Codex</option><option value="claude">Run it with Claude Code</option></select>
+          <span><button class="btn sm" type="button" id="vault-dream-preview">Update preview</button></span>
+        </label>
       </div>
-      <p id="settings-status" class="notice" role="status"></p>
-      <button id="save-settings" type="submit" class="primary">Save retention</button>
+      <p class="t-detail" id="vault-job-status" role="status"></p>
+      <div class="acts"><button class="btn quiet" type="button" id="vault-review-cancel">Cancel</button><button class="btn primary" type="button" id="vault-review-apply">Apply change</button></div>
     </form>
-  </dialog>
-
-  <dialog id="session-detail" aria-labelledby="detail-title">
-    <div class="dialog-heading">
-      <div><h2 id="detail-title">Session activity</h2><p id="detail-session"></p></div>
-      <button type="button" data-close autofocus>Close</button>
-    </div>
-    <p id="detail-status" class="notice" role="status"></p>
-    <form id="review-form" hidden>
-      <h3>Session assessment</h3><p id="review-evidence"></p>
-      <label>Your assessment <select id="review-reason" required><option value="">Choose a reason</option><option value="unnecessary">No skill was needed</option><option value="skill-expected">A skill was expected</option><option value="unobservable">Host visibility was insufficient</option><option value="uncertain">Reason remains unclear</option></select></label>
-      <label id="review-skill-label" hidden>Expected skill <select id="review-skill"></select></label>
-      <button type="submit">Save assessment</button><p id="review-status" role="status"></p>
-    </form>
-    <ol id="event-list" class="collection timeline"></ol>
-    <div class="page-controls" id="event-controls" hidden>
-      <button type="button" id="event-previous">Earlier</button>
-      <button type="button" id="event-next">Later</button>
-    </div>
   </dialog>
 </body>
 </html>

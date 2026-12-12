@@ -1,4 +1,5 @@
 // @ts-check
+import { icon } from "./control-icons.js";
 
 const toolNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kilo: "Kilo", kiro: "Kiro", "kiro-cli": "Kiro CLI", "kiro-ide": "Kiro IDE", opencode: "OpenCode", crew: "Kiro Crew", vibe: "Mistral Vibe", freehand: "Freehand", pi: "Pi" };
 export const deliveryLabels = { links: "Linked skills", plugin: "Native plugin" };
@@ -22,31 +23,54 @@ export function vaultHelp(document, id) {
 /** @param {Document} document @param {string} id @param {string} name @param {Array<[string, string]>} options */
 function helpTooltip(document, id, name, options) {
   const control = document.createElement("span");
-  control.className = "installation-help";
+  control.className = "help";
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = "?";
   button.setAttribute("aria-label", name);
+  button.setAttribute("aria-expanded", "false");
   button.setAttribute("aria-describedby", id);
+  button.append(icon("help", "sm", document));
   const help = document.createElement("span");
+  help.className = "tip";
   help.id = id;
   help.setAttribute("role", "tooltip");
   for (const [label, body] of options) {
     const option = document.createElement("span");
-    const title = document.createElement("strong");
+    const title = document.createElement("b");
     title.textContent = label;
     option.append(title, document.createTextNode(body));
     help.append(option);
   }
-  const reset = () => control.removeAttribute("data-dismissed");
-  button.addEventListener("keydown", event => {
-    if (event.key === "Escape") control.setAttribute("data-dismissed", "");
-  });
-  button.addEventListener("click", reset);
-  button.addEventListener("blur", () => { if (!control.matches(":hover")) reset(); });
-  control.addEventListener("pointerleave", () => { if (document.activeElement !== button) reset(); });
   control.append(button, help);
   return control;
+}
+
+/** Official mark per tool: one file, or a light and a dark file when the mark is a single colour. */
+const toolLogos = { claude: ["claude-code"], codex: ["codex", "codex-dark"], cursor: ["cursor"], kiro: ["kiro"], "kiro-cli": ["kiro"], "kiro-ide": ["kiro"],
+  opencode: ["opencode"], pi: ["pi", "pi-dark"], freehand: ["freehand"], vibe: ["mistral"], kilo: ["kilo-code"], crew: ["kiro-crew"] };
+
+/** The tool tile for lists, panels and the setup steps.
+ * @param {Document} document @param {string} id */
+export function toolMark(document, id) {
+  const tile = document.createElement("span");
+  tile.setAttribute("aria-hidden", "true");
+  const files = Object.hasOwn(toolLogos, id) ? toolLogos[/** @type {keyof typeof toolLogos} */ (id)] : undefined;
+  if (!files) {
+    tile.className = "mark";
+    const words = toolLabel(id).split(/[\s-]/);
+    tile.textContent = words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase() : (words[0] ?? "").slice(0, 2);
+    return tile;
+  }
+  tile.className = "mark logo";
+  files.forEach((file, index) => {
+    const image = document.createElement("img");
+    image.src = `/control-logos/${file}.svg`;
+    image.alt = "";
+    image.className = index ? "lg-d" : "lg-l";
+    tile.append(image);
+  });
+  if (files.length === 1) tile.firstElementChild?.classList.remove("lg-l");
+  return tile;
 }
 
 /** @param {string} id */
@@ -62,16 +86,16 @@ const actionLabels = { install: "Install Agentkit", repair: "Repair Agentkit", r
 /** @typedef {{id:string,detected:boolean,enrolled:boolean,delivery:string|null,status?:string,actions?:ToolAction[],hostActions?:string[],features:Array<{id:string,status:string,managed?:boolean,scope?:"per-tool"|"shared",configured?:boolean,description?:string,controlNotice?:string}>,version:{value:string,status:string}|null,runningVersion:{value:string,observedAt:number}|null}} InventoryTool */
 /** @typedef {{agentkit:{version:string,source?:string},globalSelection:{features:string[],offered:string[]},cachedPlugins?:Array<{id:string,ref:string,revision:string}>,tools:InventoryTool[]}} Inventory */
 
-/** @param {Document} document @param {HTMLElement} root @param {Inventory} inventory @param {(tool:string,enabled:boolean)=>void} onVaultChange @param {(choice:ToolChoice)=>void} [onToolAction] @param {boolean} [compact] */
-export function renderInventory(document, root, inventory, onVaultChange, onToolAction, compact = false) {
+/** @param {Document} document @param {HTMLElement} root @param {Inventory} inventory @param {(tool:string,enabled:boolean)=>void} onVaultChange @param {(choice:ToolChoice)=>void} [onToolAction] */
+export function renderInventory(document, root, inventory, onVaultChange, onToolAction) {
   root.replaceChildren();
   const summary = document.createElement("p");
   summary.textContent = `Agentkit release ${inventory.agentkit.version}${inventory.agentkit.source ? ` · ${inventory.agentkit.source}` : ""}`;
-  if (!compact) root.append(summary);
+  root.append(summary);
   const global = document.createElement("p");
   global.textContent = `Saved global feature selection · ${inventory.globalSelection.features.length ? inventory.globalSelection.features.join(", ") : "none"}`;
-  if (!compact) root.append(global);
-  for (const plugin of compact ? [] : inventory.cachedPlugins ?? []) {
+  root.append(global);
+  for (const plugin of inventory.cachedPlugins ?? []) {
     const revision = document.createElement("p");
     revision.textContent = `Cached ${plugin.id} · ${plugin.ref} · ${plugin.revision.slice(0, 12)}`;
     root.append(revision);
@@ -81,9 +105,8 @@ export function renderInventory(document, root, inventory, onVaultChange, onTool
     card.className = "inventory-tool panel";
     const heading = document.createElement("h3");
     heading.textContent = toolLabel(tool.id);
-    if (compact) heading.tabIndex = -1;
     card.append(heading);
-    if (!compact) {
+    {
       const state = document.createElement("p");
       const method = tool.delivery === "links" || tool.delivery === "plugin" ? deliveryLabels[tool.delivery] : "Installation method unknown";
       state.textContent = `${tool.enrolled ? `Enrolled · ${method}` : tool.detected ? "Detected · not configured" : "Not detected"}${tool.status ? ` · ${tool.status}` : ""}`;
@@ -95,13 +118,13 @@ export function renderInventory(document, root, inventory, onVaultChange, onTool
     runtime.textContent = tool.runningVersion?.value
       ? `Last observed version ${tool.runningVersion.value} · ${new Date(tool.runningVersion.observedAt).toLocaleString()}`
       : "Running version unknown";
-    if (tool.enrolled || !compact) card.append(runtime);
+    card.append(runtime);
     for (const feature of tool.features ?? []) {
       const row = document.createElement("p");
       const name = feature.id === "obsidian" ? "Vault" : feature.id === "desloppify" ? "Desloppify" : feature.id;
       row.textContent = `${name} · ${feature.status}${feature.scope === "shared" ? " · Shared" : ""}`;
       const canToggle = feature.id === "obsidian" && tool.enrolled && (feature.managed ?? (tool.id === "codex" || tool.id === "claude"));
-      if (!compact || !canToggle) card.append(row);
+      card.append(row);
       if (feature.controlNotice) {
         const notice = document.createElement("p");
         notice.textContent = feature.controlNotice;
@@ -127,7 +150,6 @@ export function renderInventory(document, root, inventory, onVaultChange, onTool
       actions.className = "inventory-actions";
       for (const action of tool.actions) {
         if (!Object.hasOwn(actionLabels, action.id)) continue;
-        if (compact && action.id === "delivery" && (action.value === "native" ? "plugin" : "links") === tool.delivery) continue;
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = action.id !== "delivery" ? actionLabels[action.id]

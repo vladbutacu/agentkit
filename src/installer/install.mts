@@ -21,6 +21,8 @@ import { syncOpenCode } from "./hosts/opencode/settings.mts";
 import { syncClaudeSettings } from "./hosts/claude/settings.mts";
 import { installCursor, uninstallCursor } from "./hosts/cursor/installation.mts";
 import { foreignInstructions, removeInstructions, syncInstructions, type InstructionMode } from "./instructions.mts";
+import { syncFreehandHooks } from "./hosts/freehand/hooks.mts";
+import { syncVibeHooks } from "./hosts/vibe/hooks.mts";
 import { syncKiloEngineeringHooks } from "./hosts/kilo/hooks.mts";
 import { readInstallationInventory } from "../../hooks/telemetry/inventory.mts";
 import { installKiro, uninstallKiro } from "./hosts/kiro/installation.mts";
@@ -33,6 +35,7 @@ import { assertVaultScheduleOwnership, availableRunners, syncVaultSchedule } fro
 import { syncUpdateSchedule, updateScheduleEnabled } from "./updates/schedule.mts";
 import { requireAutomaticCheckout, supportsNode, update } from "./updates/update.mts";
 import { removeToolAgents, syncAgents } from "./subagents.mts";
+import { syncPiExtension } from "./hosts/pi/installation.mts";
 import {
   saveCodexSubagentPreferences, selectedCodexSubagentPreferences, validateRequestedCodexSubagentPreferences,
   type CodexSubagentPreferences,
@@ -206,6 +209,9 @@ async function install(
     const base = modes[tool] === "plugin" ? featureSkillsFor(tool) : ownSkillsFor(tool);
     if (deliveryTools.has(tool)) writer.syncManagedTargets(join(paths.tools[tool], "skills"), { ...base, ...allPluginSkills });
   }
+  if (deliveryTools.has("pi")) syncPiExtension(writer, paths, modes.pi !== "plugin");
+  if (deliveryTools.has("vibe")) syncVibeHooks(writer, paths, true);
+  if (deliveryTools.has("freehand")) syncFreehandHooks(writer, paths, true);
   if (!answers.scoped) writer.syncManagedTargets(legacySharedSkills(paths), {});
   for (const [name, item] of active) {
     const source = sources[name];
@@ -254,6 +260,9 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
   }
   syncOpenCode(writer, paths, {}, true);
   syncAgents(writer, paths, new Set(), {}, true);
+  syncPiExtension(writer, paths, false);
+  syncVibeHooks(writer, paths, false);
+  syncFreehandHooks(writer, paths, false);
   removeVaultHooks(writer, paths);
   syncVaultSchedule(writer, paths, { runner: "none" });
   if (present(legacy) && !legacyLauncherReferenced(writer, paths, legacy)) writer.removeFile(legacy);
@@ -285,7 +294,11 @@ function removeTool(paths: InstallPaths, writer: InstallerFiles, tool: Tool): vo
     syncClaudeSettings(writer, paths, {}, false, false, true);
   } else if (tool === "vibe" || tool === "freehand" || tool === "pi") {
     removeInstructions(writer, join(paths.tools[tool], "AGENTS.md"), formerRules(paths), paths.tools[tool]);
-    if (tool === "pi") removeToolAgents(writer, paths, tool);
+    if (tool === "pi") {
+      removeToolAgents(writer, paths, tool);
+      syncPiExtension(writer, paths, false);
+    } else if (tool === "vibe") syncVibeHooks(writer, paths, false);
+    else if (tool === "freehand") syncFreehandHooks(writer, paths, false);
   } else if (tool === "cursor") {
     uninstallCursor(writer, paths);
   } else if (tool === "kiro-cli" || tool === "kiro-ide") {

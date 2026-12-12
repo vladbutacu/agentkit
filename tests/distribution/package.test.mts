@@ -122,7 +122,7 @@ test("the staged plugin runs outside the development checkout with only operatio
     { source: "local", path: "./" });
   assert.deepEqual(JSON.parse(readFileSync(join(destination, "package.json"), "utf8")), {
     name: "agentkit", private: true,
-    pi: { skills: ["./skills"], extensions: [], prompts: [], themes: [] },
+    pi: { skills: ["./skills"], extensions: ["./hooks/pi/extension.mjs"], prompts: [], themes: [] },
     "pi-subagents": { agents: ["./hooks/runtime/profiles/pi/agents"] },
   });
   for (const agent of ["blind-reviewer", "implementer", "scout", "web-researcher"]) {
@@ -476,7 +476,7 @@ syncBuiltinESMExports();
   assert.equal(existsSync(bothFailures.destination), true);
 });
 
-test("the operational package registers the Cursor, Kiro, and Kilo adapters and removes their registrations", (t) => {
+test("the operational package registers the Cursor, Kiro, Kilo, Vibe and Freehand adapters and removes their registrations", (t) => {
   const temp = mkdtempSync(join(tmpdir(), "agentkit host adapters "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const home = join(temp, "home");
@@ -494,11 +494,14 @@ test("the operational package registers the Cursor, Kiro, and Kilo adapters and 
     [join(home, ".cursor", "hooks.json"), /engineering-mode\.mjs/],
     [join(home, ".kiro", "hooks", "agentkit-engineering-mode.json"), /kiro-mode\.mjs/],
     [join(config, "kilo", "plugin", "agentkit-engineering-mode.ts"), /hooks\/kilo\/server\.mjs/],
+    [join(home, ".kiro", "hooks", "agentkit-analytics.json"), /telemetry[\\/]+record\.mjs.*\bkiro\b/],
+    [join(home, ".vibe", "hooks.toml"), /telemetry[\\/]+record\.mjs.*\bvibe\b/],
+    [join(home, ".freehand", "config.json"), /telemetry[\\/]+record\.mjs.*\bfreehand\W+--agentkit-managed/],
   ] as const;
   const cursor = registrations[0][0];
   mkdirSync(join(home, ".cursor"));
   writeFileSync(cursor, '{"version":1,"hooks":{}}\n');
-  const installed = invoke("--tools", "cursor,kiro-ide,kiro-cli,kilo", "--plugins", "none", "--delivery", "links");
+  const installed = invoke("--tools", "cursor,kiro-ide,kiro-cli,kilo,vibe,freehand", "--plugins", "none", "--delivery", "links");
   assert.equal(installed.status, 0, installed.stdout + installed.stderr);
   for (const [path, runtime] of registrations) assert.match(readFileSync(path, "utf8"), runtime);
 
