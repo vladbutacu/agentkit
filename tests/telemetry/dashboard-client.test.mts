@@ -190,11 +190,10 @@ test("served dashboard controls use the authenticated settings endpoint and igno
   assert.match(get("vault-review-choice").textContent, /Nightly dream: stopped/);
   await get("vault-review-apply").emit("click");
   await new Promise((resolve) => setImmediate(resolve));
-  assert.match(get("vault-job-status").textContent, /completed/i);
-  assert.equal(get("vault-review-apply").disabled, true);
-  await get("vault-review-apply").emit("click");
+  // A finished change closes the review and confirms it in the page instead of leaving a dead Apply button.
+  assert.equal(get("vault-review").open, false);
+  assert.equal(get("inventory-notice").textContent, "Disable Vault for Claude Code: done.");
   assert.equal(applyReads, 1);
-  get("vault-review").close();
   const repair = createdElements.find((element) => element.textContent === "Repair Agentkit");
   assert.ok(repair);
   await repair.emit("click");

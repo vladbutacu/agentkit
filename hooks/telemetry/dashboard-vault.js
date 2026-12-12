@@ -93,6 +93,16 @@ export function startVaultControls({ api, byId, write, button, select, dialog, d
       }
       if (job.status === "succeeded" || job.status === "failed") {
         await refreshInventory();
+        if (generation !== reviewGeneration || !vaultReview.open) return;
+        if (job.status === "succeeded") {
+          // A finished change needs no further choice: close the review and confirm it in the page.
+          const summary = byId("vault-review-summary").textContent?.trim();
+          vaultReview.close();
+          write("inventory-notice", summary ? `${summary}: done.` : `${label} completed.`);
+        } else {
+          // Nothing is left to apply, so the remaining button only closes the review.
+          button("vault-review-cancel").textContent = "Close";
+        }
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -114,7 +124,7 @@ export function startVaultControls({ api, byId, write, button, select, dialog, d
     void requestPlan(pending);
   });
   listen(button("vault-review-cancel"), "click", () => vaultReview.close());
-  listen(vaultReview, "close", () => { plan = undefined; planRequest++; reviewGeneration++; button("vault-review-apply").disabled = true; });
+  listen(vaultReview, "close", () => { plan = undefined; planRequest++; reviewGeneration++; button("vault-review-apply").disabled = true; button("vault-review-cancel").textContent = "Cancel"; });
   listen(button("vault-review-apply"), "click", () => { void apply(); });
   return review;
 }

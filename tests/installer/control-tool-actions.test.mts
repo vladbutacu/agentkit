@@ -210,3 +210,27 @@ test("dashboard core install, repair and removal stay scoped to the chosen tool"
   assert.equal(readFileSync(deliveryPath, "utf8"), priorReceipt);
   assert.deepEqual(snapshot(kit.codex), before);
 });
+
+test("a Control job waits for a change that is still releasing the writer lock", async (t) => {
+  // Back-to-back changes: the first job saves its result just before it releases the lock, so the next job's
+  // worker can start while the lock is still held. It must wait, not fail as interrupted.
+  const kit = installerFixture(t);
+  putJson(join(kit.repo, ".codex-plugin", "plugin.json"), { name: "agentkit", version: "0.26.0" });
+  const { acquireWriterLock } = await import("../../src/installer/updates/writer-lock.mts");
+  const lock = acquireWriterLock(kit.state);
+  assert.ok(lock);
+  const context = installerContext(kit);
+  const plan = createInstallerPlan(context, { tool: "codex", action: "install" });
+  const job = acceptVaultPlan(context, plan.id, plan.revision);
+  const worker = spawn(process.execPath, [join(kit.repo, "hooks", "runtime", "install.mjs"), "--run-control-job", job.id],
+    { env: kit.env, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  worker.stdout.on("data", (chunk) => { output += chunk; });
+  worker.stderr.on("data", (chunk) => { output += chunk; });
+  const exited = once(worker, "exit") as Promise<[number]>;
+  await delay(400);
+  lock.release();
+  const [code] = await exited;
+  assert.equal(code, 0, output);
+  assert.match(output, /"status":"succeeded"/);
+});
