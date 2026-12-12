@@ -189,7 +189,13 @@ export function drawReferences(doc, references, key, direction) {
   });
   rows.sort((a,b) => direction * (key === "count" ? a.count - b.count : a[key].localeCompare(b[key])) || a.name.localeCompare(b.name));
   for (const column of ["name", "skill", "count"]) {
-    node(doc, `ref-${column}-heading`).setAttribute("aria-sort", column === key ? direction < 0 ? "descending" : "ascending" : "none");
+    // aria-sort is only valid on column headers, so the state sits on the button's name instead.
+    const heading = node(doc, `ref-${column}-heading`);
+    const sorted = column === key ? direction < 0 ? "descending" : "ascending" : "none";
+    heading.setAttribute("data-sort", sorted);
+    const button = node(doc, `ref-${column}-sort`);
+    const name = column === "name" ? "Reference" : column === "skill" ? "Skill" : "Reads";
+    button.setAttribute("aria-label", sorted === "none" ? name : `${name}, sorted ${sorted}`);
   }
   node(doc, "ref-summary").textContent = `${rows.filter(row => row.count > 0).length} of ${rows.length} references read`;
   node(doc, "reference-rows").replaceChildren(...rows.map(item => {

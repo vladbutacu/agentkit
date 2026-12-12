@@ -1,0 +1,261 @@
+{
+  "entries": [
+    {
+      "id": "nav.links",
+      "area": "shell",
+      "behaviour": "Each rail, brand and phone-bar link opens its page, marks itself current and updates the address.",
+      "elements": [
+        "dashboard.html:a[data-nav=analytics/overview]",
+        "dashboard.html:a[data-nav=analytics/sessions]",
+        "dashboard.html:a[data-nav=analytics/skills]",
+        "dashboard.html:a[data-nav=analytics]",
+        "dashboard.html:a[data-nav=overview]",
+        "dashboard.html:a[data-nav=settings/general]",
+        "dashboard.html:a[data-nav=settings/updates]",
+        "dashboard.html:a[data-nav=settings]",
+        "dashboard.html:a[href=?view=overview]"
+      ]
+    },
+    {
+      "id": "nav.skip-link",
+      "area": "shell",
+      "behaviour": "The skip link is the first Tab stop and moves focus to the main content.",
+      "elements": [
+        "dashboard.html:a[href=#main]"
+      ]
+    },
+    {
+      "id": "settings.theme",
+      "area": "settings",
+      "behaviour": "System, Light and Dark set the page theme, show the pressed one and keep it in the address.",
+      "elements": [
+        "dashboard.html:button[data-v=dark]",
+        "dashboard.html:button[data-v=light]",
+        "dashboard.html:button[data-v=system]"
+      ]
+    },
+    {
+      "id": "integrations.setup-link",
+      "area": "integrations",
+      "pending": "03",
+      "behaviour": "Set up tools opens the setup wizard.",
+      "elements": [
+        "control-ui.js:setupLink:a#1",
+        "dashboard.html:a[href=?view=setup]"
+      ]
+    },
+    {
+      "id": "integrations.hook-check",
+      "area": "integrations",
+      "pending": "03",
+      "behaviour": "Check again re-reads Codex hook trust and updates the alert.",
+      "elements": [
+        "dashboard.html:button#codex-hook-check"
+      ]
+    },
+    {
+      "id": "integrations.release-review",
+      "area": "integrations",
+      "pending": "03",
+      "behaviour": "Review update opens the update review from the Integrations notice.",
+      "elements": [
+        "dashboard.html:button#control-release-review"
+      ]
+    },
+    {
+      "id": "integrations.tool-row",
+      "area": "integrations",
+      "pending": "03",
+      "behaviour": "A tool row opens its detail panel and marks itself selected.",
+      "elements": [
+        "control-ui.js:button:button#1",
+        "control-ui.js:toolRow:button#1"
+      ]
+    },
+    {
+      "id": "integrations.panel",
+      "area": "integrations",
+      "pending": "03",
+      "behaviour": "The detail panel shows status, version, the installed-as switch, the Vault switch, Repair and Remove, and closes by button, Escape, outside click or page change.",
+      "elements": [
+        "control-ui.js:drawToolSheet:a#1",
+        "control-ui.js:drawToolSheet:button#1",
+        "control-ui.js:drawToolSheet:input#1",
+        "control-ui.js:drawToolSheet:role=switch#1",
+        "dashboard.html:button[data-sheet-close]"
+      ]
+    },
+    {
+      "id": "integrations.help",
+      "area": "integrations",
+      "pending": "03",
+      "behaviour": "The help button explains the installed-as choices.",
+      "elements": [
+        "inventory-view.js:helpTooltip:button#1",
+        "inventory-view.js:renderInventory:button#1",
+        "inventory-view.js:renderInventory:input#1"
+      ]
+    },
+    {
+      "id": "review.dialog",
+      "area": "review",
+      "pending": "07",
+      "behaviour": "The review dialog names the change, shows its progress or failure, and closes on Cancel, Close or a finished change.",
+      "elements": [
+        "dashboard.html:button#control-review-close",
+        "dashboard.html:button#control-review-confirm",
+        "dashboard.html:dialog#control-review"
+      ]
+    },
+    {
+      "id": "review.vault-dialog",
+      "area": "review",
+      "pending": "07",
+      "behaviour": "The Vault review dialog shows the nightly dream choice and preview, applies or cancels the change.",
+      "elements": [
+        "dashboard.html:button#vault-dream-preview",
+        "dashboard.html:button#vault-review-apply",
+        "dashboard.html:button#vault-review-cancel",
+        "dashboard.html:dialog#vault-review",
+        "dashboard.html:form#vault-review-form",
+        "dashboard.html:select#vault-dream-choice"
+      ]
+    },
+    {
+      "id": "setup.wizard",
+      "area": "setup",
+      "pending": "04",
+      "behaviour": "The wizard walks choosing tools, configuring, review and results, with back and forward, validation and resume.",
+      "elements": [
+        "control-setup.js:assistedLink:a#1",
+        "control-setup.js:button:button#1",
+        "control-setup.js:chooseTools:input#1",
+        "control-setup.js:configure:input#1",
+        "control-setup.js:configure:role=switch#1",
+        "control-setup.js:configure:select#1",
+        "control-setup.js:configure:select#2",
+        "control-setup.js:draw:a#1",
+        "control-setup.js:draw:a#2",
+        "control-setup.js:draw:input#1"
+      ]
+    },
+    {
+      "id": "settings.retention",
+      "area": "settings",
+      "pending": "06",
+      "behaviour": "History retention switches between indefinite and set days, validates the day count and saves.",
+      "elements": [
+        "dashboard-client.js:loadRetention:button#1",
+        "dashboard-client.js:setRetentionMode:button#1",
+        "dashboard.html:button#save-settings",
+        "dashboard.html:button[data-v=indefinite]",
+        "dashboard.html:button[data-v=limited]",
+        "dashboard.html:input#retention-days"
+      ]
+    },
+    {
+      "id": "settings.browser",
+      "area": "settings",
+      "pending": "06",
+      "behaviour": "Remember this browser keeps access across restarts and can be revoked.",
+      "elements": [
+        "dashboard.html:button#control-remember-browser"
+      ]
+    },
+    {
+      "id": "settings.service",
+      "area": "settings",
+      "pending": "06",
+      "behaviour": "Start at login, Copy, Repair and Remove service change or read the Control service, with confirmation.",
+      "elements": [
+        "dashboard.html:button#control-copy-path",
+        "dashboard.html:button#control-repair",
+        "dashboard.html:button#control-uninstall",
+        "dashboard.html:input#control-startup"
+      ]
+    },
+    {
+      "id": "settings.updates",
+      "area": "settings",
+      "pending": "06",
+      "behaviour": "Check now, the update policy and Review installation drive the Updates tab, and release note links open.",
+      "elements": [
+        "dashboard.html:button#control-check-releases",
+        "dashboard.html:button#control-review-update",
+        "dashboard.html:select#control-policy",
+        "release-markdown.js:inline:a#1"
+      ]
+    },
+    {
+      "id": "analytics.filters",
+      "area": "analytics",
+      "pending": "05",
+      "behaviour": "The client, skill and range controls change the numbers, and Refresh reloads them.",
+      "elements": [
+        "dashboard.html:button#range-apply",
+        "dashboard.html:button#range-back",
+        "dashboard.html:button#range-custom",
+        "dashboard.html:button#range-forward",
+        "dashboard.html:button#range-zoom",
+        "dashboard.html:button#refresh",
+        "dashboard.html:button[data-range=1]",
+        "dashboard.html:button[data-range=30]",
+        "dashboard.html:button[data-range=7]",
+        "dashboard.html:button[data-range=90]",
+        "dashboard.html:button[data-range=all]",
+        "dashboard.html:form#filters",
+        "dashboard.html:input#range-from",
+        "dashboard.html:input#range-to",
+        "dashboard.html:select#host",
+        "dashboard.html:select#skill-filter"
+      ]
+    },
+    {
+      "id": "analytics.skills",
+      "area": "analytics",
+      "pending": "05",
+      "behaviour": "The skills table, references sort buttons and chart points select a skill or range.",
+      "elements": [
+        "dashboard.html:button#ref-count-sort",
+        "dashboard.html:button#ref-name-sort",
+        "dashboard.html:button#ref-skill-sort",
+        "skill-insights.js:drawSessions:button#1",
+        "skill-insights.js:selectRange:button#1",
+        "skill-insights.js:skillTable:button#1"
+      ]
+    },
+    {
+      "id": "analytics.sessions",
+      "area": "analytics",
+      "pending": "05",
+      "behaviour": "The sessions list, filters, pager and review links open and page through sessions.",
+      "elements": [
+        "dashboard-client.js:drawActions:tabindex#1",
+        "dashboard-client.js:drawSessions:button#1",
+        "dashboard.html:a#open-neither",
+        "dashboard.html:a#open-reads",
+        "dashboard.html:button#clear-cell",
+        "dashboard.html:button#session-next",
+        "dashboard.html:button#session-previous",
+        "dashboard.html:input#eval-file",
+        "dashboard.html:select#action-kind",
+        "dashboard.html:select#work-filter",
+        "heatmap.js:restore:button#1"
+      ]
+    },
+    {
+      "id": "analytics.session-drawer",
+      "area": "analytics",
+      "pending": "05",
+      "behaviour": "The session drawer pages through events and saves an assessment.",
+      "elements": [
+        "dashboard.html:button#event-next",
+        "dashboard.html:button#event-previous",
+        "dashboard.html:button[type=submit]",
+        "dashboard.html:form#review-form",
+        "dashboard.html:select#review-reason",
+        "dashboard.html:select#review-skill"
+      ]
+    }
+  ]
+}

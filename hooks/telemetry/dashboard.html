@@ -121,7 +121,7 @@
       </section>
 
       <section data-control-page="analytics" hidden>
-        <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1><button class="btn quiet sm refresh" type="button" id="refresh" aria-label="Refresh dashboard"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button></div>
+        <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1><button class="btn quiet sm refresh" type="button" id="refresh"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button></div>
         <nav class="subtabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a></nav>
         <form class="filters" id="filters" aria-label="Analytics filters">
           <label class="fl"><span class="t-detail">Client</span><select class="sel" id="host"><option value="">All clients</option></select></label>
@@ -154,7 +154,7 @@
                 <div class="sk" id="skill-table"><div class="hd"><span>Skill</span><span>Invocations</span><span>Routing rate</span><span>Typed or picked</span></div><div id="skill-rows"></div></div></section>
               <div class="stack">
                 <section class="blk" aria-labelledby="references-title"><h2 class="t-sec" id="references-title">References</h2>
-                  <div class="refhd"><span id="ref-name-heading"><button id="ref-name-sort" type="button">Reference</button></span><span id="ref-skill-heading"><button id="ref-skill-sort" type="button">Skill</button></span><span id="ref-count-heading" aria-sort="descending"><button id="ref-count-sort" type="button">Reads</button></span></div>
+                  <div class="refhd"><span id="ref-name-heading"><button id="ref-name-sort" type="button">Reference</button></span><span id="ref-skill-heading"><button id="ref-skill-sort" type="button">Skill</button></span><span id="ref-count-heading" data-sort="descending"><button id="ref-count-sort" type="button">Reads</button></span></div>
                   <div id="reference-rows"></div><p class="t-detail" id="ref-summary"></p></section>
                 <section class="blk" aria-labelledby="subagent-title"><h2 class="t-sec" id="subagent-title">Subagent reference reads</h2><div id="subagent-reads" class="bars"></div></section>
                 <section class="blk" aria-labelledby="versions-title"><h2 class="t-sec" id="versions-title">Plugin versions</h2><div id="version-counts" class="bars"></div></section>

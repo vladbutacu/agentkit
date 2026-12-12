@@ -236,7 +236,6 @@ function drawSessions(data) {
     row.type = "button";
     row.dataset.sheetOpener = "";
     row.dataset.session = session.session;
-    row.setAttribute("aria-label", `Open session ${session.session.slice(0, 8)}`);
     if (currentSession?.session === session.session && currentSession.host === session.host && openDetail()) row.setAttribute("aria-selected", "true");
     const id = element("span", session.session.slice(0, 8), "ell mono");
     id.title = session.session;
