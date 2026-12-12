@@ -15,12 +15,12 @@ RUFF := $(BIN)/ruff
 PYTEST := $(BIN)/pytest
 
 # Colors for terminal output
-RED    = $(shell tput setaf 1 2>/dev/null || echo "")
-GREEN  = $(shell tput setaf 2 2>/dev/null || echo "")
-YELLOW = $(shell tput setaf 3 2>/dev/null || echo "")
-BLUE   = $(shell tput setaf 4 2>/dev/null || echo "")
-CYAN   = $(shell tput setaf 6 2>/dev/null || echo "")
-NC     = $(shell tput sgr0 2>/dev/null || echo "")
+RED    := $(shell tput setaf 1 2>/dev/null || echo "")
+GREEN  := $(shell tput setaf 2 2>/dev/null || echo "")
+YELLOW := $(shell tput setaf 3 2>/dev/null || echo "")
+BLUE   := $(shell tput setaf 4 2>/dev/null || echo "")
+CYAN   := $(shell tput setaf 6 2>/dev/null || echo "")
+NC     := $(shell tput sgr0 2>/dev/null || echo "")
 
 # Default target
 .DEFAULT_GOAL := help

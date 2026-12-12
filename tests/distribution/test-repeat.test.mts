@@ -93,10 +93,13 @@ test("the script prints the file and run number when it fails", (t) => {
 });
 
 test("the run count defaults to twenty when a caller gives none", (t) => {
+  // Failing on the first run keeps this to one child process; the report still names the default.
   const root = tempRoot(t);
   const file = fixture(root, "default.test.mjs");
-  assert.equal(repeatTests([file], { env: { ...process.env, FAIL_ON: "0" } }), undefined);
-  assert.equal(count(root, "default.test.mjs"), DEFAULT_RUNS);
+  const failure = repeatTests([file], { env: { ...process.env, FAIL_ON: "1" } });
+  assert.equal(failure?.run, 1);
+  assert.equal(failure?.runs, DEFAULT_RUNS);
+  assert.equal(count(root, "default.test.mjs"), 1);
 });
 
 test("make test-repeat exists and CI repeats only added or changed test files on every OS", () => {

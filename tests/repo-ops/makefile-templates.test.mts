@@ -33,10 +33,14 @@ test("every rendered Makefile target dry-runs", () => {
   for (const name of names) withFolder((folder) => {
     const text = makefile(name, folder);
     writeFileSync(join(folder, "uv.lock"), "");
-    for (const target of targets(text)) {
+    const all = targets(text);
+    // One make process dry-runs every target; only a failure is retried per target to name it.
+    if (make(folder, ["-n", "-f", "Makefile", ...all]).status === 0) return;
+    for (const target of all) {
       const result = make(folder, ["-n", "-f", "Makefile", target]);
       assert.equal(result.status, 0, `${name}/${target}: ${result.stderr}`);
     }
+    assert.fail(`${name}: dry-running all targets together failed`);
   });
 });
 
