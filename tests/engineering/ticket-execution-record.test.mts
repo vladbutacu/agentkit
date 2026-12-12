@@ -4,11 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
-import type { ExecutionRecord as ExecutionRecordType } from "../../src/engineering/ticket-execution-record.mjs";
-
-const compiled = join(process.cwd(), ".typescript-build/src/engineering/ticket-execution-record.mjs");
-const { ExecutionRecord } = await import(pathToFileURL(compiled).href) as typeof import("../../src/engineering/ticket-execution-record.mjs");
+import { ExecutionRecord, type ExecutionRecord as ExecutionRecordType } from "../../src/engineering/ticket-execution-record.mts";
 
 declare const typedRecord: ExecutionRecordType<number>;
 if (false) {
@@ -101,7 +97,7 @@ test("ticket record contenders recover a dead reaper marker and serialize", asyn
   writeFileSync(lock, `${dead.stdout} ${token}`);
   writeFileSync(`${lock}.reap`, `${dead.stdout} ${token}`);
   const log = join(root, "lock.log");
-  const recordModule = pathToFileURL(compiled).href;
+  const recordModule = new URL("../../src/engineering/ticket-execution-record.mts", import.meta.url).href;
   const script = `import { appendFileSync } from "node:fs";
     import { ExecutionRecord } from ${JSON.stringify(recordModule)};
     new ExecutionRecord(process.argv[1], () => undefined).locked(() => {

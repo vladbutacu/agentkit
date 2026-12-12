@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const { runtimeArtifacts } = await import(new URL("../../.typescript-build/src/distribution/runtime-inventory.mjs", import.meta.url).href) as
-  typeof import("../../src/distribution/runtime-inventory.mjs");
+const { runtimeArtifacts } = await import(new URL("../../src/distribution/runtime-inventory.mts", import.meta.url).href) as
+  typeof import("../../src/distribution/runtime-inventory.mts");
 
 test("CodeQL skips exactly the generated bundles, which inline third-party packages", () => {
   const config = readFileSync(new URL("../../.github/codeql/codeql-config.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");

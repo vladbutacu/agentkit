@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { hosts } from "../../hooks/telemetry/contracts.mts";
 
 // The test script builds the TypeScript sources first; the built list imports cleanly without a loader.
-const { pluginFiles: controlFiles } = await import(new URL("../../.typescript-build/src/distribution/plugin-files.mjs", import.meta.url).href) as { pluginFiles: string[] };
+const { pluginFiles: controlFiles } = await import(new URL("../../src/distribution/plugin-files.mts", import.meta.url).href) as { pluginFiles: string[] };
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const page = read("hooks/telemetry/dashboard.html");
 const css = read("hooks/telemetry/control.css") + read("hooks/telemetry/dashboard.css");

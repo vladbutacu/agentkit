@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { ExecutionRecord } from "./ticket-execution-record.mts";
 import { errorText } from "../../hooks/runtime/value.mts";
@@ -41,9 +41,8 @@ function ticketScope(directory: string): string {
     }
   }
   const scope = tickets.map((ticket) => {
-    const lines = ticket.body.split("\n");
-    const done = lines.findIndex((line) => /^\*\*Done:\*\*/.test(line));
-    const approvedText = lines.slice(0, done < 0 ? lines.length : done)
+    // The body already stops before a **Done:** block.
+    const approvedText = ticket.body.split("\n")
       .filter((line) => !/^\*\*Status:\*\*/.test(line))
       .map((line) => line.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\]/, "$1[ ]"))
       .join("\n");
@@ -66,7 +65,7 @@ function approval(status: string, name: "Design approval" | "Ticket approval"): 
   const matches = [...status.matchAll(pattern)];
   if (!matches.length) throw new Error(`status.md is missing **${name}:**`);
   if (matches.length !== 1) throw new Error(`status.md must contain exactly one **${name}:** marker`);
-  return matches[0]?.[1]?.trim() ?? "";
+  return matches[0]![1]!.trim(); // the pattern has one group and the list holds one match
 }
 
 function snapshot(repository: string, featureArgument: string): PreflightInput {
@@ -109,9 +108,10 @@ function snapshot(repository: string, featureArgument: string): PreflightInput {
 }
 
 function readReceipt(path: string): Receipt | undefined {
-  const metadata = receiptStat(path);
+  const metadata = lstatSync(path, { throwIfNoEntry: false });
   if (!metadata) return undefined;
-  const owner = typeof process.getuid === "function" ? metadata.uid === process.getuid() : true;
+  const uid = process.getuid?.(); // Windows has no user ids
+  const owner = uid === undefined || metadata.uid === uid;
   if (!metadata.isFile() || metadata.nlink !== 1 || !owner) {
     throw new Error("preflight receipt must be a regular file owned by the current user");
   }
@@ -123,15 +123,6 @@ function readReceipt(path: string): Receipt | undefined {
   }
   if (!isReceipt(value)) throw new Error("preflight receipt has an unsupported format");
   return value;
-}
-
-function receiptStat(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return undefined;
-    throw error;
-  }
 }
 
 function compareReceipt(previous: Receipt, current: Snapshot): void {
@@ -184,7 +175,7 @@ export function runFeaturePreflight(featureArgument: string, mode: PreflightMode
   return { feature: current.feature, created };
 }
 
-function main(args: string[]): number {
+export function main(args: string[]): number {
   if (args[0] !== "preflight" || (args.length !== 2 && args.length !== 3) ||
       (args.length === 3 && args[2] !== "--snapshot")) {
     console.error("usage: ticket-execution.mjs preflight <feature-folder> [--snapshot]");

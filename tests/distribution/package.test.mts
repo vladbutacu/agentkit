@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const stageEntry = join(root, ".typescript-build", "src", "distribution", "stage-plugin.mjs");
+const stageEntry = join(root, "src", "distribution", "stage-plugin.mts");
 
 function stage(destination: string, source = root) {
   return spawnSync(process.execPath, [stageEntry, destination], { cwd: source, encoding: "utf8" });
@@ -290,15 +290,15 @@ test("the staged plugin runs outside the development checkout with only operatio
 });
 
 test("the package inventory includes every generated runtime artifact", async () => {
-  const { generatedRuntimeFiles } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-inventory.mjs")).href);
-  const { pluginFiles } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/plugin-files.mjs")).href);
+  const { generatedRuntimeFiles } = await import(pathToFileURL(join(root, "src/distribution/runtime-inventory.mts")).href);
+  const { pluginFiles } = await import(pathToFileURL(join(root, "src/distribution/plugin-files.mts")).href);
   for (const file of generatedRuntimeFiles) {
     assert.ok(pluginFiles.includes(file), `Missing generated runtime ${file}`);
   }
 });
 
 test("staging rejects literal relative imports missing from the completed package tree", async (t) => {
-  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-dependencies.mjs")).href);
+  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, "src/distribution/runtime-dependencies.mts")).href);
   const temp = mkdtempSync(join(tmpdir(), "agentkit missing runtime dependency "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const importer = join(temp, "hooks", "telemetry", "dashboard.mjs");
@@ -331,7 +331,7 @@ test("staging rejects literal relative imports missing from the completed packag
 });
 
 test("staging rejects directories as runtime import targets", async (t) => {
-  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-dependencies.mjs")).href);
+  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, "src/distribution/runtime-dependencies.mts")).href);
   const temp = mkdtempSync(join(tmpdir(), "agentkit directory runtime dependency "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const importer = join(temp, "hooks", "telemetry", "dashboard.mjs");
@@ -346,7 +346,7 @@ test("staging rejects directories as runtime import targets", async (t) => {
 });
 
 test("staging validates Claude band source imports and generated TypeScript files", async (t) => {
-  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, ".typescript-build/src/distribution/runtime-dependencies.mjs")).href);
+  const { validateRelativeRuntimeImports } = await import(pathToFileURL(join(root, "src/distribution/runtime-dependencies.mts")).href);
   const temp = mkdtempSync(join(tmpdir(), "agentkit band imports "));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const band = join(temp, "hooks", "band");
