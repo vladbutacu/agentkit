@@ -10,7 +10,7 @@ Thanks for helping. Open an issue first for anything larger than a small fix, so
 4. Sign off every commit with `git commit -s` (see below).
 5. Open a pull request using the template.
 
-CI runs `make test` on Ubuntu, macOS and Windows and `make test-evals` on Ubuntu. A maintainer approves the workflow run for outside contributors before it starts.
+CI runs `make test` on Ubuntu, macOS and Windows and `make test-evals` on Ubuntu. For test files a pull request adds or changes, CI also runs `make test-repeat` on all three systems: each file must pass twenty runs in a row. Run it yourself with `make test-repeat FILES="tests/installer/update.test.mts"` (`RUNS=5` for fewer). Tests do not sleep for a fixed time to order events; they poll for the state with a deadline, and `tests/distribution/no-fixed-sleeps.test.mts` fails otherwise. A maintainer approves the workflow run for outside contributors before it starts.
 
 [`AGENTS.md`](AGENTS.md) says which paths ship to users and which exist only to develop agentkit.
 

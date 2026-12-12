@@ -1,11 +1,15 @@
 .DEFAULT_GOAL := help
-.PHONY: help test test-e2e test-evals eval-dashboard eval-skills update uninstall
+.PHONY: help test test-e2e test-repeat test-evals eval-dashboard eval-skills update uninstall
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  %-10s %s\n", $$1, $$2}'
 
 test: ## Type-check Agentkit, verify the runtime build and run the core tests with the coverage gate
 	npm test
+
+test-repeat: ## Run test files repeatedly (FILES="tests/a.test.mts ...", RUNS=20) to expose flaky tests
+	npm run prepare:runtime
+	node src/distribution/test-repeat.mts --runs $(or $(RUNS),20) $(FILES)
 
 test-e2e: ## Run Control in a real Chromium on a seeded fake home (needs: npx playwright install chromium)
 	npx playwright test --config tests/e2e/playwright.config.mts

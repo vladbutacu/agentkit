@@ -37,7 +37,8 @@ test("scoped Vault choices survive refresh without changing another tool", { tim
     const accepted = await post("/api/apply", { id, revision });
     assert.equal(accepted.status, 202, await accepted.clone().text());
     let result: { status?: string } = {};
-    for (let attempt = 0; attempt < 30; attempt++) {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
       const response = await fetch(new URL(`/api/jobs/${id}`, url), { headers: { authorization } });
       assert.equal(response.status, 200);
       result = await response.json() as typeof result;
