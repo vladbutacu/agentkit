@@ -164,10 +164,10 @@ export function agentkitMarketplaceOwnership(writer: InstallerFiles, paths: Inst
 }
 
 function repointMarketplace(
-  writer: InstallerFiles, paths: InstallPaths, tool: NativeHost, repository: string, legacy: string,
+  writer: InstallerFiles, paths: InstallPaths, tool: NativeHost, repository: string, legacy: string, known: Record<string, unknown>,
 ): void {
   if (tool === "claude") {
-    const before = marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit");
+    const before = marketplaceSettings(known, tool, "agentkit");
     run(tool, ["plugin", "marketplace", "add", repository, "--scope", "user"]);
     const settings = nativeSettings(writer, paths, tool) ?? {};
     const current = marketplaceSettings(settings, tool, "agentkit");
@@ -250,7 +250,7 @@ export function reconcileNativePlugin(
     console.log(`Refresh native ${tool} plugin ${id}`);
     if (!writer.dryRun) {
       if (source.kind === "owned-legacy") {
-        repointMarketplace(writer, paths, tool, location, source.remote);
+        repointMarketplace(writer, paths, tool, location, source.remote, settings);
       } else if (active && tool === "claude" && source.kind === "unconfigured") {
         run(tool, ["plugin", "marketplace", "update", marketplace]);
       } else if (active && tool === "codex") {
@@ -272,7 +272,7 @@ export function reconcileNativePlugin(
       run(tool, ["plugin", "marketplace", "add", location]);
       run(tool, installArgs);
     } catch (error) {
-      console.log(`PENDING: native ${tool} install failed (${error instanceof Error ? error.message : error}); using skills fallback`);
+      console.log(`PENDING: native ${tool} install failed (${recoveryDiagnostic(error)}); using skills fallback`);
       return false;
     }
   }

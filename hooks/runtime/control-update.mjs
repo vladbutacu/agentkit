@@ -1454,7 +1454,7 @@ function isGitAncestor(git, ancestor, descendant, context) {
     return true;
   if (result.status === 1)
     return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 function publishedReleases(git) {
   const releases2 = /* @__PURE__ */ new Map();
@@ -1592,7 +1592,7 @@ function checkTar(directory, file) {
     if (parts[0] !== "agentkit" || parts.some((part) => !/^[a-zA-Z0-9._-][a-zA-Z0-9._ -]*$/.test(part) || /[. ]$/.test(part) || /^(?:\.git|(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?)$/i.test(part)) || seen.has(relative4.toLowerCase())) {
       throw new Error("The Agentkit archive contains an unsafe or duplicate path.");
     }
-    const entry2 = entries[index] ?? "";
+    const entry2 = entries[index];
     const kind = name.endsWith("/") ? "d" : "-";
     if (entry2[0] !== kind || !entry2.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry2.slice(0, 10)) || relative4 === "agentkit" && kind !== "d") {
       throw new Error("The Agentkit archive must contain only regular files and directories.");
@@ -3592,7 +3592,7 @@ async function update(repo, options = {}) {
     return status;
   };
   try {
-    const selectedTools = automaticContext ? options.loadTools() ?? tools2 ?? [] : tools2 ?? [];
+    const selectedTools = automaticContext ? options.loadTools() : tools2 ?? [];
     if (options.archive || isArchiveInstall(repo)) {
       if (!state || !lock)
         throw new Error("Agentkit archive updates require installer state");
@@ -3620,9 +3620,6 @@ async function update(repo, options = {}) {
           const refreshTools2 = savedTools ?? selectedTools;
           if (options.reviewed && refreshTools2.length === 0)
             return 0;
-          if (automaticContext && !validToolSelection(refreshTools2)) {
-            throw new Error("Automatic updates require valid saved Agentkit host selections");
-          }
           const args = ["--import", lock.preload, join14(repo, entry), "--refresh-native"];
           if (refreshTools2.length)
             args.push("--tools", refreshTools2.join(","));
@@ -3674,16 +3671,27 @@ async function update(repo, options = {}) {
 }
 
 // .typescript-build/src/installer/updates/control-update-entry.mjs
-async function checkControlHealth(serviceState) {
-  const deadline = Date.now() + 15e3;
+var defaultServices = {
+  action: controlServiceAction,
+  settings: readControlServiceSettings,
+  startup: setControlServiceStartup,
+  definition: controlServiceDefinition,
+  requestOpen: requestServiceOpen,
+  fetcher: fetch,
+  launch: spawn,
+  platform: process.platform,
+  healthTimeout: 15e3
+};
+async function checkControlHealth(serviceState, services = defaultServices) {
+  const deadline = Date.now() + services.healthTimeout;
   while (Date.now() < deadline) {
     try {
-      const url2 = new URL(await requestServiceOpen(serviceState));
+      const url2 = new URL(await services.requestOpen(serviceState));
       const credential = /^#launch-([a-f0-9]{64})$/.exec(url2.hash)?.[1];
       if (!credential)
         throw new Error("Missing Control launch credential.");
       const options = { signal: AbortSignal.timeout(2e3), redirect: "error" };
-      const handshake = await fetch(new URL("/api/session/exchange", url2.origin), {
+      const handshake = await services.fetcher(new URL("/api/session/exchange", url2.origin), {
         ...options,
         method: "POST",
         headers: { "content-type": "application/json", origin: url2.origin },
@@ -3693,7 +3701,7 @@ async function checkControlHealth(serviceState) {
       if (!isRecord(session) || typeof session.token !== "string" || !/^[a-f0-9]{64}$/.test(session.token)) {
         throw new Error("Control did not accept a new session.");
       }
-      const inventory = await fetch(new URL("/api/inventory", url2.origin), {
+      const inventory = await services.fetcher(new URL("/api/inventory", url2.origin), {
         ...options,
         headers: { authorization: `Bearer ${session.token}` }
       });
@@ -3706,34 +3714,34 @@ async function checkControlHealth(serviceState) {
   }
   throw new Error("Agentkit Control did not accept an authenticated connection after restart.");
 }
-function realRuntime(context) {
+function realRuntime(context, services = defaultServices) {
   const paths = { ...installPaths(context.repo), state: context.state };
-  const state = process.platform === "win32" ? dashboardServiceDirectory() : join15(paths.state, "dashboard-service");
+  const state = services.platform === "win32" ? dashboardServiceDirectory() : join15(paths.state, "dashboard-service");
   let startAtLogin;
   return {
-    status: async () => Boolean((await controlServiceAction("status", paths))?.installed),
+    status: async () => Boolean((await services.action("status", paths))?.installed),
     stop: async () => {
-      startAtLogin = (await readControlServiceSettings(paths)).startAtLogin;
-      await controlServiceAction("stop", paths);
+      startAtLogin = (await services.settings(paths)).startAtLogin;
+      await services.action("stop", paths);
     },
     start: async () => {
-      startAtLogin ??= (await readControlServiceSettings(paths)).startAtLogin;
+      startAtLogin ??= (await services.settings(paths)).startAtLogin;
       if (startAtLogin !== false) {
-        await controlServiceAction("repair", paths);
+        await services.action("repair", paths);
         return;
       }
-      if (process.platform === "darwin")
-        await setControlServiceStartup(true, paths);
+      if (services.platform === "darwin")
+        await services.startup(true, paths);
       try {
-        await controlServiceAction("repair", paths);
+        await services.action("repair", paths);
       } finally {
-        await setControlServiceStartup(false, paths);
+        await services.startup(false, paths);
       }
     },
-    healthy: () => checkControlHealth(state),
+    healthy: () => checkControlHealth(state, services),
     reopen: () => {
-      const definition = controlServiceDefinition(paths);
-      const child = spawn(definition.program, [definition.launcher, "--open"], {
+      const definition = services.definition(paths);
+      const child = services.launch(definition.program, [definition.launcher, "--open"], {
         cwd: dirname8(context.repo),
         detached: true,
         windowsHide: true,
@@ -3827,37 +3835,38 @@ async function runControlUpdateJob(context, id, runtime = realRuntime(context), 
       runtime.reopen();
   }
 }
-if (import.meta.main) {
-  const [repo, state, id, task, ...extra] = process.argv.slice(2);
-  const windows = process.platform === "win32";
-  const directory = dirname8(fileURLToPath2(import.meta.url));
-  if (!repo || !state || !id || extra.length || (windows ? task !== id : task !== void 0) || realpathSync8(state) !== state || dirname8(directory) !== join15(state, "control-update-worker")) {
+var workerEnvironment = [
+  "XDG_STATE_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "CODEX_HOME",
+  "CLAUDE_CONFIG_DIR",
+  "VIBE_HOME",
+  "FREEHAND_HOME",
+  "PI_CODING_AGENT_DIR",
+  "LOCALAPPDATA",
+  "KIRO_HOME",
+  "KIRO_AGENT_CONFIG_DIR"
+];
+async function runControlUpdateWorker(argv, options = {}) {
+  const [repo, state, id, task, ...extra] = argv;
+  const { platform = process.platform, run: run2 = runControlUpdateJob, deleteTask = deleteControlWorkerTask } = options;
+  const directory = options.directory ?? dirname8(fileURLToPath2(import.meta.url));
+  if (!repo || !state || !id || extra.length || (platform === "win32" ? task !== id : task !== void 0) || realpathSync8(state) !== state || dirname8(directory) !== join15(state, "control-update-worker")) {
     throw new Error("Invalid Control update worker arguments.");
   }
   const environment = readControlRecord(join15(directory, "environment.json"));
-  for (const key of [
-    "XDG_STATE_HOME",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "CODEX_HOME",
-    "CLAUDE_CONFIG_DIR",
-    "VIBE_HOME",
-    "FREEHAND_HOME",
-    "PI_CODING_AGENT_DIR",
-    "LOCALAPPDATA",
-    "KIRO_HOME",
-    "KIRO_AGENT_CONFIG_DIR"
-  ]) {
+  for (const key of workerEnvironment) {
     const value = environment[key];
     if (typeof value === "string" && isAbsolute6(value))
       process.env[key] = value;
   }
   try {
-    await runControlUpdateJob({ repo, state }, id);
+    await run2({ repo, state }, id);
   } finally {
     if (task)
       try {
-        deleteControlWorkerTask("update", task);
+        deleteTask("update", task);
       } catch {
       }
     try {
@@ -3866,8 +3875,13 @@ if (import.meta.main) {
     }
   }
 }
+if (import.meta.main)
+  await runControlUpdateWorker(process.argv.slice(2));
 export {
-  runControlUpdateJob
+  checkControlHealth,
+  realRuntime,
+  runControlUpdateJob,
+  runControlUpdateWorker
 };
 /*! Bundled license information:
 
