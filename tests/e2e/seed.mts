@@ -3,32 +3,12 @@
 // Playwright, so the refusal rule can be unit tested under `make test`.
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { join } from "node:path";
+import { refuseOutside } from "./guard.mts";
 import { startDashboard } from "../../hooks/telemetry/dashboard.mts";
 import { writeEvents } from "../../hooks/telemetry/store.mts";
 import { hosts, skillNames, type Host, type TelemetryEvent } from "../../hooks/telemetry/contracts.mts";
 import { installPaths, tools } from "../../hooks/runtime/tool-paths.mts";
-
-const resolved = (path: string): string => {
-  try { return realpathSync(path); } catch { return path; }
-};
-
-function within(path: string, root: string): boolean {
-  const suffix = relative(resolved(root), resolved(path));
-  return suffix === "" || (!isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`));
-}
-
-/** Throws unless every path sits inside `root`, and `root` sits inside the system temp folder. */
-export function refuseOutside(root: string, paths: Readonly<Record<string, string>>): void {
-  if (!within(root, tmpdir()) || resolved(root) === resolved(tmpdir())) {
-    throw new Error(`Refusing to start: the test folder ${root} is not inside the temporary folder.`);
-  }
-  for (const [name, path] of Object.entries(paths)) {
-    if (!path || !within(path, root)) {
-      throw new Error(`Refusing to start: ${name} (${path || "unset"}) is not inside the test's temporary folder.`);
-    }
-  }
-}
 
 const environmentNames = ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "CODEX_HOME",
   "CLAUDE_CONFIG_DIR", "VIBE_HOME", "FREEHAND_HOME", "PI_CODING_AGENT_DIR", "KIRO_HOME", "PATH"] as const;

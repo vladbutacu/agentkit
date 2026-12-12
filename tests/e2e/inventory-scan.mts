@@ -4,6 +4,7 @@
 // function is the nearest named function above the call.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const interactive = "button|a|input|select|textarea|summary|form|dialog";
 const roles = "switch|button|tab|link|checkbox|menuitem|option|radio";
@@ -67,7 +68,7 @@ export function scanScript(file: string, source: string): string[] {
 
 /** Every key Control currently has, from the shipped page and the scripts beside it. */
 export function scanControl(directory: URL = telemetryDirectory): string[] {
-  const root = directory.pathname;
+  const root = fileURLToPath(directory);
   const keys = scanHtml(readFileSync(join(root, "dashboard.html"), "utf8"));
   for (const file of readdirSync(root).filter((name) => name.endsWith(".js")).sort()) {
     keys.push(...scanScript(file, readFileSync(join(root, file), "utf8")));
@@ -116,6 +117,6 @@ export function readInventory(): Inventory {
 }
 
 export function readBrowserTests(): string[] {
-  const directory = new URL(".", import.meta.url).pathname;
+  const directory = fileURLToPath(new URL(".", import.meta.url));
   return readdirSync(directory).filter((name) => name.endsWith(".e2e.mts")).sort().map((name) => readFileSync(join(directory, name), "utf8"));
 }

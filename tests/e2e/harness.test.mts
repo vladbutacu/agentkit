@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import test from "node:test";
-import { refuseOutside } from "./seed.mts";
+import { refuseOutside } from "./guard.mts";
 
 test("the end-to-end harness refuses a home or state folder outside the test's temporary folder", (t) => {
   const root = mkdtempSync(join(tmpdir(), "agentkit-harness-"));
