@@ -13,3 +13,5 @@ AGENTS.local.md
 scorecard.png
 /node_modules/
 /.typescript-build/
+/test-results/
+/.pw-browsers/
