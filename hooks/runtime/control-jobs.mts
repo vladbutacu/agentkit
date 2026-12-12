@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installPaths, isTool, type InstallPaths, type Tool } from "./tool-paths.mts";
 import { assertVaultToolRemovalSafe, readVaultProfiles, vaultEvidence, vaultOwnerConflict } from "../../src/installer/vault-profile.mts";
@@ -235,11 +235,30 @@ export function readVaultJob(context: Context, id: string): Job | undefined {
   };
 }
 
+// Windows refuses to rename over a file another process has open, and Control reads the job file while it polls.
+const heldOpen = new Set(["EPERM", "EBUSY", "EACCES"]);
+
+/** Renames `pending` over `path`, retrying for up to `waitMs` while a reader holds the target open. */
+export function replaceJobFile(pending: string, path: string, rename: (from: string, to: string) => void = renameSync, waitMs = 2_000): void {
+  for (const deadline = Date.now() + waitMs; ;) {
+    try {
+      rename(pending, path);
+      return;
+    } catch (error) {
+      if (!heldOpen.has(String((error as NodeJS.ErrnoException).code)) || Date.now() >= deadline) {
+        rmSync(pending, { force: true });
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
 function saveJob(context: Context, job: Job) {
   const path = file(context, job.id, "job", true)!;
   const pending = `${path}.${randomUUID()}.tmp`;
   writeFileSync(pending, JSON.stringify({ ...job, updatedAt: Date.now(), ...(job.status === "running" ? { pid: process.pid } : {}) }), { flag: "wx", mode: 0o600 });
-  renameSync(pending, path);
+  replaceJobFile(pending, path);
 }
 
 export function failQueuedVaultJob(context: Context, id: string): void {
@@ -256,17 +275,19 @@ export async function runVaultJob(context: Context, id: string, apply: (choice: 
     return failed;
   }
   saveJob(context, { id, status: "running" });
+  let finished: Job;
   try {
     const result = await apply(plan.choice);
-    const finished = result.verified
+    finished = result.verified
       ? { id, status: "succeeded" } as const
       : { id, status: "failed", outcome: "partial" } as const;
-    saveJob(context, finished);
-    return finished;
   } catch (error) {
     const failed = { id, status: "failed", outcome: "partial",
       ...(error instanceof ReportableError ? { message: error.message } : {}) } satisfies Job;
     saveJob(context, failed);
     return failed;
   }
+  // Saved outside the try: a failure to record the result must not report an applied change as failed.
+  saveJob(context, finished);
+  return finished;
 }

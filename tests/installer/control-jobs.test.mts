@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { acceptVaultPlan, createInstallerPlan, createVaultPlan, parseControlChoice, parseVaultChoice, readVaultJob, runVaultJob, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
+import { acceptVaultPlan, createInstallerPlan, createVaultPlan, parseControlChoice, parseVaultChoice, readVaultJob, replaceJobFile, runVaultJob, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
 import { ManagedTargetConflict, ReportableError } from "../../src/installer/files.mts";
 import { installPaths } from "../../hooks/runtime/tool-paths.mts";
 
@@ -130,4 +130,30 @@ test("setup reports a conflicting skill without exposing unexpected exception de
     assert.equal(result?.status, "failed");
     assert.equal(result?.message, expected);
   }
+});
+
+test("saving a job result retries while a reader holds the file open, as Windows reports it", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentkit job file "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "job.json");
+  const pending = join(root, "job.json.tmp");
+  writeFileSync(path, "old");
+  writeFileSync(pending, "new");
+  let calls = 0;
+  const heldOnce = (from: string, to: string) => {
+    if (++calls < 3) throw Object.assign(new Error("held open"), { code: calls === 1 ? "EPERM" : "EBUSY" });
+    renameSync(from, to);
+  };
+  replaceJobFile(pending, path, heldOnce);
+  assert.equal(calls, 3);
+  assert.equal(readFileSync(path, "utf8"), "new");
+
+  writeFileSync(pending, "newer");
+  const alwaysHeld = () => { throw Object.assign(new Error("held open"), { code: "EPERM" }); };
+  assert.throws(() => replaceJobFile(pending, path, alwaysHeld, 30), /held open/);
+  assert.equal(existsSync(pending), false, "the pending file is removed when the save gives up");
+  writeFileSync(pending, "other");
+  const broken = () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
+  assert.throws(() => replaceJobFile(pending, path, broken), /gone/);
+  assert.equal(readFileSync(path, "utf8"), "new");
 });

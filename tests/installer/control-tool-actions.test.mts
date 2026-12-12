@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
@@ -164,7 +164,8 @@ test("dashboard core install, repair and removal stay scoped to the chosen tool"
     const { id, revision } = await plan.json() as { id: string; revision: string };
     const accepted = await post("/api/apply", { id, revision });
     assert.equal(accepted.status, 202, await accepted.clone().text());
-    for (let attempt = 0; attempt < 30; attempt++) {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
       const response = await fetch(new URL(`/api/jobs/${id}`, url), { headers: { authorization } });
       assert.equal(response.status, 200);
       const job = await response.json() as { status: string };
@@ -228,7 +229,15 @@ test("a Control job waits for a change that is still releasing the writer lock",
   worker.stdout.on("data", (chunk) => { output += chunk; });
   worker.stderr.on("data", (chunk) => { output += chunk; });
   const exited = once(worker, "exit") as Promise<[number]>;
-  await delay(400);
+  // While it waits, the worker briefly creates its own lock candidate in the state folder on every attempt.
+  const waiting = () => readdirSync(kit.state).some((name) => name.startsWith(".update-lock-"));
+  const waitDeadline = Date.now() + 15_000;
+  let seen = false;
+  while (!seen && Date.now() < waitDeadline) {
+    seen = waiting();
+    if (!seen) await delay(1);
+  }
+  assert.ok(seen, `The worker never started waiting for the lock. ${output}`);
   lock.release();
   const [code] = await exited;
   assert.equal(code, 0, output);

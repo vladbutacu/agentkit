@@ -7860,7 +7860,7 @@ function codexSubagentFlags(preferences) {
 
 // .typescript-build/hooks/runtime/control-jobs.mjs
 import { createHash as createHash10, randomUUID as randomUUID3 } from "node:crypto";
-import { lstatSync as lstatSync18, mkdirSync as mkdirSync12, readFileSync as readFileSync10, renameSync as renameSync10, writeFileSync as writeFileSync10 } from "node:fs";
+import { lstatSync as lstatSync18, mkdirSync as mkdirSync12, readFileSync as readFileSync10, renameSync as renameSync10, rmSync as rmSync13, writeFileSync as writeFileSync10 } from "node:fs";
 import { join as join42 } from "node:path";
 var validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 var validity = 10 * 6e4;
@@ -8008,11 +8008,26 @@ function readVaultJob(context, id) {
     ...job.outcome === "stale" || job.outcome === "partial" || job.outcome === "interrupted" ? { outcome: job.outcome } : {}
   };
 }
+var heldOpen = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+function replaceJobFile(pending, path3, rename2 = renameSync10, waitMs = 2e3) {
+  for (const deadline = Date.now() + waitMs; ; ) {
+    try {
+      rename2(pending, path3);
+      return;
+    } catch (error) {
+      if (!heldOpen.has(String(error.code)) || Date.now() >= deadline) {
+        rmSync13(pending, { force: true });
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
 function saveJob(context, job) {
   const path3 = file(context, job.id, "job", true);
   const pending = `${path3}.${randomUUID3()}.tmp`;
   writeFileSync10(pending, JSON.stringify({ ...job, updatedAt: Date.now(), ...job.status === "running" ? { pid: process.pid } : {} }), { flag: "wx", mode: 384 });
-  renameSync10(pending, path3);
+  replaceJobFile(pending, path3);
 }
 async function runVaultJob(context, id, apply) {
   const job = readVaultJob(context, id);
@@ -8025,11 +8040,10 @@ async function runVaultJob(context, id, apply) {
     return failed;
   }
   saveJob(context, { id, status: "running" });
+  let finished;
   try {
     const result = await apply(plan.choice);
-    const finished = result.verified ? { id, status: "succeeded" } : { id, status: "failed", outcome: "partial" };
-    saveJob(context, finished);
-    return finished;
+    finished = result.verified ? { id, status: "succeeded" } : { id, status: "failed", outcome: "partial" };
   } catch (error) {
     const failed = {
       id,
@@ -8040,6 +8054,8 @@ async function runVaultJob(context, id, apply) {
     saveJob(context, failed);
     return failed;
   }
+  saveJob(context, finished);
+  return finished;
 }
 
 // .typescript-build/src/installer/install.mjs
