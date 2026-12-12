@@ -8074,13 +8074,17 @@ function rejectActionFlags(action, flags) {
   if (invalid)
     throw new Error(`${action} does not accept ${invalid[0]}`);
 }
-async function withWriterLock(state, operation, dryRun = false) {
+async function withWriterLock(state, operation, dryRun = false, waitMs = 0) {
   if (dryRun)
     return operation();
   const inherited = joinWriterLock(state);
   if (inherited)
     return operation();
-  const lock = acquireWriterLock(state);
+  let lock = acquireWriterLock(state);
+  for (const deadline = Date.now() + waitMs; !lock && Date.now() < deadline; ) {
+    await new Promise((resolve14) => setTimeout(resolve14, 100));
+    lock = acquireWriterLock(state);
+  }
   if (!lock)
     throw new Error("Another Agentkit update or configuration change is running.");
   try {
@@ -8456,7 +8460,7 @@ async function main(args2, repo = defaultRepo) {
       if (typeof installedRoot === "string" && resolved(installedRoot) !== resolved(repo)) {
         throw new Error("This Agentkit release does not match the recorded installation root.");
       }
-      const result = await withWriterLock(paths.state, () => runVaultJob(vaultJobContext(repo), jobId, (choice) => "action" in choice ? applyInstallerChoice(paths, choice) : applyVaultChoice(paths, choice)));
+      const result = await withWriterLock(paths.state, () => runVaultJob(vaultJobContext(repo), jobId, (choice) => "action" in choice ? applyInstallerChoice(paths, choice) : applyVaultChoice(paths, choice)), false, 3e4);
       console.log(JSON.stringify(result));
       return result?.status === "succeeded" ? 0 : 1;
     }
