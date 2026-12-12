@@ -110,7 +110,10 @@ function unavailableLink(error: unknown): boolean {
     typeof error.code === "string" && linkFallbackCodes.has(error.code);
 }
 
-export class ManagedTargetConflict extends Error {
+/** A failure whose message is safe and useful to show in Control. Other exceptions stay hidden there. */
+export class ReportableError extends Error {}
+
+export class ManagedTargetConflict extends ReportableError {
   constructor(target: string) { super(`Refusing to replace existing content: ${target}`); }
 }
 

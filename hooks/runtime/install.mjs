@@ -859,7 +859,9 @@ var linkFallbackCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "ENOSYS", "E
 function unavailableLink(error) {
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && linkFallbackCodes.has(error.code);
 }
-var ManagedTargetConflict = class extends Error {
+var ReportableError = class extends Error {
+};
+var ManagedTargetConflict = class extends ReportableError {
   constructor(target) {
     super(`Refusing to replace existing content: ${target}`);
   }
@@ -4221,6 +4223,14 @@ import { createHash as createHash5 } from "node:crypto";
 import { chmodSync as chmodSync3, existsSync as existsSync12, lstatSync as lstatSync8, mkdirSync as mkdirSync6, readFileSync as readFileSync5, realpathSync as realpathSync5, rmSync as rmSync6, rmdirSync, writeFileSync as writeFileSync4 } from "node:fs";
 import { basename as basename3, dirname as dirname5, isAbsolute as isAbsolute4, join as join23, resolve as resolve8 } from "node:path";
 
+// .typescript-build/src/installer/node-runtime.mjs
+function stableNode(execPath = process.execPath, onPath = executable("node")) {
+  const current = resolved(execPath);
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
+  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : void 0];
+  return candidates.find((candidate) => Boolean(candidate) && resolved(candidate) === current) ?? execPath;
+}
+
 // .typescript-build/src/installer/control-task-xml.mjs
 function controlTaskXml(definition, marker5, maintenance) {
   const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -4448,7 +4458,7 @@ function controlServiceDefinition(paths, platform = process.platform) {
     directory,
     launcher: join23(directory, "launcher.mjs"),
     record: join23(directory, "service-registration.json"),
-    program: resolve8(process.execPath),
+    program: stableNode(),
     args: [join23(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut
@@ -6092,8 +6102,7 @@ function syncVaultSchedule(files2, paths, dream, platform = process.platform, co
     const time = dream.time;
     if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))
       throw new Error("Dream time must be HH:MM.");
-    const candidate = executable("node");
-    const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
+    const node = stableNode();
     wanted = {
       repo: resolved(paths.repo),
       platform,
@@ -6208,8 +6217,7 @@ function syncUpdateSchedule(files2, paths, enabled, platform = process.platform,
   if (archive2 && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
   }
-  const candidate = executable("node");
-  const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
+  const node = stableNode();
   const kiroAgents = process.env.KIRO_AGENT_CONFIG_DIR;
   const environment = {
     PATH: searchPath({ executable: node }),
@@ -7451,6 +7459,20 @@ function saveVaultProfiles(writer, state, profiles) {
   writer.writeStateJson("vault-profiles.json", { version: 1, tools: profiles });
 }
 var vaultInstruction = "When `AGENTS.local.md` names a knowledge vault, check it with the vault skill's `vault-recall` reference first for questions about past decisions, earlier findings or how something was set up, and before researching from scratch. Use `vault-capture` only when asked to save something.";
+function scheduledRunner(paths) {
+  const schedule = readJson(join41(paths.state, "dream-schedule.json"));
+  if (isRecord(schedule.config) && typeof schedule.config.runner === "string")
+    return schedule.config.runner;
+  const saved = readJson(join41(paths.state, "dream.json")).runner;
+  return typeof saved === "string" && saved ? saved : "none";
+}
+function reportable(check) {
+  try {
+    return check();
+  } catch (error) {
+    throw error instanceof Error ? new ReportableError(error.message) : error;
+  }
+}
 function withVaultInstruction(instructions, paths, profiles) {
   const result = new Map(instructions);
   const directive = vaultInstruction;
@@ -7477,13 +7499,12 @@ function applyAdditionalVaultChoice(paths, choice) {
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
   const conflict = choice.enabled ? vaultOwnerConflict(profiles, choice.tool) : void 0;
   if (conflict)
-    throw new Error(conflict);
+    throw new ReportableError(conflict);
   const next = { ...profiles, [choice.tool]: choice.enabled };
-  const schedule = readJson(join41(paths.state, "dream-schedule.json"));
-  const currentRunner = isRecord(schedule.config) && typeof schedule.config.runner === "string" ? schedule.config.runner : "none";
+  const currentRunner = scheduledRunner(paths);
   const stopDream = !choice.enabled && !Object.values(next).some(Boolean) && currentRunner !== "none";
   if (stopDream && choice.dream !== "none")
-    throw new Error("Choose to stop the nightly Vault dream before disabling the last Vault integration.");
+    throw new ReportableError("Choose to stop the nightly Vault dream before disabling the last Vault integration.");
   const writer = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
   const profilePath = join41(paths.state, "vault-profiles.json");
   const crew = choice.tool === "crew";
@@ -7518,7 +7539,7 @@ function applyAdditionalVaultChoice(paths, choice) {
     writer.validateNativeParent(instructions, host);
   const currentSource = crew ? void 0 : readTargetSource(target);
   if (!crew && present(target) && currentSource !== resolved(source))
-    throw new Error("The Vault skill target is not an owned Agentkit projection.");
+    throw new ReportableError("The Vault skill target is not an owned Agentkit projection.");
   const instructionBase = instructions ? instructionFiles(paths, /* @__PURE__ */ new Set([choice.tool])).get(instructions) : void 0;
   const kept = readJson(join41(paths.state, "instructions.json")).keep;
   const instructionKept = Array.isArray(kept) && instructions !== void 0 && kept.includes(instructions);
@@ -7558,7 +7579,7 @@ ${vaultInstruction}` : instructionBase;
     }
     const verified = crew ? enabled ? vaultEvidence(paths, ["crew"]).crew === true : vaultEvidence(paths, ["crew"]).crew !== true : enabled ? resolved(readTargetSource(target) ?? "") === resolved(source) : !present(target);
     if (!verified)
-      throw new Error("The Vault projection could not be verified.");
+      throw new ReportableError("The Vault projection could not be verified.");
     return { tool: choice.tool, enabled, verified, changed: profiles[choice.tool] !== enabled || (crew ? false : currentSource !== (enabled ? resolved(source) : void 0)) };
   });
 }
@@ -7597,27 +7618,26 @@ function applyVaultChoice(paths, choice) {
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
   const conflict = choice.enabled ? vaultOwnerConflict(profiles, choice.tool) : void 0;
   if (conflict)
-    throw new Error(conflict);
+    throw new ReportableError(conflict);
   const next = { ...profiles, [choice.tool]: choice.enabled };
-  const schedule = readJson(join41(paths.state, "dream-schedule.json"));
-  const currentRunner = typeof schedule.config === "object" && schedule.config !== null && "runner" in schedule.config ? String(schedule.config.runner) : "none";
+  const currentRunner = scheduledRunner(paths);
   const savedDream2 = readJson(join41(paths.state, "dream.json"));
   let dream = { ...savedDream2, runner: currentRunner };
   const lastVaultDisabled = !choice.enabled && !Object.values(next).some(Boolean);
   const runnerDisabled = !choice.enabled && currentRunner === choice.tool;
   if (lastVaultDisabled && currentRunner !== "none" || runnerDisabled) {
     if (!choice.dream)
-      throw new Error("Choose a replacement dream runner or stop the Vault dream before disabling the last Vault integration.");
+      throw new ReportableError("Choose a replacement dream runner or stop the Vault dream before disabling the last Vault integration.");
     dream = { ...dream, runner: choice.dream };
   } else if (choice.dream)
     dream = { ...dream, runner: choice.dream };
   const available = availableRunners(paths);
   const runner = dream.runner ?? "none";
   if ((runner === "codex" || runner === "claude") && next[runner] === false)
-    throw new Error("The selected dream runner cannot use a tool with Vault explicitly disabled.");
+    throw new ReportableError("The selected dream runner cannot use a tool with Vault explicitly disabled.");
   if (runner !== "none" && runner !== "command" && !available[runner])
-    throw new Error("The selected Vault dream runner is unavailable.");
-  const validatedDream = validateDream(dream, available);
+    throw new ReportableError("The selected Vault dream runner is unavailable.");
+  const validatedDream = reportable(() => validateDream(dream, available));
   const writer = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
   const root = join41(paths.tools[choice.tool], "skills");
   const target = join41(root, "vault");
@@ -7625,7 +7645,7 @@ function applyVaultChoice(paths, choice) {
   writer.validateNativeParent(target, paths.tools[choice.tool]);
   const previous = readTargetSource(target);
   if (present(target) && previous !== source)
-    throw new Error("The Vault skill target is not an owned Agentkit projection.");
+    throw new ReportableError("The Vault skill target is not an owned Agentkit projection.");
   const profilePath = join41(paths.state, "vault-profiles.json");
   const profileStat = lstatSync17(profilePath, { throwIfNoEntry: false });
   if (profileStat && (!profileStat.isFile() || profileStat.isSymbolicLink()))
@@ -7649,6 +7669,7 @@ function applyVaultChoice(paths, choice) {
     const saveDream = () => rollback.write(dreamPath, `${JSON.stringify(validatedDream, null, 2)}
 `, () => persistDream(writer, validatedDream));
     const changeSchedule = () => {
+      const schedule = readJson(join41(paths.state, "dream-schedule.json"));
       const config = schedule.config !== null && typeof schedule.config === "object" ? schedule.config : {};
       const previous2 = validateDream({
         ...savedDream2,
@@ -7702,7 +7723,7 @@ ${vaultInstruction}` : base;
     const claudeDisabled = updatedOverrides !== null && typeof updatedOverrides === "object" && !Array.isArray(updatedOverrides) && updatedOverrides.vault === "off";
     const verified = (choice.enabled ? verifiedSource === source : !present(target)) && !(choice.tool === "claude" && choice.enabled && claudeDisabled);
     if (!verified)
-      throw new Error("The Vault projection could not be verified.");
+      throw new ReportableError("The Vault projection could not be verified.");
     return { tool: choice.tool, enabled: choice.enabled, verified, changed };
   });
 }
@@ -8014,7 +8035,7 @@ async function runVaultJob(context, id, apply) {
       id,
       status: "failed",
       outcome: "partial",
-      ...error instanceof ManagedTargetConflict ? { message: error.message } : {}
+      ...error instanceof ReportableError ? { message: error.message } : {}
     };
     saveJob(context, failed);
     return failed;

@@ -382,3 +382,13 @@ test("an available update lists the enrolled tools from the live inventory", asy
   assert.equal(scope.hidden, false);
   assert.match(tools.text, /Pi 0\.29\.0 → 0\.30\.0/);
 });
+
+test("a failed Vault change shows its reason when Control has one", async () => {
+  // Loaded by URL so the type checker does not pull the untyped browser module into the build.
+  const { failureText } = await import(new URL("../../hooks/telemetry/dashboard-vault.js", import.meta.url).href) as {
+    failureText(label: string, job: { outcome?: string; message?: string }): string };
+  assert.equal(failureText("Vault change", { outcome: "partial", message: "The selected Vault dream runner is unavailable." }),
+    "Vault change failed: The selected Vault dream runner is unavailable.");
+  assert.equal(failureText("Vault change", { outcome: "partial" }), "Vault change failed · partial.");
+  assert.equal(failureText("Change", { outcome: "interrupted" }), "Change failed · interrupted.");
+});

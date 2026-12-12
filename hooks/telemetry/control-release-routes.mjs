@@ -213,7 +213,9 @@ var linkFallbackCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "ENOSYS", "E
 function unavailableLink(error) {
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && linkFallbackCodes.has(error.code);
 }
-var ManagedTargetConflict = class extends Error {
+var ReportableError = class extends Error {
+};
+var ManagedTargetConflict = class extends ReportableError {
   constructor(target) {
     super(`Refusing to replace existing content: ${target}`);
   }
@@ -907,6 +909,14 @@ function archiveJournal(state, repo) {
   return join4(state, `archive-update-${createHash2("sha256").update(repo).digest("hex")}.json`);
 }
 
+// .typescript-build/src/installer/node-runtime.mjs
+function stableNode(execPath = process.execPath, onPath = executable("node")) {
+  const current = resolved(execPath);
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
+  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : void 0];
+  return candidates.find((candidate) => Boolean(candidate) && resolved(candidate) === current) ?? execPath;
+}
+
 // .typescript-build/src/installer/schedule.mjs
 import { delimiter as delimiter2, dirname as dirname4, join as join5, resolve as resolve4 } from "node:path";
 function throwRegistrationFailure(error, subject, cleanup) {
@@ -1126,8 +1136,7 @@ function syncUpdateSchedule(files, paths, enabled, platform = process.platform, 
   if (archive && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
   }
-  const candidate = executable("node");
-  const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
+  const node = stableNode();
   const kiroAgents = process.env.KIRO_AGENT_CONFIG_DIR;
   const environment = {
     PATH: searchPath({ executable: node }),
@@ -2306,7 +2315,7 @@ function controlServiceDefinition(paths, platform = process.platform) {
     directory,
     launcher: join9(directory, "launcher.mjs"),
     record: join9(directory, "service-registration.json"),
-    program: resolve6(process.execPath),
+    program: stableNode(),
     args: [join9(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut

@@ -373,27 +373,6 @@ function runStatus(command, args) {
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 
-// .typescript-build/src/installer/control-task-xml.mjs
-function controlTaskXml(definition, marker2, maintenance) {
-  const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const username = process.env.USERNAME ?? process.env.USER;
-  if (!username)
-    throw new Error("Could not identify the interactive Windows user for Agentkit Control.");
-  const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${username}` : username;
-  const triggers = maintenance === void 0 ? "<LogonTrigger><Enabled>true</Enabled></LogonTrigger>" : "";
-  const recovery = maintenance === void 0 ? "<RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure>" : "";
-  const argumentsText = maintenance ?? `"${definition.launcher}" --service`;
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Description>${xml(marker2)}</Description></RegistrationInfo>
-<Triggers>${triggers}</Triggers>
-<Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><ExecutionTimeLimit>PT0S</ExecutionTimeLimit>${recovery}<Enabled>true</Enabled><StartWhenAvailable>true</StartWhenAvailable></Settings>
-<Actions Context="Author"><Exec><Command>${xml(definition.program)}</Command><Arguments>${xml(argumentsText).replaceAll('"', "&quot;")}</Arguments></Exec></Actions>
-</Task>
-`;
-}
-
 // .typescript-build/src/installer/files.mjs
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync as statSync2, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve as resolve2, sep } from "node:path";
@@ -431,6 +410,35 @@ function resolved(path3) {
   } catch {
     return resolve2(path3);
   }
+}
+
+// .typescript-build/src/installer/node-runtime.mjs
+function stableNode(execPath = process.execPath, onPath = executable("node")) {
+  const current = resolved(execPath);
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
+  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : void 0];
+  return candidates.find((candidate) => Boolean(candidate) && resolved(candidate) === current) ?? execPath;
+}
+
+// .typescript-build/src/installer/control-task-xml.mjs
+function controlTaskXml(definition, marker2, maintenance) {
+  const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const username = process.env.USERNAME ?? process.env.USER;
+  if (!username)
+    throw new Error("Could not identify the interactive Windows user for Agentkit Control.");
+  const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${username}` : username;
+  const triggers = maintenance === void 0 ? "<LogonTrigger><Enabled>true</Enabled></LogonTrigger>" : "";
+  const recovery = maintenance === void 0 ? "<RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure>" : "";
+  const argumentsText = maintenance ?? `"${definition.launcher}" --service`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo><Description>${xml(marker2)}</Description></RegistrationInfo>
+<Triggers>${triggers}</Triggers>
+<Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><ExecutionTimeLimit>PT0S</ExecutionTimeLimit>${recovery}<Enabled>true</Enabled><StartWhenAvailable>true</StartWhenAvailable></Settings>
+<Actions Context="Author"><Exec><Command>${xml(definition.program)}</Command><Arguments>${xml(argumentsText).replaceAll('"', "&quot;")}</Arguments></Exec></Actions>
+</Task>
+`;
 }
 
 // .typescript-build/hooks/telemetry/service-transport.mjs
@@ -702,7 +710,7 @@ function controlServiceDefinition(paths, platform = process.platform) {
     directory,
     launcher: join4(directory, "launcher.mjs"),
     record: join4(directory, "service-registration.json"),
-    program: resolve5(process.execPath),
+    program: stableNode(),
     args: [join4(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { acceptVaultPlan, createInstallerPlan, createVaultPlan, parseControlChoice, parseVaultChoice, readVaultJob, runVaultJob, vaultJobContext } from "../../hooks/runtime/control-jobs.mts";
-import { ManagedTargetConflict } from "../../src/installer/files.mts";
+import { ManagedTargetConflict, ReportableError } from "../../src/installer/files.mts";
 import { installPaths } from "../../hooks/runtime/tool-paths.mts";
 
 function fixture(t: TestContext) {
@@ -120,6 +120,7 @@ test("setup reports a conflicting skill without exposing unexpected exception de
   const context = fixture(t);
   for (const [failure, expected] of [
     [new ManagedTargetConflict("existing skill"), "Refusing to replace existing content: existing skill"],
+    [new ReportableError("The selected Vault dream runner is unavailable."), "The selected Vault dream runner is unavailable."],
     [new Error("unexpected details"), undefined],
   ] as const) {
     const plan = createInstallerPlan(context, { tool: "codex", action: "repair" });

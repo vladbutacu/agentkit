@@ -52,7 +52,8 @@ test("service definitions use an absolute Node runtime and durable fixed-mode la
   const { paths } = fixture(t);
   for (const platform of ["darwin", "win32", "linux"] as const) {
     const definition = controlServiceDefinition(paths, platform);
-    assert.equal(definition.program, process.execPath);
+    assert.equal(realpathSync(definition.program), realpathSync(process.execPath));
+    assert.doesNotMatch(definition.program, /\/Cellar\/[^/]+\/[^/]+\/bin\/node$/);
     assert.ok(isAbsolute(definition.program));
     assert.ok(definition.launcher.startsWith(paths.state));
     assert.deepEqual(definition.args, [definition.launcher, "--service"]);

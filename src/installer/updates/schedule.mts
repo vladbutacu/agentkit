@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { executable } from "../../../hooks/runtime/process.mts";
 import { archiveBackup, archiveJournal, isArchiveInstall } from "./archive-update.mts";
 import { type InstallerFiles, isLink, present, readJson, readText, resolved, within } from "../files.mts";
 import { run } from "../installer-commands.mts";
+import { stableNode } from "../node-runtime.mts";
 import { profileEnvironment, type InstallPaths } from "../paths.mts";
 import { absentScheduledJob, guiSession, register, removeScheduleFiles, scheduleFiles, searchPath,
   throwRegistrationFailure, unregister, type Command, type Job } from "../schedule.mts";
@@ -81,8 +81,7 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
   if (archive && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
   }
-  const candidate = executable("node");
-  const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
+  const node = stableNode();
   const kiroAgents = process.env.KIRO_AGENT_CONFIG_DIR;
   const environment = {
     PATH: searchPath({ executable: node }),

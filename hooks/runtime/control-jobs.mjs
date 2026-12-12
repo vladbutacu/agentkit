@@ -196,10 +196,7 @@ function readTargetSource(target) {
     return resolved2(readText(origin).trim());
   return void 0;
 }
-var ManagedTargetConflict = class extends Error {
-  constructor(target) {
-    super(`Refusing to replace existing content: ${target}`);
-  }
+var ReportableError = class extends Error {
 };
 
 // .typescript-build/src/installer/vault-rollback.mjs
@@ -560,7 +557,7 @@ async function runVaultJob(context, id, apply) {
       id,
       status: "failed",
       outcome: "partial",
-      ...error instanceof ManagedTargetConflict ? { message: error.message } : {}
+      ...error instanceof ReportableError ? { message: error.message } : {}
     };
     saveJob(context, failed);
     return failed;

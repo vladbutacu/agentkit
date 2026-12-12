@@ -6,6 +6,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { type InstallerFiles, type JsonObject, isLink, present, readJson, readText, resolved, within } from "./files.mts";
 import { run } from "./installer-commands.mts";
+import { stableNode } from "./node-runtime.mts";
 import type { InstallPaths } from "./paths.mts";
 import type { DreamSelection } from "./choices.mts";
 
@@ -195,9 +196,7 @@ export function syncVaultSchedule(files: InstallerFiles, paths: InstallPaths, dr
   if (dream.runner !== "none") {
     const time = dream.time;
     if (!time || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Dream time must be HH:MM.");
-    // process.execPath is the versioned Homebrew Cellar path, which an upgrade deletes; the PATH link survives it.
-    const candidate = executable("node");
-    const node = candidate && resolved(candidate) === resolved(process.execPath) ? candidate : process.execPath;
+    const node = stableNode();
     wanted = { repo: resolved(paths.repo), platform, time, config: runnerConfig(dream, paths, platform),
       program: [node, join(featureScripts(paths), "vault-dream.mjs"), "run", "--config", runner] };
   }

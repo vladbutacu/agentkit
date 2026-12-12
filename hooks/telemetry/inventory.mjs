@@ -856,6 +856,25 @@ function executable(command, searchPath = process.env.PATH) {
   return void 0;
 }
 
+// .typescript-build/src/installer/files.mjs
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync as statSync2, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve as resolve2, sep } from "node:path";
+function resolved(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve2(path);
+  }
+}
+
+// .typescript-build/src/installer/node-runtime.mjs
+function stableNode(execPath = process.execPath, onPath = executable("node")) {
+  const current = resolved(execPath);
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
+  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : void 0];
+  return candidates.find((candidate) => Boolean(candidate) && resolved(candidate) === current) ?? execPath;
+}
+
 // .typescript-build/src/installer/control-task-xml.mjs
 function controlTaskXml(definition, marker2, maintenance) {
   const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -875,17 +894,6 @@ function controlTaskXml(definition, marker2, maintenance) {
 <Actions Context="Author"><Exec><Command>${xml(definition.program)}</Command><Arguments>${xml(argumentsText).replaceAll('"', "&quot;")}</Arguments></Exec></Actions>
 </Task>
 `;
-}
-
-// .typescript-build/src/installer/files.mjs
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync as statSync2, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve as resolve2, sep } from "node:path";
-function resolved(path) {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve2(path);
-  }
 }
 
 // .typescript-build/hooks/runtime/tool-paths.mjs
@@ -1000,7 +1008,7 @@ function controlServiceDefinition(paths, platform = process.platform) {
     directory,
     launcher: join3(directory, "launcher.mjs"),
     record: join3(directory, "service-registration.json"),
-    program: resolve4(process.execPath),
+    program: stableNode(),
     args: [join3(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut

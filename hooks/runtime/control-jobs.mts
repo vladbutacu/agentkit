@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 import { join } from "node:path";
 import { installPaths, isTool, type InstallPaths, type Tool } from "./tool-paths.mts";
 import { assertVaultToolRemovalSafe, readVaultProfiles, vaultEvidence, vaultOwnerConflict } from "../../src/installer/vault-profile.mts";
-import { ManagedTargetConflict } from "../../src/installer/files.mts";
+import { ReportableError } from "../../src/installer/files.mts";
 import { vaultProjectionSignature } from "../../src/installer/vault-rollback.mts";
 import { isRecord } from "./value.mts";
 
@@ -265,7 +265,7 @@ export async function runVaultJob(context: Context, id: string, apply: (choice: 
     return finished;
   } catch (error) {
     const failed = { id, status: "failed", outcome: "partial",
-      ...(error instanceof ManagedTargetConflict ? { message: error.message } : {}) } satisfies Job;
+      ...(error instanceof ReportableError ? { message: error.message } : {}) } satisfies Job;
     saveJob(context, failed);
     return failed;
   }
