@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.29.2](https://github.com/vladbutacu/agentkit/compare/v0.29.1...v0.29.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* Vault dream runner, reportable errors and stable Node path ([#129](https://github.com/vladbutacu/agentkit/issues/129)) ([372b41c](https://github.com/vladbutacu/agentkit/commit/372b41c0db9cfa6b984bf38eb5d6a168d9e51e29))
+* wait for the writer lock in Control jobs; close finished reviews ([#131](https://github.com/vladbutacu/agentkit/issues/131)) ([5954478](https://github.com/vladbutacu/agentkit/commit/595447892b111577ceabfba317522c888b9c4f8b))
+
 ## [0.29.1](https://github.com/vladbutacu/agentkit/compare/v0.29.0...v0.29.1) (2026-12-12)
 
 
