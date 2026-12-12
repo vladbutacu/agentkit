@@ -38,30 +38,24 @@ function label(doc, tag, value, className = "") {
 /** @param {number} rate */
 function rateLevel(rate) { return rate >= .8 ? "good" : rate >= .6 ? "warn" : "bad"; }
 
-/** @param {Document} doc @param {string} id @param {{name:string,count:number,text?:string,tip?:string,skill?:string,level?:string}[]} rows
- * @param {(skill:string)=>void} choose */
-function bars(doc, id, rows, choose) {
+/** @param {Document} doc @param {string} id @param {{name:string,count:number}[]} rows */
+function bars(doc, id, rows) {
   const panel = node(doc, id);
   panel.replaceChildren();
   if (!rows.length) panel.append(label(doc, "p", "No recorded data.", "empty"));
   const max = Math.max(1, ...rows.map(row => row.count));
   for (const row of rows) {
     const line = doc.createElement("div");
-    line.className = `bar ${row.level ?? ""}`.trim();
-    const name = label(doc, row.skill ? "button" : "span", row.name, "ell");
-    name.title = row.tip ?? row.name;
-    if (row.skill) {
-      name.setAttribute("type", "button");
-      name.setAttribute("aria-label", row.tip ?? row.name);
-      name.addEventListener("click", () => { if (row.skill) choose(row.skill); });
-    }
+    line.className = "bar";
+    const name = label(doc, "span", row.name, "ell");
+    name.title = row.name;
     const track = doc.createElement("span");
     track.className = "trk";
     track.setAttribute("aria-hidden", "true");
     const fill = doc.createElement("i");
     fill.style.width = `${100 * row.count / max}%`;
     track.append(fill);
-    line.append(name, track, label(doc, "span", row.text ?? number.format(row.count), "n"));
+    line.append(name, track, label(doc, "span", number.format(row.count), "n"));
     panel.append(line);
   }
 }
@@ -129,8 +123,8 @@ function skillTable(doc, data, skills, choose) {
 export function drawSkillInsights(doc, data, choose) {
   const skills = rankedSkills(data.actions, "calls").filter(row => row.calls > 0);
   skillTable(doc, data, skills, choose);
-  bars(doc, "subagent-reads", countRows(data.subagentReads), choose);
-  bars(doc, "version-counts", countRows(data.versions), choose);
+  bars(doc, "subagent-reads", countRows(data.subagentReads));
+  bars(doc, "version-counts", countRows(data.versions));
   node(doc, "read-count").textContent = `${number.format(data.references.reduce((total,row) => total + row.count, 0))} reference reads`;
   const { followed, total } = routingTotals(data);
   node(doc, "routing-rate").textContent = total ? percentage.format(followed / total) : "—";
@@ -310,15 +304,14 @@ function chartLines(doc, series, ceiling, fill, partial = false) {
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
   series.forEach(({ values, color }, index) => {
-    if (!values.length) return;
     const y = (/** @type {number} */ value) => 100 - value / ceiling * 100;
     // One value draws a flat line across the plot.
     /** @type {[number, number][]} */
-    const points = values.length === 1 ? [[0, y(values[0] ?? 0)], [100, y(values[0] ?? 0)]] : values.map((value, i) => [i / (values.length - 1) * 100, y(value)]);
+    const points = values.length === 1 ? [[0, y(/** @type {number} */ (values[0]))], [100, y(/** @type {number} */ (values[0]))]] : values.map((value, i) => [i / (values.length - 1) * 100, y(value)]);
     const open = partial && points.length > 2;
     const closed = open ? points.slice(0, -1) : points;
     const path = curve(closed);
-    const end = closed.at(-1) ?? [100, 100];
+    const end = /** @type {[number, number]} */ (closed.at(-1));
     const group = doc.createElementNS(svgNamespace, "g");
     group.setAttribute("class", color);
     if (fill && index === 0) {
@@ -363,7 +356,7 @@ function endDots(doc, series, ceiling, partial = false) {
     const open = partial && values.length > 2;
     const dot = doc.createElement("i");
     dot.className = `dot ${color}`;
-    dot.style.top = `${100 - (values.at(open ? -2 : -1) ?? 0) / ceiling * 100}%`;
+    dot.style.top = `${100 - /** @type {number} */ (values.at(open ? -2 : -1)) / ceiling * 100}%`;
     if (open) dot.style.right = `${100 / (values.length - 1)}%`;
     return dot;
   });
@@ -428,7 +421,7 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hour
   // Round axis steps: 1, 2 or 5 times a power of ten.
   const rough = max / 4;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(1, ([1, 2, 5, 10].find(factor => factor * power >= rough) ?? 10) * power);
+  const step = Math.max(1, ([1, 2, 5].find(factor => factor * power >= rough) ?? 10) * power);
   const ceiling = step * 4;
   const scale = doc.createElement("div");
   scale.className = "y";
@@ -455,7 +448,7 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hour
   const format = hourly ? chartHour : chartDate;
   dates.forEach((at, index) => {
     const date = format.format(at);
-    const description = [date + " UTC", ...lines.map(line => `${line.name} ${number.format(line.values[index] ?? 0)}`)].join(" · ");
+    const description = [date + " UTC", ...lines.map(line => `${line.name} ${number.format(/** @type {number} */ (line.values[index]))}`)].join(" · ");
     const point = doc.createElement("button");
     point.type = "button";
     point.setAttribute("aria-label", description);
@@ -491,13 +484,13 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hour
     const x = xAt(index);
     crosshair.hidden = tooltip.hidden = false;
     crosshair.style.left = `${x}%`;
-    const stamp = new Date(dates[index] ?? 0);
+    const stamp = new Date(/** @type {number} */ (dates[index]));
     const when = hourly ? `${tipDate.format(stamp)}, ${chartHour.format(stamp)}` : tipDate.format(stamp);
     const head = label(doc, "b", partial && index === count - 1 ? `${when} · so far` : when);
     tooltip.replaceChildren(head, ...lines.map(line => {
       const row = doc.createElement("span");
       row.className = line.color;
-      row.append(doc.createElement("i"), line.name, label(doc, "em", number.format(line.values[index] ?? 0)));
+      row.append(doc.createElement("i"), line.name, label(doc, "em", number.format(/** @type {number} */ (line.values[index]))));
       return row;
     }));
     tooltip.style.left = `${x}%`;

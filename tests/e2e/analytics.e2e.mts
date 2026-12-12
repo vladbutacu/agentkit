@@ -16,7 +16,9 @@ const hostIds = Object.keys(hostNames) as Host[];
 const noEvidence = { host: "codex", session: "aa00000000000001", at: 0 } as const;
 const readsOnly = { host: "kiro", session: "bb00000000000002", at: 0 } as const;
 const longSession = { host: "pi", session: "cc00000000000003", toolCalls: 130 } as const;
-const today = () => Math.floor(Date.now() / day) * day;
+// The page clock is held at this moment, so a run that crosses midnight UTC still sees one "today".
+let pinned = Date.now();
+const today = () => Math.floor(pinned / day) * day;
 const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 const percentOf = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const tipDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -26,7 +28,8 @@ let extraStart = 0;
 
 test.beforeAll(async ({ control }) => {
   telemetry = join(control.state, "telemetry");
-  extraStart = Date.now() - 10 * 60_000;
+  pinned = Date.now();
+  extraStart = pinned - 10 * 60_000;
   const at = extraStart;
   const events: TelemetryEvent[] = [
     { at, host: noEvidence.host, session: noEvidence.session, kind: "session", phase: "start" },
@@ -41,6 +44,10 @@ test.beforeAll(async ({ control }) => {
     events.push({ at: at + 10_000 + n * 1_000, host: longSession.host, session: longSession.session, kind: "tool", phase: "end", name: "shell", outcome: "success", durationMs: 800 });
   }
   writeEvents(events, telemetry);
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(pinned);
 });
 
 // What the page should show, worked out from the events on disk rather than copied from the page.
@@ -91,6 +98,12 @@ const kpi = (page: Page) => ({ sessions: page.locator("#session-count"), skills:
 async function pressedRange(page: Page): Promise<string[]> {
   return page.locator("#range button[aria-pressed=true]").allInnerTexts();
 }
+
+test("the page clock is held at one moment, so a run across midnight UTC sees one today", async ({ page, control }) => {
+  await open(page, control.origin, control.launchUrl());
+  expect(await page.evaluate(() => Date.now())).toBe(pinned);
+  expect(await page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(() => resolve(Date.now()))))).toBe(pinned);
+});
 
 test("the tabs show their own panels and keep the address", async ({ page, control }) => {
   covers("nav.links");
@@ -257,7 +270,7 @@ test("refresh reloads the numbers and the stamp", async ({ page, control }) => {
   const requests: string[] = [];
   page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/overview") requests.push(request.url()); });
   const sessions = expected(rangeWindow("30")).sessions;
-  const extra = { at: Date.now() - 30_000, host: "freehand", session: "dd00000000000004", kind: "skill", name: "audit", origin: "manual" } as const;
+  const extra = { at: pinned - 30_000, host: "freehand", session: "dd00000000000004", kind: "skill", name: "audit", origin: "manual" } as const;
   writeEvents([extra], telemetry);
   await expect(page.locator("#refresh")).toContainText("Refresh · updated");
   await page.locator("#refresh").click();
@@ -721,8 +734,8 @@ test("the session drawer lists the activity, pages through it and closes", async
 
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
-  // Focus goes back to the row that opened the panel first.
-  await expect(row).toBeFocused();
+  // Focus goes back to the row whose session the panel was showing, the one clicked last.
+  await expect(other).toBeFocused();
   await other.click();
   await expect(sheet).toBeVisible();
   await page.locator("[data-sheet-close]").click();

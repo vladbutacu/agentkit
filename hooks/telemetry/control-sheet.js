@@ -11,7 +11,8 @@ const sheet = () => page().getElementById("sheet");
 /** @param {string} pane Id of the pane to show. @param {(() => void)} [onClose] Called when the person closes the panel. */
 export function openSheet(pane, onClose) {
   const d = page();
-  if (!current) opener = d.activeElement;
+  // Switching rows moves the opener to the row now shown, so closing returns focus there.
+  if (!current || d.activeElement?.closest?.("[data-sheet-opener]")) opener = d.activeElement;
   current = { pane, onClose };
   for (const item of sheet().children) item.hidden = item.id !== pane;
   sheet().hidden = false;
