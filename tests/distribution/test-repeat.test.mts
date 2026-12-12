@@ -76,6 +76,9 @@ test("the command line passes with no files, fails by name, and rejects unknown 
   assert.equal(quiet(() => main(["--runs", "3", file], root)), 1);
   assert.equal(count(root, "cli.test.mjs"), 2);
   assert.throws(() => main(["--nope"], root), /unknown option/);
+  process.env.FAIL_ON = "0";
+  assert.equal(quiet(() => main(["--runs", "2", fixture(root, "green.test.mjs")], root)), 0);
+  assert.equal(count(root, "green.test.mjs"), 2);
 });
 
 test("the script prints the file and run number when it fails", (t) => {
@@ -87,6 +90,13 @@ test("the script prints the file and run number when it fails", (t) => {
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /FLAKY: .*named\.test\.mjs failed on run 3 of 3/);
+});
+
+test("the run count defaults to twenty when a caller gives none", (t) => {
+  const root = tempRoot(t);
+  const file = fixture(root, "default.test.mjs");
+  assert.equal(repeatTests([file], { env: { ...process.env, FAIL_ON: "0" } }), undefined);
+  assert.equal(count(root, "default.test.mjs"), DEFAULT_RUNS);
 });
 
 test("make test-repeat exists and CI repeats only added or changed test files on every OS", () => {

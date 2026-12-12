@@ -150,6 +150,27 @@ test("the command entry reports a failure on stderr and sets the exit code", asy
   process.exitCode = code;
 });
 
+test("the command entry words a failure that is not an Error in plain language and stays quiet on success", async (t) => {
+  fakeHome(t);
+  const messages: unknown[] = [];
+  const code = process.exitCode;
+  const argv = process.argv;
+  t.after(() => { process.exitCode = code; process.argv = argv; });
+  t.mock.method(console, "log", () => { throw "not an Error"; });
+  t.mock.method(console, "error", (message: unknown) => { messages.push(message); });
+  process.argv = [argv[0]!, argv[1]!, "--status"];
+  await run();
+  assert.deepEqual(messages, ["Could not open the Agentkit dashboard."]);
+  assert.equal(process.exitCode, 1);
+  // A command that succeeds leaves the exit code alone and reports nothing.
+  messages.length = 0;
+  process.exitCode = code;
+  t.mock.method(console, "log", () => undefined);
+  await run();
+  assert.deepEqual(messages, []);
+  assert.equal(process.exitCode, code);
+});
+
 test("a service whose address cannot be published shuts both listeners down", async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), "agentkit service publish "));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
