@@ -690,8 +690,8 @@ export async function startDashboardService(stateDirectory = dashboardServiceDir
   };
 }
 
-async function main() {
-  const mode = dashboardMode(process.argv.slice(2), process.send !== undefined);
+export async function main(args: readonly string[] = process.argv.slice(2), hasIpc = process.send !== undefined): Promise<{ close: () => Promise<void> } | undefined> {
+  const mode = dashboardMode(args, hasIpc);
   if (mode === "status") {
     console.log(JSON.stringify({ collection: "automatic", retentionDays: readRetention() }));
   } else if (mode === "open" || mode === "open-control") {
@@ -716,12 +716,13 @@ async function main() {
     await new Promise<void>(() => {});
   } else {
     const background = mode === "background";
-    const { url } = await startDashboard({ background });
+    const dashboard = await startDashboard({ background });
     if (background) {
-      process.send?.(url, () => process.disconnect?.());
+      process.send?.(dashboard.url, () => process.disconnect?.());
     } else {
-      console.log(`Agentkit activity\n${url}`);
+      console.log(`Agentkit activity\n${dashboard.url}`);
     }
+    return dashboard;
   }
 }
 
