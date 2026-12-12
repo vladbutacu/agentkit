@@ -142,7 +142,6 @@
     {
       "id": "settings.retention",
       "area": "settings",
-      "pending": "06",
       "behaviour": "History retention switches between indefinite and set days, validates the day count and saves.",
       "elements": [
         "dashboard-client.js:loadRetention:button#1",
@@ -156,7 +155,6 @@
     {
       "id": "settings.browser",
       "area": "settings",
-      "pending": "06",
       "behaviour": "Remember this browser keeps access across restarts and can be revoked.",
       "elements": [
         "dashboard.html:button#control-remember-browser"
@@ -165,7 +163,6 @@
     {
       "id": "settings.service",
       "area": "settings",
-      "pending": "06",
       "behaviour": "Start at login, Copy, Repair and Remove service change or read the Control service, with confirmation.",
       "elements": [
         "dashboard.html:button#control-copy-path",
@@ -177,7 +174,6 @@
     {
       "id": "settings.updates",
       "area": "settings",
-      "pending": "06",
       "behaviour": "Check now, the update policy and Review installation drive the Updates tab, and release note links open.",
       "elements": [
         "dashboard.html:button#control-check-releases",
