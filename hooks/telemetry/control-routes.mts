@@ -32,8 +32,7 @@ export async function controlRoute(request: IncomingMessage, path: string, origi
       return job ? { status: 200, body: job } : { status: 404, body: { error: "Operation unavailable." } };
     }
     if (choice) return { status: 200, body: "action" in choice ? createInstallerPlan(context, choice) : createVaultPlan(context, choice) };
-    if (!apply) return;
-    const job = acceptVaultPlan(context, apply.id, apply.revision);
+    const job = acceptVaultPlan(context, apply!.id, apply!.revision);
     const child = spawn(process.execPath, [join(repo, "hooks", "runtime", "install.mjs"), "--run-control-job", job.id],
       { cwd: repo, detached: true, windowsHide: true, stdio: "ignore" });
     const failIfUnstarted = () => {
