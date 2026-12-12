@@ -9,11 +9,13 @@ import { readEvents } from "../../hooks/telemetry/store.mts";
 
 function sandbox(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "agentkit-kilo-telemetry-"));
-  const prior = { state: process.env.XDG_STATE_HOME, home: process.env.HOME };
+  const prior = { state: process.env.XDG_STATE_HOME, home: process.env.HOME, profile: process.env.USERPROFILE };
   process.env.XDG_STATE_HOME = join(root, "state");
+  // os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
   process.env.HOME = join(root, "home");
+  process.env.USERPROFILE = join(root, "home");
   t.after(() => {
-    for (const [name, value] of [["XDG_STATE_HOME", prior.state], ["HOME", prior.home]] as const) {
+    for (const [name, value] of [["XDG_STATE_HOME", prior.state], ["HOME", prior.home], ["USERPROFILE", prior.profile]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
