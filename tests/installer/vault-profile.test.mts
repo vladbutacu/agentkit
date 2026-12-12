@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -169,7 +169,7 @@ test("schedule recovery distinguishes missing state from an externally written n
 });
 
 test("Codex Vault turns on when the dream schedule record is gone but dream.json still names the runner", { skip: process.platform === "win32" }, (t) => {
-  const root = mkdtempSync(join(tmpdir(), "agentkit codex vault "));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "agentkit codex vault ")));
   const bin = join(root, "bin");
   const prior = process.env.PATH;
   t.after(() => { process.env.PATH = prior; rmSync(root, { recursive: true, force: true }); });
