@@ -1797,10 +1797,7 @@ import { join as join9 } from "node:path";
 import { join as join8 } from "node:path";
 var standardCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 var preferenceFilename = "subagent-preferences.json";
-function resolveCodexSubagentRecord(saved, requested, models, askForMissing) {
-  if (saved === null || typeof saved !== "object" || Array.isArray(saved))
-    throw new Error("Invalid saved Codex preferences");
-  const savedRecord = saved;
+function resolveCodexSubagentRecord(savedRecord, requested, models, askForMissing) {
   const savedModel = savedRecord.model;
   const savedEffort = savedRecord.reasoningEffort;
   if (savedModel !== void 0 && savedModel !== null && typeof savedModel !== "string") {
@@ -1813,10 +1810,6 @@ function resolveCodexSubagentRecord(saved, requested, models, askForMissing) {
   const effortAnswer = requested?.reasoningEffort ?? (Object.hasOwn(savedRecord, "reasoningEffort") ? savedEffort === null ? "inherit" : savedEffort : void 0);
   if (askForMissing && modelAnswer === void 0)
     return { step: "model" };
-  if (modelAnswer !== void 0 && typeof modelAnswer !== "string")
-    throw new Error("Invalid saved Codex model id");
-  if (effortAnswer !== void 0 && typeof effortAnswer !== "string")
-    throw new Error("Invalid saved Codex reasoning effort");
   const modelId = modelAnswer === void 0 || modelAnswer === "inherit" ? null : modelAnswer;
   const model = models.find((entry2) => entry2.id === modelId);
   validateCodexSubagentPreferences({ model: modelId, reasoningEffort: null }, models);
@@ -3369,18 +3362,15 @@ function reconcileTool(writer, paths, tool, wanted, savedMode, repository2, refr
     return nativeDeliveryHandled ? "plugin" : "links";
   }
   if (tool === "cursor") {
-    const installed = reconcileCursorPlugin(writer, paths, repository2, existingCursor, refreshNative);
-    if (strictNative && wanted === "native" && !installed)
+    const installed2 = reconcileCursorPlugin(writer, paths, repository2, existingCursor, refreshNative);
+    if (strictNative && wanted === "native" && !installed2)
       throw new Error("Native Agentkit delivery could not be verified for Cursor.");
-    return installed ? "plugin" : savedMode ?? "links";
+    return installed2 ? "plugin" : savedMode ?? "links";
   }
-  if (tool === "pi") {
-    const installed = reconcilePiPackage(writer, paths);
-    if (strictNative && wanted === "native" && !installed)
-      throw new Error("Native Agentkit delivery could not be verified for Pi.");
-    return installed ? "plugin" : "links";
-  }
-  return savedMode ?? "links";
+  const installed = reconcilePiPackage(writer, paths);
+  if (strictNative && wanted === "native" && !installed)
+    throw new Error("Native Agentkit delivery could not be verified for Pi.");
+  return installed ? "plugin" : "links";
 }
 function applyDeliveryPreferences(writer, paths, selected, override, refreshNative = false, scoped = false, strictNative = false) {
   const saved = persisted(paths);
@@ -3398,7 +3388,8 @@ function applyDeliveryPreferences(writer, paths, selected, override, refreshNati
   const repository2 = packageSource(paths.repo);
   const desired = new Map([...deliveryTools].map((tool) => [
     tool,
-    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool] ?? preference
+    // A tool added from the saved state always has a saved preference.
+    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool]
   ]));
   for (const [tool, wanted] of desired)
     preferences[tool] = wanted;
@@ -3742,8 +3733,8 @@ var codex_mode_default = {
 };
 
 // .typescript-build/src/installer/engineering-wiring.mjs
-function hookPolicy(host) {
-  const root = (host === "claude" ? claude_mode_default : codex_mode_default).hooks;
+function hookPolicy(host, manifest = host === "claude" ? claude_mode_default : codex_mode_default) {
+  const root = isRecord(manifest) ? manifest.hooks : void 0;
   if (!isRecord(root))
     throw new Error(`Invalid ${host} native hook manifest`);
   const policy = /* @__PURE__ */ new Map();
@@ -3829,7 +3820,7 @@ function syncCodexHooks(writer, paths, enabled, legacyLauncher) {
     return;
   if (Object.keys(settings).length)
     writer.writeJson(path3, settings, paths.tools.codex);
-  else if (existsSync9(path3))
+  else
     writer.removeFile(path3, paths.tools.codex);
 }
 function legacyLauncherReferenced(writer, paths, launcher) {
@@ -4157,7 +4148,9 @@ function syncVibeHooks(writer, paths, enabled) {
     return;
   const existing = present(path3) ? readText(path3) : "";
   const parts = split2(existing);
-  const others = parts ? [parts[0].replace(/\n+$/, ""), parts[1].replace(/^\n+/, "")].filter(Boolean).join("\n\n") + (parts[0].trim() || parts[1].trim() ? "\n" : "") : existing;
+  const kept = parts ? [parts[0].replace(/\n+$/, ""), parts[1].replace(/^\n+/, "").replace(/\n+$/, "")].filter(Boolean).join("\n\n") : "";
+  const others = parts ? kept.trim() ? `${kept}
+` : kept : existing;
   try {
     if (enabled && existing)
       parse3(existing);
@@ -4171,7 +4164,7 @@ function syncVibeHooks(writer, paths, enabled) {
   } catch (error) {
     if (!enabled)
       return;
-    throw new Error(`Invalid Vibe hooks file ${path3}: ${error instanceof Error ? error.message : error}`);
+    throw new Error(`Invalid Vibe hooks file ${path3}: ${error.message}`);
   }
   if (!enabled) {
     if (others.trim())
@@ -5570,7 +5563,7 @@ function directories(paths) {
   };
 }
 function owned(path3) {
-  return !isLink(path3) && (statSync10(path3, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path3).includes(marker4);
+  return !isLink(path3) && statSync10(path3, { throwIfNoEntry: false })?.isFile() === true && readText(path3).includes(marker4);
 }
 function ownedVibeAgent(path3) {
   if (isLink(path3) || !statSync10(path3, { throwIfNoEntry: false })?.isFile())
@@ -5759,7 +5752,7 @@ function syncKiroHooks(writer, paths, enabled) {
     if (present(file2)) {
       let saved;
       try {
-        saved = isLink(file2) ? void 0 : readJson(file2);
+        saved = readJson(file2);
       } catch (error) {
         if (enabled)
           throw error;

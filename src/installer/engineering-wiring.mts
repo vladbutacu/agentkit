@@ -12,8 +12,10 @@ import codexHooks from "../../hooks/codex-mode.json" with { type: "json" };
 
 type Host = Extract<Tool, "claude" | "codex">;
 
-function hookPolicy(host: Host): Map<string, { engineering?: string; telemetry: boolean }> {
-  const root = (host === "claude" ? claudeHooks : codexHooks).hooks;
+export function hookPolicy(
+  host: Host, manifest: unknown = host === "claude" ? claudeHooks : codexHooks,
+): Map<string, { engineering?: string; telemetry: boolean }> {
+  const root = isRecord(manifest) ? manifest.hooks : undefined;
   if (!isRecord(root)) throw new Error(`Invalid ${host} native hook manifest`);
   const policy = new Map<string, { engineering?: string; telemetry: boolean }>();
   for (const [event, groups] of Object.entries(root)) {
@@ -88,7 +90,7 @@ export function syncCodexHooks(writer: InstallerFiles, paths: InstallPaths, enab
   syncHooks(settings, "codex", enabled, paths.repo, legacyLauncher);
   if (!enabled && isDeepStrictEqual(before ?? {}, settings.hooks ?? {})) return;
   if (Object.keys(settings).length) writer.writeJson(path, settings, paths.tools.codex);
-  else if (existsSync(path)) writer.removeFile(path, paths.tools.codex);
+  else writer.removeFile(path, paths.tools.codex);
 }
 
 export function legacyLauncherReferenced(writer: InstallerFiles, paths: InstallPaths, launcher: string): boolean {

@@ -47,9 +47,8 @@ export function fakePath(t: TestContext, root: string, scripts: Record<string, s
     if (!git) throw new Error("Git is required");
     symlinkSync(git, join(bin, "git"));
   }
-  const before = process.env.PATH;
   process.env.PATH = bin;
-  t.after(() => { process.env.PATH = before; });
+  t.after(() => { process.env.PATH = startingPath; });
   return bin;
 }
 
@@ -75,6 +74,7 @@ export function captureLog(t: TestContext): string[] {
 export const pathWith = (...folders: string[]): string => folders.join(delimiter);
 
 const realGit = executable("git");
+const startingPath = process.env.PATH;
 
 /** Points Git at an empty global config and refuses every protocol except local files. */
 export function isolateGit(t: TestContext, root: string): void {
