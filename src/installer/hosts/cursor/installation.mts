@@ -53,6 +53,7 @@ export function reconcileCursorPlugin(
     return true;
   } catch (error) {
     if (existing || (refreshNative && readTargetSource(pluginPath(paths)) !== undefined)) throw error;
+    /* node:coverage ignore next */ // run() and the file helpers only throw Error
     console.log(`PENDING: Cursor plugin could not be installed (${error instanceof Error ? error.message : error}); using skills fallback`);
     return false;
   }
