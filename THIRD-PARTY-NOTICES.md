@@ -316,3 +316,12 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+## IBM Plex fonts (SIL Open Font License 1.1)
+
+Agentkit Control ships IBM Plex Sans, IBM Plex Serif and IBM Plex Mono (Latin
+subset, WOFF2) in `hooks/telemetry/fonts/`, so the page loads no font from the
+network. Copyright 2019 IBM Corp. All rights reserved. The fonts are licensed
+under the SIL Open Font License, Version 1.1, which is copied in
+`hooks/telemetry/fonts/LICENSE-ibm-plex-OFL.txt` and available at
+https://openfontlicense.org. Source: https://github.com/IBM/plex.
