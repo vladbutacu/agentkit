@@ -51,9 +51,12 @@ export function startVaultControls({ api, byId, write, button, select, dialog, d
         select("vault-dream-choice").focus();
         return;
       }
-      notice.textContent = error instanceof Error ? error.message : "Could not prepare this change.";
+      const message = error instanceof Error ? error.message : "Could not prepare this change.";
+      // The refresh clears the notice, so the reason is shown after it.
+      await refreshInventory();
+      if (request !== planRequest) return;
+      notice.textContent = message;
       notice.classList.toggle("error", true);
-      void refreshInventory();
     }
   }
 
