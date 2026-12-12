@@ -89,7 +89,7 @@ export function startVaultControls({ api, byId, write, button, select, dialog, d
     for (let attempt = 0; attempt < 60; attempt++) {
       const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`, isVaultJobStatus);
       if (generation === reviewGeneration && vaultReview.open) {
-        write("vault-job-status", job.status === "succeeded" ? `${label} completed.` : job.status === "failed" ? `${label} failed${job.outcome === "interrupted" ? " · interrupted" : job.outcome ? ` · ${job.outcome}` : ""}.` : "Applying change…");
+        write("vault-job-status", job.status === "succeeded" ? `${label} completed.` : job.status === "failed" ? failureText(label, job) : "Applying change…");
       }
       if (job.status === "succeeded" || job.status === "failed") {
         await refreshInventory();
@@ -125,6 +125,13 @@ function isVaultPlan(value) { return value !== null && typeof value === "object"
 function isVaultJob(value) { return value !== null && typeof value === "object" && "id" in value && "status" in value; }
 /** @param {unknown} value @returns {value is {id:string,status:string,outcome?:string}} */
 function isVaultJobStatus(value) { return isVaultJob(value); }
+
+/** The reason a change failed when Control has one, otherwise the outcome code.
+ * @param {string} label @param {{ outcome?: string, message?: string }} job */
+export function failureText(label, job) {
+  if (job.message) return `${label} failed: ${job.message}`;
+  return `${label} failed${job.outcome === "interrupted" ? " · interrupted" : job.outcome ? ` · ${job.outcome}` : ""}.`;
+}
 /** @param {VaultChoice|ToolChoice} choice */
 function actionTitle(choice) {
   const name = toolLabel(choice.tool);

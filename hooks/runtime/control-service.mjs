@@ -478,6 +478,14 @@ function runStatus(command, args) {
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 
+// .typescript-build/src/installer/node-runtime.mjs
+function stableNode(execPath = process.execPath, onPath = executable("node")) {
+  const current = resolved(execPath);
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
+  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : void 0];
+  return candidates.find((candidate) => Boolean(candidate) && resolved(candidate) === current) ?? execPath;
+}
+
 // .typescript-build/src/installer/control-task-xml.mjs
 function controlTaskXml(definition, marker2, maintenance) {
   const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -705,7 +713,7 @@ function controlServiceDefinition(paths, platform = process.platform) {
     directory,
     launcher: join4(directory, "launcher.mjs"),
     record: join4(directory, "service-registration.json"),
-    program: resolve5(process.execPath),
+    program: stableNode(),
     args: [join4(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut

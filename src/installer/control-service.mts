@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { run } from "./installer-commands.mts";
+import { stableNode } from "./node-runtime.mts";
 import { controlTaskXml } from "./control-task-xml.mts";
 import { resolved } from "./files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
@@ -62,7 +63,7 @@ export function controlServiceDefinition(paths: InstallPaths, platform: NodeJS.P
     shortcut = join(dirname(paths.data), "applications", `agentkit-control-${id}.desktop`);
   }
   return { platform, id, label, task, unit, directory, launcher: join(directory, "launcher.mjs"),
-    record: join(directory, "service-registration.json"), program: resolve(process.execPath),
+    record: join(directory, "service-registration.json"), program: stableNode(),
     args: [join(directory, "launcher.mjs"), "--service"], registration, shortcut };
 }
 

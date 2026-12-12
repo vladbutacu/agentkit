@@ -682,6 +682,29 @@ function verifiedGitDirectoryArgs(directory) {
   return checkout;
 }
 
+// .typescript-build/src/installer/files.mjs
+import { chmodSync, copyFileSync, cpSync, existsSync as existsSync2, lstatSync as lstatSync2, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync as realpathSync2, renameSync, rmSync, statSync as statSync3, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join as join3, relative, resolve as resolve3, sep } from "node:path";
+function resolved(path3) {
+  try {
+    return realpathSync2(path3);
+  } catch {
+    return resolve3(path3);
+  }
+}
+function within(path3, root) {
+  const suffix = relative(root, path3);
+  return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
+}
+
+// .typescript-build/src/installer/node-runtime.mjs
+function stableNode(execPath = process.execPath, onPath = executable("node")) {
+  const current = resolved(execPath);
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
+  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : void 0];
+  return candidates.find((candidate) => Boolean(candidate) && resolved(candidate) === current) ?? execPath;
+}
+
 // .typescript-build/src/installer/control-task-xml.mjs
 function controlTaskXml(definition, marker3, maintenance) {
   const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -701,21 +724,6 @@ function controlTaskXml(definition, marker3, maintenance) {
 <Actions Context="Author"><Exec><Command>${xml(definition.program)}</Command><Arguments>${xml(argumentsText).replaceAll('"', "&quot;")}</Arguments></Exec></Actions>
 </Task>
 `;
-}
-
-// .typescript-build/src/installer/files.mjs
-import { chmodSync, copyFileSync, cpSync, existsSync as existsSync2, lstatSync as lstatSync2, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync as realpathSync2, renameSync, rmSync, statSync as statSync3, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join as join3, relative, resolve as resolve3, sep } from "node:path";
-function resolved(path3) {
-  try {
-    return realpathSync2(path3);
-  } catch {
-    return resolve3(path3);
-  }
-}
-function within(path3, root) {
-  const suffix = relative(root, path3);
-  return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
 }
 
 // .typescript-build/hooks/runtime/tool-paths.mjs
@@ -863,7 +871,7 @@ function controlServiceDefinition(paths, platform = process.platform) {
     directory,
     launcher: join5(directory, "launcher.mjs"),
     record: join5(directory, "service-registration.json"),
-    program: resolve5(process.execPath),
+    program: stableNode(),
     args: [join5(directory, "launcher.mjs"), "--service"],
     registration,
     shortcut

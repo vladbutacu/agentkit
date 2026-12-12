@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -166,4 +166,32 @@ test("schedule recovery distinguishes missing state from an externally written n
     throw new Error("later local write failed");
   }), /rollback was incomplete/);
   assert.equal(readFileSync(runner, "utf8"), "null");
+});
+
+test("Codex Vault turns on when the dream schedule record is gone but dream.json still names the runner", { skip: process.platform === "win32" }, (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "agentkit codex vault ")));
+  const bin = join(root, "bin");
+  const prior = process.env.PATH;
+  t.after(() => { process.env.PATH = prior; rmSync(root, { recursive: true, force: true }); });
+  const state = join(root, "state");
+  const repo = join(root, "release");
+  const codex = join(root, "codex");
+  for (const folder of [join(repo, "features", "obsidian", "vault"), join(repo, "instructions"), join(codex, "skills"), state, bin]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(repo, "features", "obsidian", "vault", "SKILL.md"), "vault");
+  writeFileSync(join(repo, "instructions", "global.md"), "Shared instructions\n");
+  mkdirSync(join(repo, "features", "obsidian", "scripts"), { recursive: true });
+  writeFileSync(join(repo, "features", "obsidian", "scripts", "runner-binaries.json"), JSON.stringify({ codex: "codex" }));
+  // A Codex CLI on PATH so the saved runner is available.
+  writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  process.env.PATH = `${bin}:${prior ?? ""}`;
+  writeFileSync(join(state, "delivery.json"), JSON.stringify({ complete: true, resolved: { codex: "plugin" } }));
+  writeFileSync(join(state, "vault-profiles.json"), JSON.stringify({ version: 1, tools: { codex: false } }));
+  // An interrupted reschedule removes dream-schedule.json and leaves the saved choice.
+  writeFileSync(join(state, "dream.json"), JSON.stringify({ runner: "codex", model: "example-model", time: "03:00" }));
+  const paths = { ...installPaths(repo), state, tools: { ...installPaths(repo).tools, codex } };
+  const result = applyVaultChoice(paths, { tool: "codex", enabled: true });
+  assert.equal(result.verified, true);
+  assert.equal(readVaultProfiles(state, ["codex"], []).codex, true);
+  assert.match(readFileSync(join(codex, "AGENTS.md"), "utf8"), /vault-recall/);
+  assert.deepEqual(JSON.parse(readFileSync(join(state, "dream.json"), "utf8")), { runner: "codex", model: "example-model", time: "03:00" });
 });
