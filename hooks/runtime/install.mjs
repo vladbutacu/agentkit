@@ -7473,7 +7473,7 @@ function reportable(check) {
   try {
     return check();
   } catch (error) {
-    throw error instanceof Error ? new ReportableError(error.message) : error;
+    throw new ReportableError(error.message);
   }
 }
 function withVaultInstruction(instructions, paths, profiles) {
@@ -7493,6 +7493,17 @@ function withVaultInstruction(instructions, paths, profiles) {
 ${directive}`);
   }
   return result;
+}
+function previousDream(paths, saved, runner, available) {
+  const schedule = readJson(join41(paths.state, "dream-schedule.json"));
+  const config = schedule.config !== null && typeof schedule.config === "object" ? schedule.config : {};
+  return validateDream({
+    ...saved,
+    runner,
+    time: typeof schedule.time === "string" ? schedule.time : saved.time,
+    model: typeof config.model === "string" || config.model === null ? config.model : saved.model,
+    command: typeof config.command === "string" ? config.command : saved.command
+  }, available);
 }
 function applyAdditionalVaultChoice(paths, choice) {
   const delivery = readJson(join41(paths.state, "delivery.json")).resolved;
@@ -7547,7 +7558,7 @@ function applyAdditionalVaultChoice(paths, choice) {
   const kept = readJson(join41(paths.state, "instructions.json")).keep;
   const instructionKept = Array.isArray(kept) && instructions !== void 0 && kept.includes(instructions);
   const savedDream2 = readJson(join41(paths.state, "dream.json"));
-  const validatedDream = stopDream ? validateDream({ ...savedDream2, runner: "none" }, availableRunners(paths)) : void 0;
+  const validatedDream = stopDream ? validateDream({ runner: "none" }, availableRunners(paths)) : void 0;
   const enabled = choice.enabled;
   return withVaultRollback((rollback) => {
     if (crew) {
@@ -7555,12 +7566,7 @@ function applyAdditionalVaultChoice(paths, choice) {
 `;
       rollback.write(configPath, expected, () => writer.writeJson(configPath, config, paths.tools.crew));
     } else {
-      rollback.projection(target, enabled, () => {
-        if (enabled)
-          writer.syncManagedTarget(target, source);
-        else
-          writer.removeOwned(target);
-      });
+      rollback.projection(target, enabled, () => writer.syncManagedTarget(target, source));
     }
     if (instructions && instructionBase && !instructionKept) {
       const existing = existsSync19(instructions) ? readText(instructions) : void 0;
@@ -7574,13 +7580,14 @@ ${vaultInstruction}` : instructionBase;
     rollback.write(profilePath, `${JSON.stringify({ version: 1, tools: next }, null, 2)}
 `, () => saveVaultProfiles(writer, paths.state, next));
     if (stopDream && validatedDream) {
+      const previous = previousDream(paths, savedDream2, currentRunner, availableRunners(paths));
       const expectedSchedule = syncVaultSchedule(writer, paths, validatedDream);
       if (expectedSchedule)
-        registerScheduleRecovery(paths, rollback, expectedSchedule, () => syncVaultSchedule(writer, paths, { runner: currentRunner }));
+        registerScheduleRecovery(paths, rollback, expectedSchedule, () => syncVaultSchedule(writer, paths, previous));
       rollback.write(join41(paths.state, "dream.json"), `${JSON.stringify(validatedDream, null, 2)}
 `, () => persistDream(writer, validatedDream));
     }
-    const verified = crew ? enabled ? vaultEvidence(paths, ["crew"]).crew === true : vaultEvidence(paths, ["crew"]).crew !== true : enabled ? resolved(readTargetSource(target) ?? "") === resolved(source) : !present(target);
+    const verified = crew ? enabled ? vaultEvidence(paths, ["crew"]).crew === true : vaultEvidence(paths, ["crew"]).crew !== true : enabled ? readTargetSource(target) === resolved(source) : !present(target);
     if (!verified)
       throw new ReportableError("The Vault projection could not be verified.");
     return { tool: choice.tool, enabled, verified, changed: profiles[choice.tool] !== enabled || (crew ? false : currentSource !== (enabled ? resolved(source) : void 0)) };
@@ -7614,8 +7621,8 @@ function registerScheduleRecovery(paths, rollback, expected, restore) {
 function applyVaultChoice(paths, choice) {
   if (choice.tool !== "codex" && choice.tool !== "claude")
     return applyAdditionalVaultChoice(paths, choice);
-  const resolved3 = readJson(join41(paths.state, "delivery.json")).resolved;
-  const enrolled = resolved3 !== null && typeof resolved3 === "object" ? Object.keys(resolved3).filter(isTool) : [];
+  const delivered = readJson(join41(paths.state, "delivery.json")).resolved;
+  const enrolled = delivered !== null && typeof delivered === "object" ? Object.keys(delivered).filter(isTool) : [];
   const savedPlugins = readJson(join41(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value) => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
@@ -7634,8 +7641,10 @@ function applyVaultChoice(paths, choice) {
     dream = { ...dream, runner: choice.dream };
   } else if (choice.dream)
     dream = { ...dream, runner: choice.dream };
+  if (dream.runner === "none")
+    dream = { runner: "none" };
   const available = availableRunners(paths);
-  const runner = dream.runner ?? "none";
+  const runner = dream.runner;
   if ((runner === "codex" || runner === "claude") && next[runner] === false)
     throw new ReportableError("The selected dream runner cannot use a tool with Vault explicitly disabled.");
   if (runner !== "none" && runner !== "command" && !available[runner])
@@ -7647,7 +7656,7 @@ function applyVaultChoice(paths, choice) {
   const source = join41(paths.repo, "features/obsidian/vault");
   writer.validateNativeParent(target, paths.tools[choice.tool]);
   const previous = readTargetSource(target);
-  if (present(target) && previous !== source)
+  if (present(target) && previous !== resolved(source))
     throw new ReportableError("The Vault skill target is not an owned Agentkit projection.");
   const profilePath = join41(paths.state, "vault-profiles.json");
   const profileStat = lstatSync17(profilePath, { throwIfNoEntry: false });
@@ -7663,7 +7672,7 @@ function applyVaultChoice(paths, choice) {
   const claudeSettings = safeJson(claudeSettingsPath);
   const claudeOverrides = claudeSettings.skillOverrides;
   const hasClaudeVaultOverride = claudeOverrides !== null && typeof claudeOverrides === "object" && !Array.isArray(claudeOverrides) && claudeOverrides.vault === "off";
-  const changed = profiles[choice.tool] !== choice.enabled || (choice.enabled ? previous !== source : previous !== void 0);
+  const changed = profiles[choice.tool] !== choice.enabled || (choice.enabled ? previous !== resolved(source) : previous !== void 0);
   const kept = readJson(join41(paths.state, "instructions.json")).keep;
   const instructionKept = Array.isArray(kept) && kept.includes(instructionPath);
   const reschedule = Boolean(choice.dream || lastVaultDisabled && currentRunner !== "none" || runnerDisabled);
@@ -7672,15 +7681,7 @@ function applyVaultChoice(paths, choice) {
     const saveDream = () => rollback.write(dreamPath, `${JSON.stringify(validatedDream, null, 2)}
 `, () => persistDream(writer, validatedDream));
     const changeSchedule = () => {
-      const schedule = readJson(join41(paths.state, "dream-schedule.json"));
-      const config = schedule.config !== null && typeof schedule.config === "object" ? schedule.config : {};
-      const previous2 = validateDream({
-        ...savedDream2,
-        runner: currentRunner,
-        time: typeof schedule.time === "string" ? schedule.time : savedDream2.time,
-        model: typeof config.model === "string" || config.model === null ? config.model : savedDream2.model,
-        command: typeof config.command === "string" ? config.command : savedDream2.command
-      }, available);
+      const previous2 = previousDream(paths, savedDream2, currentRunner, available);
       const expected = syncVaultSchedule(writer, paths, validatedDream);
       if (expected)
         registerScheduleRecovery(paths, rollback, expected, () => syncVaultSchedule(writer, paths, previous2));
@@ -7691,12 +7692,7 @@ function applyVaultChoice(paths, choice) {
       changeSchedule();
       scheduleChanged = true;
     }
-    rollback.projection(target, choice.enabled, () => {
-      if (choice.enabled)
-        writer.syncManagedTarget(target, source);
-      else
-        writer.removeOwned(target);
-    });
+    rollback.projection(target, choice.enabled, () => writer.syncManagedTarget(target, source));
     const profileExpected = `${JSON.stringify({ version: 1, tools: next }, null, 2)}
 `;
     rollback.write(profilePath, profileExpected, () => saveVaultProfiles(writer, paths.state, next));
@@ -7724,7 +7720,7 @@ ${vaultInstruction}` : base;
     const verifiedSource = readTargetSource(target);
     const updatedOverrides = safeJson(claudeSettingsPath).skillOverrides;
     const claudeDisabled = updatedOverrides !== null && typeof updatedOverrides === "object" && !Array.isArray(updatedOverrides) && updatedOverrides.vault === "off";
-    const verified = (choice.enabled ? verifiedSource === source : !present(target)) && !(choice.tool === "claude" && choice.enabled && claudeDisabled);
+    const verified = (choice.enabled ? verifiedSource === resolved(source) : !present(target)) && !(choice.tool === "claude" && choice.enabled && claudeDisabled);
     if (!verified)
       throw new ReportableError("The Vault projection could not be verified.");
     return { tool: choice.tool, enabled: choice.enabled, verified, changed };
