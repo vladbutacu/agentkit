@@ -5,8 +5,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Tests import the compiled copies in .typescript-build. Node filters on the
-// loaded path, then maps it back to the authored file through source maps.
+// Tests load some modules as authored files and some as the compiled copies in
+// .typescript-build, so both count. Source maps are not used: Node merges a
+// mapped copy with a direct load of the same file in a run-dependent order,
+// which made the totals move by two points between identical runs.
 const AUTHORED = [
   "src/**/*.mts",
   "hooks/**/*.mts",
@@ -82,7 +84,6 @@ export function runCoverage(
   // A parent test runner marks its children; a nested run must not report to it.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  env.NODE_OPTIONS = [env.NODE_OPTIONS, "--enable-source-maps"].filter(Boolean).join(" ");
   const result = spawnSync(process.execPath, coverageArgs(thresholds, files), { cwd: root, env, stdio, encoding: "utf8" });
   if (result.error) throw result.error;
   return { status: result.status ?? 1, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
@@ -118,13 +119,6 @@ function main(argv: readonly string[]): number {
   const measureOnly = argv.includes("--measure");
   const files = argv.filter((arg) => !arg.startsWith("--"));
   const thresholds = measureOnly ? undefined : readThresholds(readFileSync(join(root, "coverage-thresholds.json"), "utf8"));
-  // Recompile with source maps so coverage reports the authored files.
-  const build = spawnSync(process.execPath, [join(root, "node_modules", "typescript", "bin", "tsc"), "--sourceMap"], {
-    cwd: root,
-    stdio: "inherit",
-  });
-  if (build.error) throw build.error;
-  if (build.status !== 0) return build.status ?? 1;
   return runCoverage(root, thresholds, files.length ? files : [TEST_FILES]).status;
 }
 
