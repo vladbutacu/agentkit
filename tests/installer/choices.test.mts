@@ -3,21 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type * as choicesModule from "../../src/installer/choices.mts";
-import type * as filesModule from "../../src/installer/files.mts";
-import type * as instructionsModule from "../../src/installer/instructions.mts";
-import type * as pathsModule from "../../src/installer/paths.mts";
-import type * as wizardModule from "../../src/installer/wizard.mts";
+import { chooseDream, chooseInstructionModes, detectTools, loadManifest, persistDream, persistInstructionModes,
+  persistPluginSelection, selectPlugins, validateDream, validateManifest } from "../../src/installer/choices.mts";
+import { InstallerFiles, InvalidJsonContentError, readJson } from "../../src/installer/files.mts";
+import { block } from "../../src/installer/instructions.mts";
+import { installPaths } from "../../src/installer/paths.mts";
+import { nextStep } from "../../src/installer/wizard.mts";
 import * as kiroInstallationSource from "../../src/installer/hosts/kiro/installation.mts";
-
-const { chooseDream, chooseInstructionModes, detectTools, loadManifest, persistDream, persistInstructionModes,
-  persistPluginSelection, selectPlugins, validateDream, validateManifest } =
-  await import(new URL("../../.typescript-build/src/installer/choices.mjs", import.meta.url).href) as typeof choicesModule;
-const { InstallerFiles, InvalidJsonContentError, readJson } =
-  await import(new URL("../../.typescript-build/src/installer/files.mjs", import.meta.url).href) as typeof filesModule;
-const { block } = await import(new URL("../../.typescript-build/src/installer/instructions.mjs", import.meta.url).href) as typeof instructionsModule;
-const { installPaths } = await import(new URL("../../.typescript-build/src/installer/paths.mjs", import.meta.url).href) as typeof pathsModule;
-const { nextStep } = await import(new URL("../../.typescript-build/src/installer/wizard.mjs", import.meta.url).href) as typeof wizardModule;
 
 const runners = { codex: "/bin/codex", claude: "/bin/claude" };
 const manifest = { legacy: { description: "previous plugin" }, obsidian: { description: "vault" } };

@@ -37,13 +37,15 @@ function ask(
   return { step, question, options, flag, free_text, multiple };
 }
 
+function dreamToolQuestion(available: Runners): Question {
+  return ask("dream_tool", "Which agent should run the nightly vault dream?",
+    [...Object.keys(available).sort().map((name) => option(name, `the ${name} CLI`)), option("none", "no nightly dream")],
+    "--dream");
+}
+
 function dreamSteps(dream: DreamAnswer, available: Runners): Question | string[] {
   const { runner, model, time, command } = dream;
-  if (runner == null) {
-    return ask("dream_tool", "Which agent should run the nightly vault dream?",
-      [...Object.keys(available).sort().map((name) => option(name, `the ${name} CLI`)), option("none", "no nightly dream")],
-      "--dream");
-  }
+  if (runner == null) return dreamToolQuestion(available);
   const flags = ["--dream", runner];
   if (runner !== "none") {
     if (runner === "command") {
@@ -121,11 +123,7 @@ export async function nextStep(
       const step = dreamSteps(answers.dream, available);
       if (!Array.isArray(step)) return step;
       flags.push(...step);
-    } else if (!savedDream(paths.state, available)) {
-      const step = dreamSteps({}, available);
-      if (!Array.isArray(step)) return step;
-      flags.push(...step);
-    }
+    } else if (!savedDream(paths.state, available)) return dreamToolQuestion(available);
   }
   if (answers.instructions) flags.push("--instructions", answers.instructions);
   else {

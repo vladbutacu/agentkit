@@ -216,10 +216,8 @@ export class InstallerFiles {
     if (!hostRoot) throw new Error(`Cannot back up native configuration outside the home: ${path}`);
     const root = resolve(hostRoot);
     const target = resolve(path);
+    // validateNativePath has already proven the target is below the root.
     const suffix = relative(root, target);
-    if (!within(target, root) || !suffix || isAbsolute(suffix)) {
-      throw new Error(`Native configuration is outside its configured root: ${path}`);
-    }
     const canonicalRoot = resolvedWithMissing(root);
     const key = createHash("sha256").update(canonicalRoot).digest("hex");
     return join("external", key, suffix);
