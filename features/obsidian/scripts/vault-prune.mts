@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { ARCHIVE, CATEGORIES, INBOX, NOTES, clean, expandHome, isProperty, localDate, locate, matchingFiles, properties } from "./vault.mjs";
+import { ARCHIVE, CATEGORIES, INBOX, NOTES, clean, expandHome, isProperty, localDate, locate, matchingFiles, properties, errorMessage } from "./vault.mts";
 
 const STALE_DAYS = 180;
 const REVIEW_DAYS = 30;
@@ -105,12 +105,12 @@ export function applyApproved(root: string, protectedPaths: ReadonlySet<string> 
 function main(): number {
   const usage = "usage: vault-prune.mjs candidates [--days N]";
   let positionals: string[];
-  let values: { days: string; help?: boolean };
+  let values: { days?: string; help?: boolean };
   try {
     ({ positionals, values } = parseArgs({ allowPositionals: true,
-      options: { days: { type: "string", default: String(STALE_DAYS) }, help: { type: "boolean", short: "h" } } }));
+      options: { days: { type: "string" }, help: { type: "boolean", short: "h" } } }));
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorMessage(error));
     return 2;
   }
   const days = values.days ?? String(STALE_DAYS);
@@ -128,5 +128,5 @@ function main(): number {
 
 if (import.meta.main) {
   try { process.exitCode = main(); }
-  catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
+  catch (error) { console.error(errorMessage(error)); process.exitCode = 1; }
 }

@@ -18,6 +18,7 @@ export function locate() {
     return statSync(join(path, ".obsidian"), { throwIfNoEntry: false })?.isDirectory()
         && statSync(join(path, "AGENTS.md"), { throwIfNoEntry: false })?.isFile() ? path : undefined;
 }
+export const errorMessage = (error) => error instanceof Error ? error.message : String(error);
 export const clean = (value) => value.trim().replace(/^['"]+|['"]+$/g, "").replaceAll("[[", "").replaceAll("]]", "");
 export function properties(path) {
     const file = openSync(path, "r");

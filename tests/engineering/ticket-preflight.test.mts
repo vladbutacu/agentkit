@@ -7,8 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-const compiled = join(process.cwd(), ".typescript-build/src/engineering/ticket-execution-command.mjs");
-const { runCommand } = await import(pathToFileURL(compiled).href) as typeof import("../../src/engineering/ticket-execution-command.mjs");
+import { runCommand } from "../../src/engineering/ticket-execution-command.mts";
 
 test("the shipped ticket preflight imports when the standalone validator artifact is absent", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "agentkit ticket preflight import "));
@@ -22,7 +21,7 @@ test("the shipped ticket preflight imports when the standalone validator artifac
 
 test("an empty preflight invocation prints usage and returns a usage error", (t) => {
   const { repo } = preflightFixture(t);
-  const entry = new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url);
+  const entry = new URL("../../src/engineering/ticket-preflight.mts", import.meta.url);
   const result = runCommand([process.execPath, fileURLToPath(entry)], { cwd: repo });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stderr, "usage: ticket-execution.mjs preflight <feature-folder> [--snapshot]\n");
@@ -47,7 +46,8 @@ function preflightFixture(t: TestContext) {
   assert.equal(added.exitCode, 0, added.stderr);
   const committed = runCommand(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "approved feature fixture"], { cwd: repo });
   assert.equal(committed.exitCode, 0, committed.stderr);
-  const entry = new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url);
+  // The authored source counts toward coverage; the generated bundle is checked by its own test below.
+  const entry = new URL("../../src/engineering/ticket-preflight.mts", import.meta.url);
   const preflight = (cwd = repo, feature = ".scratch/feature", snapshot = false) => runCommand(
     [process.execPath, fileURLToPath(entry), "preflight", feature, ...(snapshot ? ["--snapshot"] : [])], { cwd },
   );
@@ -225,7 +225,7 @@ test("preflight only accepts canonical scratch folders and rejects a symlinked r
 
 test("preflight contenders observe the held receipt lock and serialize snapshot creation", async (t) => {
   const { repo, folder } = preflightFixture(t);
-  const entry = fileURLToPath(new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url));
+  const entry = fileURLToPath(new URL("../../src/engineering/ticket-preflight.mts", import.meta.url));
   const receipt = join(folder, ".preflight.json");
   const lock = `${receipt}.node-lock`;
   const token = randomUUID();
@@ -321,4 +321,13 @@ test("preflight requires exactly one design and ticket approval marker", (t) => 
   const conflictingTickets = preflight();
   assert.equal(conflictingTickets.exitCode, 1);
   assert.match(conflictingTickets.stderr, /exactly one.*Ticket approval/i);
+});
+
+test("the generated bundle that installations run gives the same preflight answers", (t) => {
+  const { repo } = preflightFixture(t);
+  const bundle = fileURLToPath(new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url));
+  const run = (...args: string[]) => runCommand([process.execPath, bundle, "preflight", ".scratch/feature", ...args], { cwd: repo });
+  assert.equal(run().exitCode, 1);
+  const captured = run("--snapshot");
+  assert.deepEqual([captured.exitCode, captured.stdout], [0, "Feature preflight snapshot captured: .scratch/feature\n"]);
 });

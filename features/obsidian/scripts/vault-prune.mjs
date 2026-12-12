@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { ARCHIVE, CATEGORIES, INBOX, NOTES, clean, expandHome, isProperty, localDate, locate, matchingFiles, properties } from "./vault.mjs";
+import { ARCHIVE, CATEGORIES, INBOX, NOTES, clean, expandHome, isProperty, localDate, locate, matchingFiles, properties, errorMessage } from "./vault.mjs";
 const STALE_DAYS = 180;
 const REVIEW_DAYS = 30;
 const DAY = 86_400_000;
@@ -108,10 +108,10 @@ function main() {
     let values;
     try {
         ({ positionals, values } = parseArgs({ allowPositionals: true,
-            options: { days: { type: "string", default: String(STALE_DAYS) }, help: { type: "boolean", short: "h" } } }));
+            options: { days: { type: "string" }, help: { type: "boolean", short: "h" } } }));
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(errorMessage(error));
         return 2;
     }
     const days = values.days ?? String(STALE_DAYS);
@@ -137,7 +137,7 @@ if (import.meta.main) {
         process.exitCode = main();
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(errorMessage(error));
         process.exitCode = 1;
     }
 }

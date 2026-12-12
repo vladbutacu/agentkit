@@ -25,7 +25,7 @@ test("the staged Codex launcher opens the dashboard for exact user commands", (t
   const directory = mkdtempSync(join(tmpdir(), "agentkit launch "));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const destination = join(directory, "staged package");
-  const staged = spawnSync(process.execPath, [join(repository, ".typescript-build/src/distribution/stage-plugin.mjs"), destination], {
+  const staged = spawnSync(process.execPath, [join(repository, "src/distribution/stage-plugin.mts"), destination], {
     cwd: repository, encoding: "utf8",
   });
   assert.equal(staged.status, 0, staged.stderr);

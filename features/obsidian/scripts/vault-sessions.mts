@@ -1,7 +1,7 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { home, localDate, matchingFiles } from "./vault.mjs";
+import { home, localDate, matchingFiles } from "./vault.mts";
 
 export const MARKER = "agentkit-vault-dream";
 const USER_CAP = 800;
@@ -31,7 +31,7 @@ function *lines(path: string): Generator<string> {
   try {
     for (let read = readSync(file, bytes); read > 0; read = readSync(file, bytes)) {
       const chunks = (pending + decoder.write(bytes.subarray(0, read))).split("\n");
-      pending = chunks.pop() ?? "";
+      pending = chunks.pop()!; // split always returns at least one piece
       yield* chunks;
     }
     if (pending) yield pending + decoder.end();
@@ -42,9 +42,9 @@ function *lines(path: string): Generator<string> {
 
 function *entries(path: string): Generator<Record<string, unknown>> {
   for (const line of lines(path)) {
-    try { yield object(JSON.parse(line)); } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-    }
+    let entry: unknown;
+    try { entry = JSON.parse(line); } catch { continue; } // a torn or foreign line is not an entry
+    yield object(entry);
   }
 }
 
@@ -67,7 +67,10 @@ class Collector {
   private reply?: { text: string; when?: number };
   private dream = false;
 
-  constructor(tool: Session["tool"], ident: string, transcript: string, private readonly since: number) {
+  private readonly since: number;
+
+  constructor(tool: Session["tool"], ident: string, transcript: string, since: number) {
+    this.since = since;
     this.session = { tool, ident, transcript, cwd: "", started: 0, turns: [] };
   }
 
@@ -167,7 +170,7 @@ function kiroPrompt(value: unknown): string {
   const wrapped = text.lastIndexOf("[CURRENT USER REQUEST");
   if (wrapped >= 0) {
     const start = text.indexOf("\n", wrapped);
-    text = start < 0 ? "" : text.slice(start + 1).split("<EnvironmentContext>", 1)[0] ?? "";
+    text = start < 0 ? "" : text.slice(start + 1).split("<EnvironmentContext>", 1)[0]!;
   }
   text = (/<user_message>\s*(.*?)\s*<\/user_message>/s.exec(text)?.[1] ?? text).trim();
   return /^[\[<]/.test(text) ? "" : text;
@@ -180,9 +183,7 @@ function *kiroSessions(since: number): Generator<Session> {
     try {
       const roots = object(JSON.parse(readFileSync(join(folder, "session.json"), "utf8"))).rootPaths;
       if (Array.isArray(roots)) cwd = string(roots[0]);
-    } catch (error) {
-      if (!(error instanceof SyntaxError) && !(error instanceof Error && "code" in error)) throw error;
-    }
+    } catch { /* a missing or damaged session.json only loses the folder name */ }
     const collector = new Collector("kiro", basename(folder).replace(/^sess_/, ""), path, since);
     for (const entry of entries(path)) {
       const payload = object(entry.payload);

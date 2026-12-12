@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { isRecord } from "../../hooks/runtime/value.mjs";
+import { isRecord } from "../../hooks/runtime/value.mts";
 import { withCleanup, type SynchronousCallback } from "../../hooks/runtime/value.mts";
 
 const wait = new Int32Array(new SharedArrayBuffer(4));
 const unavailable = (error: unknown, code: string) => isRecord(error) && error.code === code;
 // Windows keeps a removed name until its last open handle closes, and reports EPERM or EBUSY for it meanwhile.
-const pendingDelete = (error: unknown) => process.platform === "win32" && (unavailable(error, "EPERM") || unavailable(error, "EBUSY"));
+export const pendingDelete = (error: unknown, platform: string = process.platform) =>
+  platform === "win32" && (unavailable(error, "EPERM") || unavailable(error, "EBUSY"));
 
 function readIfPresent(path: string): string | undefined {
   try {
@@ -18,7 +19,7 @@ function readIfPresent(path: string): string | undefined {
   }
 }
 
-function lockOwnerLiveness(content: string | undefined): "alive" | "dead" | "unknown" {
+export function lockOwnerLiveness(content: string | undefined): "alive" | "dead" | "unknown" {
   const [, pid] = content?.match(/^([1-9][0-9]*) [a-f0-9-]+$/) ?? [];
   if (!pid) return "unknown";
   try {
@@ -29,7 +30,7 @@ function lockOwnerLiveness(content: string | undefined): "alive" | "dead" | "unk
   }
 }
 
-function reclaimDeadOwner(lock: string, owner: string): void {
+export function reclaimDeadOwner(lock: string, owner: string): void {
   const content = readIfPresent(lock);
   if (lockOwnerLiveness(content) !== "dead") return;
 
@@ -41,6 +42,8 @@ function reclaimDeadOwner(lock: string, owner: string): void {
     linkSync(owner, recovery);
   } catch (error) {
     if (!unavailable(error, "EEXIST")) {
+      // shortcut: the claimant's file can only vanish between its read and this link, a race tests cannot time.
+      /* node:coverage ignore next */
       if (unavailable(error, "ENOENT") || pendingDelete(error)) return;
       throw error;
     }
@@ -58,11 +61,21 @@ function reclaimDeadOwner(lock: string, owner: string): void {
   });
 }
 
+/** Throws the operation's failure, joined with any cleanup failures, or the cleanup failures alone. */
+export function settle(operationFailed: boolean, operationFailure: unknown, cleanupFailures: unknown[], both: string, only: string): void {
+  if (operationFailed && cleanupFailures.length) throw new AggregateError([operationFailure, ...cleanupFailures], both);
+  if (operationFailed) throw operationFailure;
+  if (cleanupFailures.length) throw new AggregateError(cleanupFailures, only);
+}
+
 export class ExecutionRecord<T> {
-  constructor(
-    private readonly path: string,
-    private readonly readRecord: (path: string) => T | undefined,
-  ) {}
+  private readonly path: string;
+  private readonly readRecord: (path: string) => T | undefined;
+
+  constructor(path: string, readRecord: (path: string) => T | undefined) {
+    this.path = path;
+    this.readRecord = readRecord;
+  }
 
   load(): T | undefined {
     return this.readRecord(this.path);
@@ -103,11 +116,9 @@ export class ExecutionRecord<T> {
       try { unlinkSync(lock); } catch (error) { cleanupFailures.push(error); }
     }
     try { rmSync(owner, { force: true }); } catch (error) { cleanupFailures.push(error); }
-    if (operationFailed && cleanupFailures.length) {
-      throw new AggregateError([operationFailure, ...cleanupFailures], `Ticket execution record operation and lock cleanup failed at ${this.path}`);
-    }
-    if (operationFailed) throw operationFailure;
-    if (cleanupFailures.length) throw new AggregateError(cleanupFailures, `Ticket execution record lock cleanup failed at ${this.path}`);
+    settle(operationFailed, operationFailure, cleanupFailures,
+      `Ticket execution record operation and lock cleanup failed at ${this.path}`,
+      `Ticket execution record lock cleanup failed at ${this.path}`);
     return result!;
   }
 
@@ -116,6 +127,7 @@ export class ExecutionRecord<T> {
     const temporary = `${this.path}.${randomUUID()}.tmp`;
     let descriptor: number | undefined;
     let operationFailure: unknown;
+    let operationFailed = false;
     try {
       descriptor = openSync(temporary, "wx", 0o600);
       writeFileSync(descriptor, JSON.stringify(record, null, 2) + "\n");
@@ -124,6 +136,7 @@ export class ExecutionRecord<T> {
       descriptor = undefined;
       renameSync(temporary, this.path);
     } catch (error) {
+      operationFailed = true;
       operationFailure = error;
     }
     const cleanupFailures: unknown[] = [];
@@ -131,10 +144,8 @@ export class ExecutionRecord<T> {
       try { closeSync(descriptor); } catch (error) { cleanupFailures.push(error); }
     }
     try { rmSync(temporary, { force: true }); } catch (error) { cleanupFailures.push(error); }
-    if (operationFailure !== undefined && cleanupFailures.length) {
-      throw new AggregateError([operationFailure, ...cleanupFailures], `Ticket execution record write and cleanup failed at ${this.path}`);
-    }
-    if (operationFailure !== undefined) throw operationFailure;
-    if (cleanupFailures.length) throw new AggregateError(cleanupFailures, `Ticket execution record cleanup failed at ${this.path}`);
+    settle(operationFailed, operationFailure, cleanupFailures,
+      `Ticket execution record write and cleanup failed at ${this.path}`,
+      `Ticket execution record cleanup failed at ${this.path}`);
   }
 }

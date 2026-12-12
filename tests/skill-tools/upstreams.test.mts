@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const entry = fileURLToPath(new URL("../../skills/frontend/scripts/upstreams/upstreams.mjs", import.meta.url));
+const entry = fileURLToPath(new URL("../../skills/frontend/scripts/upstreams/upstreams.mts", import.meta.url));
 
 test("the shipped upstream lock names unique exact commits and records attribution", () => {
   const { skills } = JSON.parse(readFileSync(new URL("../../skills/frontend/upstream.lock.json", import.meta.url), "utf8"));
@@ -44,7 +44,7 @@ test("ensure fetches an exact commit and verify detects missing, unknown and mod
   const router = join(root, "router");
   const tool = join(router, "scripts", "upstreams", "upstreams.mjs");
   mkdirSync(join(router, "scripts", "upstreams"), { recursive: true });
-  copyFileSync(entry, tool);
+  copyFileSync(entry.replace(/\.mts$/, ".mjs"), tool); // the generated bundle is what a skill install copies
   writeFileSync(join(router, "upstream.lock.json"), JSON.stringify({ skills: [
     { id: "fixture", repository: "test/repo", commit, source_path: "skills/fixture" },
   ] }));

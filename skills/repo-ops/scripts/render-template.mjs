@@ -17,6 +17,7 @@ var hostKeys = /* @__PURE__ */ new Set(["GIT_HOST_NAME", "GIT_TOKEN_VAR", "GIT_T
 var otherHost = "other";
 var SettingsError = class extends Error {
 };
+var messageOf = (error) => error instanceof Error ? error.message : String(error);
 var usage = `Usage:
   render-template.mjs <makefile|pyproject> list NAME
   render-template.mjs <makefile|pyproject> render NAME --set KEY=VALUE ... --out PATH`;
@@ -50,11 +51,11 @@ function parseSettings(pairs) {
   }
   return settings;
 }
-function fillGitHost(keys, settings) {
+function fillGitHost(keys, settings, source = () => readText(new URL("git-hosts.json", templates))) {
   const host = settings.get("GIT_HOST");
   if (host === void 0 || host === otherHost)
     return;
-  const hosts = JSON.parse(readText(new URL("git-hosts.json", templates)));
+  const hosts = JSON.parse(source());
   if (!isRecord(hosts))
     throw new Error("expected an object in git-hosts.json");
   if (!Object.hasOwn(hosts, host)) {
@@ -98,7 +99,7 @@ function main(argv) {
       options: { set: { type: "string", multiple: true }, out: { type: "string" }, help: { type: "boolean", short: "h" } }
     });
   } catch (error) {
-    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`error: ${messageOf(error)}`);
     return 2;
   }
   const { positionals: [name], values } = parsed;
@@ -115,7 +116,7 @@ function main(argv) {
     try {
       settings = parseSettings(values.set ?? []);
     } catch (error) {
-      console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`error: ${messageOf(error)}`);
       return 2;
     }
   }
@@ -129,7 +130,7 @@ function main(argv) {
       writeFileSync(values.out, render(text, keys, settings).replaceAll("\n", EOL), "utf8");
     }
   } catch (error) {
-    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`error: ${messageOf(error)}`);
     return error instanceof SettingsError ? 2 : 1;
   }
   return 0;
@@ -137,5 +138,7 @@ function main(argv) {
 if (import.meta.main)
   process.exitCode = main(process.argv.slice(2));
 export {
-  main
+  fillGitHost,
+  main,
+  messageOf
 };

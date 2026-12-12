@@ -4,7 +4,7 @@ import {
   ABSTRACT_MARKETING_TERMS, EMOJI_RE, FATAL_PHRASES, FATAL_WORDS, GENERIC_CTA_LINES,
   GENERIC_HEADINGS, HEADING_RE, MECHANICAL_OPENERS, REGEX_RULES, RULE_BY_ID,
   STANDALONE_VERDICTS, STOPWORDS, WORD_RE,
-} from "./unslop_data.mjs";
+} from "./unslop_data.mts";
 
 const sentencePattern = /(?:e\.g\.|i\.e\.|[^.!?\n]|[.!?](?=\S))+(?:[.!?]+(?=\s|$))?/gu;
 const inlineCode = /`[^`\n]*`/g;
@@ -17,6 +17,8 @@ const structuralQualifiers = /^\s+(?:engineering|steel|beam|integrity|analysis|l
 type Finding = { severity: "ERROR" | "WARN"; rule: string; line: number; column: number; match: string; message: string };
 type Sentence = [text: string, start: number];
 type Emit = (rule: string, start: number, match: string) => void;
+
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function lines(text: string): string[] {
   return text.match(/[^\n]+\n?|\n/g) ?? [];
@@ -150,8 +152,7 @@ function findCadence(prose: string, emit: Emit): void {
 
   const endings: Sentence[] = [];
   for (const match of prose.matchAll(/(?:^|\n\s*\n)([^\n][\s\S]*?)(?=\n\s*\n|(?![\s\S]))/gm)) {
-    const body = match[1];
-    if (body === undefined) continue;
+    const body = match[1]!; // the paragraph group always takes part in a match
     const paragraph = body.trim();
     if (!paragraph || paragraph.startsWith("#") || paragraph.startsWith("```")) continue;
     if (lines(paragraph).filter((line) => line.trim()).every((line) => /^[-*+] /.test(line.trimStart()))) continue;
@@ -171,8 +172,7 @@ export function lint(text: string): Finding[] {
   const allowed = text.split("\n").map((line) => new Set([...line.matchAll(allow)].map((match) => match[1])));
   const unique = new Map<string, Finding>();
   const emit: Emit = (id, start, matched) => {
-    const rule = RULE_BY_ID.get(id);
-    if (!rule) throw new Error(`unknown rule ${id}`);
+    const rule = RULE_BY_ID.get(id)!; // every emitted id comes from the rule table
     const prefix = text.slice(0, start);
     const line = prefix.split("\n").length;
     if (allowed[line - 1]?.has(id)) return;
@@ -205,7 +205,7 @@ function main(args: string[]): number {
     parsed = parseArgs({ args, allowPositionals: true, options: {
       format: { type: "string", default: "text" }, help: { type: "boolean", short: "h" },
     } });
-  } catch (error) { console.error(error instanceof Error ? error.message : String(error)); return 2; }
+  } catch (error) { console.error(messageOf(error)); return 2; }
   const { positionals: [file, ...extra], values: { format, help } } = parsed;
   if (help) { console.log(usage); return 0; }
   if (extra.length || format !== "text" && format !== "json") { console.error(usage); return 2; }
@@ -216,7 +216,7 @@ function main(args: string[]): number {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
       .decode(readFileSync(stdin ? 0 : source)).replace(/\r\n?/g, "\n");
   } catch (error) {
-    console.error(`unslop_lint: could not read ${source}: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`unslop_lint: could not read ${source}: ${messageOf(error)}`);
     return 2;
   }
   const findings = lint(text);

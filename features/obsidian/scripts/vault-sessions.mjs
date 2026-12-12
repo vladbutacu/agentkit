@@ -18,7 +18,7 @@ function* lines(path) {
     try {
         for (let read = readSync(file, bytes); read > 0; read = readSync(file, bytes)) {
             const chunks = (pending + decoder.write(bytes.subarray(0, read))).split("\n");
-            pending = chunks.pop() ?? "";
+            pending = chunks.pop(); // split always returns at least one piece
             yield* chunks;
         }
         if (pending)
@@ -30,13 +30,14 @@ function* lines(path) {
 }
 function* entries(path) {
     for (const line of lines(path)) {
+        let entry;
         try {
-            yield object(JSON.parse(line));
+            entry = JSON.parse(line);
         }
-        catch (error) {
-            if (!(error instanceof SyntaxError))
-                throw error;
-        }
+        catch {
+            continue;
+        } // a torn or foreign line is not an entry
+        yield object(entry);
     }
 }
 function epoch(value) {
@@ -54,11 +55,11 @@ function textOf(content, kind) {
     return content.map(object).filter((item) => item.type === kind).map((item) => string(item.text)).join("\n").trim();
 }
 class Collector {
-    since;
     session;
     user;
     reply;
     dream = false;
+    since;
     constructor(tool, ident, transcript, since) {
         this.since = since;
         this.session = { tool, ident, transcript, cwd: "", started: 0, turns: [] };
@@ -167,7 +168,7 @@ function kiroPrompt(value) {
     const wrapped = text.lastIndexOf("[CURRENT USER REQUEST");
     if (wrapped >= 0) {
         const start = text.indexOf("\n", wrapped);
-        text = start < 0 ? "" : text.slice(start + 1).split("<EnvironmentContext>", 1)[0] ?? "";
+        text = start < 0 ? "" : text.slice(start + 1).split("<EnvironmentContext>", 1)[0];
     }
     text = (/<user_message>\s*(.*?)\s*<\/user_message>/s.exec(text)?.[1] ?? text).trim();
     return /^[\[<]/.test(text) ? "" : text;
@@ -181,10 +182,7 @@ function* kiroSessions(since) {
             if (Array.isArray(roots))
                 cwd = string(roots[0]);
         }
-        catch (error) {
-            if (!(error instanceof SyntaxError) && !(error instanceof Error && "code" in error))
-                throw error;
-        }
+        catch { /* a missing or damaged session.json only loses the folder name */ }
         const collector = new Collector("kiro", basename(folder).replace(/^sess_/, ""), path, since);
         for (const entry of entries(path)) {
             const payload = object(entry.payload);

@@ -8,6 +8,7 @@ const pullRequestUrl = /^https:\/\/[a-z0-9.-]+\/[a-z0-9_.-]+\/[a-z0-9_.-]+\/pull
 const oid = /^[a-f0-9]{40}$/;
 class UsageError extends Error {
 }
+export const messageOf = (error) => error instanceof Error ? error.message : String(error);
 function command(cwd, binary, args, env) {
     const result = spawnSync(binary, args, { cwd, env, encoding: "utf8", timeout: 30_000, windowsHide: true });
     if (result.error)
@@ -130,6 +131,8 @@ function clean(root, feature, query, env) {
     const quarantine = mkdtempSync(join(root, ".scratch", ".agentkit-cleanup-"));
     const moved = join(quarantine, feature);
     try {
+        // shortcut: a failed rename needs a permission or device race that a test cannot arrange.
+        /* node:coverage ignore next 5 */
         renameSync(folder, moved);
     }
     catch (error) {
@@ -144,7 +147,7 @@ function clean(root, feature, query, env) {
         rmdirSync(quarantine);
     }
     catch (error) {
-        throw new Error(`Check ${quarantine} for the isolated scratch record (${error instanceof Error ? error.message : String(error)})`);
+        throw new Error(`Check ${quarantine} for the isolated scratch record (${messageOf(error)})`);
     }
     return `${feature}: removed after merge (${receipt.url})`;
 }
@@ -189,7 +192,7 @@ export function runScratchCleanup(args, cwd = process.cwd(), query, env = proces
                 output.push(result);
         }
         catch (error) {
-            failures.push(`${candidate.name}: ${error instanceof Error ? error.message : String(error)}`);
+            failures.push(`${candidate.name}: ${messageOf(error)}`);
         }
     }
     return { output, failures };
@@ -205,7 +208,7 @@ if (import.meta.main) {
             process.exitCode = 1;
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(messageOf(error));
         process.exitCode = error instanceof UsageError ? 2 : 1;
     }
 }

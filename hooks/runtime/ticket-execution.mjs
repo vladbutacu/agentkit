@@ -84,7 +84,7 @@ function withCleanup(context, operation, cleanup) {
 // .typescript-build/src/engineering/ticket-execution-record.mjs
 var wait = new Int32Array(new SharedArrayBuffer(4));
 var unavailable = (error, code) => isRecord(error) && error.code === code;
-var pendingDelete = (error) => process.platform === "win32" && (unavailable(error, "EPERM") || unavailable(error, "EBUSY"));
+var pendingDelete = (error, platform = process.platform) => platform === "win32" && (unavailable(error, "EPERM") || unavailable(error, "EBUSY"));
 function readIfPresent(path) {
   try {
     return readFileSync(path, "utf8");
@@ -140,6 +140,14 @@ function reclaimDeadOwner(lock, owner) {
       unlinkSync(recovery);
   });
 }
+function settle(operationFailed, operationFailure, cleanupFailures, both, only) {
+  if (operationFailed && cleanupFailures.length)
+    throw new AggregateError([operationFailure, ...cleanupFailures], both);
+  if (operationFailed)
+    throw operationFailure;
+  if (cleanupFailures.length)
+    throw new AggregateError(cleanupFailures, only);
+}
 var ExecutionRecord = class {
   path;
   readRecord;
@@ -194,13 +202,7 @@ var ExecutionRecord = class {
     } catch (error) {
       cleanupFailures.push(error);
     }
-    if (operationFailed && cleanupFailures.length) {
-      throw new AggregateError([operationFailure, ...cleanupFailures], `Ticket execution record operation and lock cleanup failed at ${this.path}`);
-    }
-    if (operationFailed)
-      throw operationFailure;
-    if (cleanupFailures.length)
-      throw new AggregateError(cleanupFailures, `Ticket execution record lock cleanup failed at ${this.path}`);
+    settle(operationFailed, operationFailure, cleanupFailures, `Ticket execution record operation and lock cleanup failed at ${this.path}`, `Ticket execution record lock cleanup failed at ${this.path}`);
     return result;
   }
   save(record) {
@@ -208,6 +210,7 @@ var ExecutionRecord = class {
     const temporary = `${this.path}.${randomUUID()}.tmp`;
     let descriptor;
     let operationFailure;
+    let operationFailed = false;
     try {
       descriptor = openSync(temporary, "wx", 384);
       writeFileSync(descriptor, JSON.stringify(record, null, 2) + "\n");
@@ -216,6 +219,7 @@ var ExecutionRecord = class {
       descriptor = void 0;
       renameSync(temporary, this.path);
     } catch (error) {
+      operationFailed = true;
       operationFailure = error;
     }
     const cleanupFailures = [];
@@ -231,13 +235,7 @@ var ExecutionRecord = class {
     } catch (error) {
       cleanupFailures.push(error);
     }
-    if (operationFailure !== void 0 && cleanupFailures.length) {
-      throw new AggregateError([operationFailure, ...cleanupFailures], `Ticket execution record write and cleanup failed at ${this.path}`);
-    }
-    if (operationFailure !== void 0)
-      throw operationFailure;
-    if (cleanupFailures.length)
-      throw new AggregateError(cleanupFailures, `Ticket execution record cleanup failed at ${this.path}`);
+    settle(operationFailed, operationFailure, cleanupFailures, `Ticket execution record write and cleanup failed at ${this.path}`, `Ticket execution record cleanup failed at ${this.path}`);
   }
 };
 
@@ -263,12 +261,10 @@ function ticketBody(text) {
   return lines.slice(0, done < 0 ? lines.length : done).join("\n");
 }
 function ticketProblems(number, text, body) {
-  if (text === null)
+  if (text === null || body === null)
     return ["could not read as UTF-8"];
   if (text.includes("\0"))
     return ["contains a NUL character"];
-  if (body === null)
-    return ["could not read as UTF-8"];
   const problems = [];
   const heading = HEADING.exec(body)?.[1];
   if (heading === void 0) {
@@ -288,7 +284,7 @@ function ticketProblems(number, text, body) {
   return problems;
 }
 function validateTickets(texts) {
-  const tickets = Object.entries(texts).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).flatMap(([name, text]) => {
+  const tickets = Object.entries(texts).sort(([left], [right]) => left < right ? -1 : 1).flatMap(([name, text]) => {
     const number = FILE_NAME.exec(name)?.[1];
     return number === void 0 ? [] : [{ name, text, number: Number(number) }];
   });
@@ -303,9 +299,7 @@ function validateTickets(texts) {
   const known = new Set(numbers);
   const validated = [];
   for (const { name, number, text, body } of parsed) {
-    if (text === null)
-      continue;
-    if (body === null)
+    if (text === null || body === null)
       continue;
     const field = BLOCKED_BY.exec(body)?.[1];
     if (field === void 0) {
@@ -381,7 +375,7 @@ var runCommand = ([binary, ...args], options) => {
   if (result.error)
     throw result.error;
   if (result.status === null)
-    throw new Error(`Command interrupted by ${result.signal ?? "an unknown signal"}`);
+    throw new Error(`Command interrupted by ${result.signal}`);
   return { exitCode: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 };
 
@@ -404,9 +398,7 @@ function ticketScope(directory) {
     }
   }
   const scope = tickets.map((ticket) => {
-    const lines = ticket.body.split("\n");
-    const done = lines.findIndex((line) => /^\*\*Done:\*\*/.test(line));
-    const approvedText = lines.slice(0, done < 0 ? lines.length : done).filter((line) => !/^\*\*Status:\*\*/.test(line)).map((line) => line.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\]/, "$1[ ]")).join("\n");
+    const approvedText = ticket.body.split("\n").filter((line) => !/^\*\*Status:\*\*/.test(line)).map((line) => line.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\]/, "$1[ ]")).join("\n");
     return { file: ticket.file, text: approvedText };
   });
   return fingerprint(JSON.stringify(scope));
@@ -427,7 +419,7 @@ function approval(status, name) {
     throw new Error(`status.md is missing **${name}:**`);
   if (matches.length !== 1)
     throw new Error(`status.md must contain exactly one **${name}:** marker`);
-  return matches[0]?.[1]?.trim() ?? "";
+  return matches[0][1].trim();
 }
 function snapshot(repository, featureArgument) {
   const repositoryPath = realpathSync(repository);
@@ -465,10 +457,11 @@ function snapshot(repository, featureArgument) {
   };
 }
 function readReceipt(path) {
-  const metadata = receiptStat(path);
+  const metadata = lstatSync(path, { throwIfNoEntry: false });
   if (!metadata)
     return void 0;
-  const owner = typeof process.getuid === "function" ? metadata.uid === process.getuid() : true;
+  const uid = process.getuid?.();
+  const owner = uid === void 0 || metadata.uid === uid;
   if (!metadata.isFile() || metadata.nlink !== 1 || !owner) {
     throw new Error("preflight receipt must be a regular file owned by the current user");
   }
@@ -481,15 +474,6 @@ function readReceipt(path) {
   if (!isReceipt(value))
     throw new Error("preflight receipt has an unsupported format");
   return value;
-}
-function receiptStat(path) {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")
-      return void 0;
-    throw error;
-  }
 }
 function compareReceipt(previous, current) {
   if (previous.feature !== current.feature)
@@ -571,5 +555,6 @@ function main(args) {
 if (import.meta.main)
   process.exitCode = main(process.argv.slice(2));
 export {
+  main,
   runFeaturePreflight
 };

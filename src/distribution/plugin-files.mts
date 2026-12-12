@@ -1,4 +1,4 @@
-import { generatedRuntimeFiles } from "./runtime-inventory.mjs";
+import { generatedRuntimeFiles } from "./runtime-inventory.mts";
 
 export const pluginFiles = [
   // Native plugin metadata and notices

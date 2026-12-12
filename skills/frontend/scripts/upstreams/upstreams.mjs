@@ -5,6 +5,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 const routerRoot = fileURLToPath(new URL("../../", import.meta.url));
+export const messageOf = (error) => error instanceof Error ? error.message : String(error);
 function isSkill(value) {
     if (!value || typeof value !== "object")
         return false;
@@ -15,8 +16,8 @@ function isSkill(value) {
         typeof item.commit === "string" && /^[0-9a-f]{40}$/.test(item.commit) &&
         typeof item.source_path === "string" && item.source_path.split("/").every((part) => !!part && part !== "." && part !== ".." && !/[\\:]/.test(part));
 }
-function loadSkills() {
-    const lock = JSON.parse(readFileSync(join(routerRoot, "upstream.lock.json"), "utf8"));
+function loadSkills(router) {
+    const lock = JSON.parse(readFileSync(join(router, "upstream.lock.json"), "utf8"));
     if (!lock || typeof lock !== "object" || !("skills" in lock) || !Array.isArray(lock.skills) || !lock.skills.every(isSkill)) {
         throw new Error("invalid upstream lock");
     }
@@ -27,9 +28,9 @@ function select(skills, ids) {
         return skills;
     return skills.filter((item) => ids.includes(item.id));
 }
-function gitPath() {
-    const program = process.platform === "win32" ? "git.exe" : "git";
-    for (const part of (process.env.PATH ?? "").split(delimiter)) {
+export function gitPath(env = process.env, platform = process.platform) {
+    const program = platform === "win32" ? "git.exe" : "git";
+    for (const part of (env.PATH ?? "").split(delimiter)) {
         const file = resolve(part.replace(/^"|"$/g, ""), program);
         try {
             accessSync(file, constants.X_OK);
@@ -92,7 +93,7 @@ function verify(root, item) {
         return "modified";
     return statSync(join(target, item.source_path, "SKILL.md"), { throwIfNoEntry: false })?.isFile() ? "ok" : "path-missing";
 }
-function main(args) {
+export function main(args, router = routerRoot) {
     const usage = "usage: upstreams.mjs [--data-dir PATH] {ensure,path,verify,doctor} [SKILL ...]";
     let positionals;
     let dataDir;
@@ -106,7 +107,7 @@ function main(args) {
         help = parsed.values.help === true;
     }
     catch (error) {
-        console.error(`upstreams: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`upstreams: ${messageOf(error)}`);
         return 2;
     }
     const [command, ...ids] = positionals;
@@ -122,7 +123,7 @@ function main(args) {
     try {
         const root = dataDir ? resolve(dataDir.replace(/^~(?=$|[\\/])/, homedir())) :
             resolve(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "agentkit-frontend");
-        const available = loadSkills();
+        const available = loadSkills(router);
         const missing = [...new Set(ids)].filter((id) => !available.some((item) => item.id === id)).sort();
         if (missing.length) {
             console.error(`upstreams: unknown specialist skill(s): ${missing.join(", ")}`);
@@ -130,7 +131,7 @@ function main(args) {
         }
         const skills = select(available, ids);
         if (command === "doctor") {
-            console.log(`router_root\t${resolve(routerRoot)}\ndata_root\t${root}\ngit\t${gitPath() ?? "missing"}`);
+            console.log(`router_root\t${resolve(router)}\ndata_root\t${root}\ngit\t${gitPath() ?? "missing"}`);
         }
         if (command === "doctor" || command === "verify") {
             const statuses = skills.map((item) => [item.id, verify(root, item)]);
@@ -150,7 +151,7 @@ function main(args) {
         return 0;
     }
     catch (error) {
-        console.error(`upstreams: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`upstreams: ${messageOf(error)}`);
         return 1;
     }
 }

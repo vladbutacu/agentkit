@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
-const stager = join(checkout, ".typescript-build", "src", "distribution", "stage-plugin.mjs");
+const stager = join(checkout, "src", "distribution", "stage-plugin.mts");
 
 test("a release extracted directly into .agentkit supplies skill links without the development checkout", (t) => {
   const workspace = mkdtempSync(join(tmpdir(), "agentkit package install "));

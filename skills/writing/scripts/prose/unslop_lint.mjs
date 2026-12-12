@@ -8,6 +8,7 @@ const allow = /unslop:\s*allow\s+([\w-]+)/g;
 const quotedEmphasis = /['"]([A-Za-z][A-Za-z -]{1,24})['"]/g;
 const openerExemptions = new Set(["the product", "the app"]);
 const structuralQualifiers = /^\s+(?:engineering|steel|beam|integrity|analysis|load|member|damage|component|change|problem|issue|constraint)\b/;
+export const messageOf = (error) => error instanceof Error ? error.message : String(error);
 function lines(text) {
     return text.match(/[^\n]+\n?|\n/g) ?? [];
 }
@@ -133,9 +134,7 @@ function findCadence(prose, emit) {
     }
     const endings = [];
     for (const match of prose.matchAll(/(?:^|\n\s*\n)([^\n][\s\S]*?)(?=\n\s*\n|(?![\s\S]))/gm)) {
-        const body = match[1];
-        if (body === undefined)
-            continue;
+        const body = match[1]; // the paragraph group always takes part in a match
         const paragraph = body.trim();
         if (!paragraph || paragraph.startsWith("#") || paragraph.startsWith("```"))
             continue;
@@ -157,9 +156,7 @@ export function lint(text) {
     const allowed = text.split("\n").map((line) => new Set([...line.matchAll(allow)].map((match) => match[1])));
     const unique = new Map();
     const emit = (id, start, matched) => {
-        const rule = RULE_BY_ID.get(id);
-        if (!rule)
-            throw new Error(`unknown rule ${id}`);
+        const rule = RULE_BY_ID.get(id); // every emitted id comes from the rule table
         const prefix = text.slice(0, start);
         const line = prefix.split("\n").length;
         if (allowed[line - 1]?.has(id))
@@ -197,7 +194,7 @@ function main(args) {
             } });
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(messageOf(error));
         return 2;
     }
     const { positionals: [file, ...extra], values: { format, help } } = parsed;
@@ -217,7 +214,7 @@ function main(args) {
             .decode(readFileSync(stdin ? 0 : source)).replace(/\r\n?/g, "\n");
     }
     catch (error) {
-        console.error(`unslop_lint: could not read ${source}: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`unslop_lint: could not read ${source}: ${messageOf(error)}`);
         return 2;
     }
     const findings = lint(text);

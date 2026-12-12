@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { ARCHIVE, INBOX, NOTES, properties } from "../../features/obsidian/scripts/vault.mjs";
-import { applyApproved, archive, candidates } from "../../features/obsidian/scripts/vault-prune.mjs";
+import { ARCHIVE, INBOX, NOTES, properties } from "../../features/obsidian/scripts/vault.mts";
+import { applyApproved, archive, candidates } from "../../features/obsidian/scripts/vault-prune.mts";
 
 const today = new Date(2026, 10, 18);
 

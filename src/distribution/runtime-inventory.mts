@@ -1,4 +1,4 @@
-import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mjs";
+import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mts";
 
 export const runtimeArtifacts: readonly (readonly [string, string, boolean?, string[]?])[] = [
   ["src/distribution/check-node.mjs", "hooks/runtime/check-node.mjs"],

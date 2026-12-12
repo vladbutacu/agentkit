@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isolatedGitEnvironment } from "../git-fixture.mts";
 
-const runtime = new URL("../../skills/repo-ops/scripts/scratch-cleanup.mjs", import.meta.url);
+const runtime = new URL("../../skills/repo-ops/scripts/scratch-cleanup.mts", import.meta.url);
 const { runScratchCleanup } = await import(runtime.href) as {
   runScratchCleanup: (args: string[], cwd: string, query: (url: string) => unknown, env?: NodeJS.ProcessEnv) => { output: string[]; failures: string[] };
 };

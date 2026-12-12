@@ -18,7 +18,7 @@ test("the staged OpenCode TUI loads the SDK slot and renders session statistics"
   const temporary = mkdtempSync(join(tmpdir(), "agentkit OpenCode TUI "));
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
   const destination = join(temporary, "plugin");
-  const stageEntry = join(root, ".typescript-build", "src", "distribution", "stage-plugin.mjs");
+  const stageEntry = join(root, "src", "distribution", "stage-plugin.mts");
   const staged = spawnSync(process.execPath, [stageEntry, destination], { cwd: root, encoding: "utf8" });
   assert.equal(staged.status, 0, staged.stdout + staged.stderr);
 

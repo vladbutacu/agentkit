@@ -1,8 +1,8 @@
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cleanupAfterFailure, errorText } from "../../hooks/runtime/value.mts";
-import { pluginFiles } from "./plugin-files.mjs";
-import { validateRelativeRuntimeImports } from "./runtime-dependencies.mjs";
+import { pluginFiles } from "./plugin-files.mts";
+import { validateRelativeRuntimeImports } from "./runtime-dependencies.mts";
 
 const makefile = `ifneq ($(lastword $(MAKEFILE_LIST)),Makefile)
 $(error Run make in the Agentkit package directory)
