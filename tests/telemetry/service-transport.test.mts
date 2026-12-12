@@ -261,7 +261,7 @@ test("recovery stops when the socket is replaced between the check and the remov
   t.mock.method(fsPromises, "stat", async (...args: Parameters<typeof stat>) => {
     const real = await stat(...args);
     if (args[0] !== endpoint || ++seen !== 2) return real;
-    return Object.assign(Object.create(Object.getPrototypeOf(real)), real, { ino: Number(real.ino) + 1 });
+    return Object.assign(Object.create(Object.getPrototypeOf(real)), real, { ino: Number(real!.ino) + 1 });
   });
   syncBuiltinESMExports();
   try {

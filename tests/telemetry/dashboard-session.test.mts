@@ -31,16 +31,14 @@ function setup(t: TestContext, { persistent = true, directory = folder(t) as str
   return { sessions, call, signIn, directory, advance: (ms: number) => { clock += ms; } };
 }
 
-test("the one-shot dashboard accepts only its own bearer token and issues no launch credentials", (t) => {
+test("the one-shot dashboard accepts only its own bearer token and issues no launch credentials", async (t) => {
   const { sessions, call } = setup(t, { persistent: false });
   assert.throws(() => sessions.createLaunchCredential(), /only in service mode/);
   const token = sessions.launchFragment();
   assert.match(token, /^[a-f0-9]{64}$/);
-  return Promise.all([
-    call("GET", "/api/settings", { token }).then((reply) => assert.equal(reply, undefined)),
-    call("GET", "/api/settings").then((reply) => assert.equal(reply?.status, 403)),
-    call("GET", "/api/settings", { token: "0".repeat(64) }).then((reply) => assert.equal(reply?.status, 403)),
-  ]);
+  assert.equal(await call("GET", "/api/settings", { token }), undefined);
+  assert.equal((await call("GET", "/api/settings"))?.status, 403);
+  assert.equal((await call("GET", "/api/settings", { token: "0".repeat(64) }))?.status, 403);
 });
 
 test("a launch credential works once, only from the dashboard's origin, and only while fresh", async (t) => {

@@ -18,7 +18,7 @@ function call(state: string, method: string, path: string, body?: unknown, from:
 test("release routes ignore every other path and method", async (t) => {
   const { state } = managedInstall(t);
   for (const [method, path] of [["GET", "/api/other"], ["POST", "/api/releases"], ["GET", "/api/check"], ["DELETE", "/api/releases"],
-    ["GET", "/api/update/jobs/not-an-id"], ["GET", "/api/update/plan"]]) {
+    ["GET", "/api/update/jobs/not-an-id"], ["GET", "/api/update/plan"]] as const) {
     assert.equal(await call(state, method, path), undefined, `${method} ${path}`);
   }
 });
@@ -28,12 +28,12 @@ test("without a permanent installation the list is empty and every change is ref
   const state = join(mkdtempSync(join(tmpdir(), "agentkit no release ")), "state");
   const list = await call(state, "GET", "/api/releases");
   assert.deepEqual(list?.body, { installed: null, latest: null, policy: "manual", checkedAt: null, error: null, releases: [], job: null });
-  for (const [method, path] of [["PUT", "/api/releases"], ["POST", "/api/check"], ["POST", "/api/update/plan"], ["POST", "/api/update/apply"], ["GET", `/api/update/jobs/${uuid}`]]) {
+  for (const [method, path] of [["PUT", "/api/releases"], ["POST", "/api/check"], ["POST", "/api/update/plan"], ["POST", "/api/update/apply"], ["GET", `/api/update/jobs/${uuid}`]] as const) {
     const reply = await call(state, method, path, {});
     assert.equal(reply?.status, 409, path);
     assert.match(JSON.stringify(reply?.body), /permanent installation/);
   }
-  for (const [method, path] of [["PUT", "/api/releases"], ["POST", "/api/check"], ["POST", "/api/update/plan"], ["POST", "/api/update/apply"]]) {
+  for (const [method, path] of [["PUT", "/api/releases"], ["POST", "/api/check"], ["POST", "/api/update/plan"], ["POST", "/api/update/apply"]] as const) {
     assert.equal((await call(state, method, path, {}, null))?.status, 403, `${method} ${path} without origin`);
   }
 });

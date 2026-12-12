@@ -390,10 +390,10 @@ export function recordHook(host, raw, { at = Date.now(), stateDirectory } = {}) 
     }
     writeEvents(activity.map(event => ({ at, host, session, ...event })), stateDirectory);
 }
-async function main() {
-    const host = process.argv[2];
+export async function main(args = process.argv, source = stdin) {
+    const host = args[2];
     if (host === "--activate") {
-        const [, , , turnKey, name] = process.argv;
+        const [, , , turnKey, name] = args;
         if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name))
             throw new Error("Expected a Codex turn key and an Agentkit skill name.");
         const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
@@ -415,8 +415,8 @@ async function main() {
         const at = Date.now();
         let input = "";
         let oversized = false;
-        stdin.setEncoding("utf8");
-        for await (const chunk of stdin) {
+        source.setEncoding("utf8");
+        for await (const chunk of source) {
             if (!oversized)
                 input += chunk;
             if (input.length > 8 * 1024 * 1024) {
@@ -444,5 +444,7 @@ async function main() {
         return;
     }
 }
+// Runs only when this file is started as a script; `main` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
 if (import.meta.main)
     await main();
