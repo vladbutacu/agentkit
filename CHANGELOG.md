@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/vladbutacu/agentkit/compare/v0.28.0...v0.29.0) (2026-12-12)
+
+
+### Features
+
+* record every tool in Analytics and redesign Control ([#125](https://github.com/vladbutacu/agentkit/issues/125)) ([e046f22](https://github.com/vladbutacu/agentkit/commit/e046f2216b45c89c5a08ebbc609625493e31e642))
+
 ## [0.28.0](https://github.com/vladbutacu/agentkit/compare/v0.27.5...v0.28.0) (2026-12-11)
 
 
