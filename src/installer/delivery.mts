@@ -80,6 +80,7 @@ function removeNative(writer: InstallerFiles, paths: InstallPaths, tool: Tool, r
     run(tool, ["plugin", verb, corePlugin]);
     return true;
   } catch (error) {
+    /* node:coverage ignore next */ // run() and the file helpers only throw Error
     console.log(`PENDING: ${tool} plugin removal failed (${error instanceof Error ? error.message : error})`);
     return false;
   }
@@ -123,12 +124,10 @@ function reconcileTool(writer: InstallerFiles, paths: InstallPaths, tool: Tool, 
     if (strictNative && wanted === "native" && !installed) throw new Error("Native Agentkit delivery could not be verified for Cursor.");
     return installed ? "plugin" : savedMode ?? "links";
   }
-  if (tool === "pi") {
-    const installed = reconcilePiPackage(writer, paths);
-    if (strictNative && wanted === "native" && !installed) throw new Error("Native Agentkit delivery could not be verified for Pi.");
-    return installed ? "plugin" : "links";
-  }
-  return savedMode ?? "links";
+  // The remaining native channel is Pi: the links branch above took every tool outside nativeChannels.
+  const installed = reconcilePiPackage(writer, paths);
+  if (strictNative && wanted === "native" && !installed) throw new Error("Native Agentkit delivery could not be verified for Pi.");
+  return installed ? "plugin" : "links";
 }
 
 export function applyDeliveryPreferences(
@@ -149,7 +148,8 @@ export function applyDeliveryPreferences(
   const resolved = { ...saved.resolved };
   const repository = packageSource(paths.repo);
   const desired = new Map([...deliveryTools].map((tool) => [tool,
-    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool] ?? preference]));
+    // A tool added from the saved state always has a saved preference.
+    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool]!]));
   for (const [tool, wanted] of desired) preferences[tool] = wanted;
   const sorted = (entries: Partial<Record<Tool, string>>) => Object.fromEntries(Object.entries(entries).sort());
   const state = () => ({ preference, preferences: sorted(preferences), resolved: sorted(resolved) });
@@ -176,6 +176,7 @@ export function cleanDelivery(writer: InstallerFiles, paths: InstallPaths): void
         continue;
       }
     } catch (error) {
+      /* node:coverage ignore next */ // run() and the file helpers only throw Error
       console.log(`PENDING: ${host} plugin removal failed (${error instanceof Error ? error.message : error})`);
     }
     failed.push(host);

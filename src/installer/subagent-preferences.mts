@@ -15,10 +15,8 @@ export type CodexSubagentChoice =
   | { step: "done"; preferences: CodexSubagentPreferences };
 
 function resolveCodexSubagentRecord(
-  saved: unknown, requested: CodexSubagentAnswer | undefined, models: readonly CodexModel[], askForMissing: boolean,
+  savedRecord: Record<string, unknown>, requested: CodexSubagentAnswer | undefined, models: readonly CodexModel[], askForMissing: boolean,
 ): CodexSubagentChoice {
-  if (saved === null || typeof saved !== "object" || Array.isArray(saved)) throw new Error("Invalid saved Codex preferences");
-  const savedRecord = saved as Record<string, unknown>;
   const savedModel = savedRecord.model;
   const savedEffort = savedRecord.reasoningEffort;
   if (savedModel !== undefined && savedModel !== null && typeof savedModel !== "string") {
@@ -32,8 +30,6 @@ function resolveCodexSubagentRecord(
   const effortAnswer = requested?.reasoningEffort ?? (Object.hasOwn(savedRecord, "reasoningEffort")
     ? savedEffort === null ? "inherit" : savedEffort : undefined);
   if (askForMissing && modelAnswer === undefined) return { step: "model" };
-  if (modelAnswer !== undefined && typeof modelAnswer !== "string") throw new Error("Invalid saved Codex model id");
-  if (effortAnswer !== undefined && typeof effortAnswer !== "string") throw new Error("Invalid saved Codex reasoning effort");
 
   const modelId = modelAnswer === undefined || modelAnswer === "inherit" ? null : modelAnswer;
   const model = models.find((entry) => entry.id === modelId);
@@ -65,6 +61,7 @@ export function selectedCodexSubagentPreferences(
   models: readonly CodexModel[] = [],
 ): CodexSubagentPreferences {
   const choice = resolveCodexSubagentChoice(files.state, requested, models, false);
+  /* node:coverage ignore next */ // askForMissing is false here, so the choice is always done; the check narrows the type
   if (choice.step !== "done") throw new Error("Codex subagent preferences are incomplete");
   return choice.preferences;
 }

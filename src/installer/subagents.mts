@@ -98,7 +98,7 @@ function directories(paths: InstallPaths): Partial<Record<Tool, AgentDirectory>>
 }
 
 function owned(path: string): boolean {
-  return !isLink(path) && (statSync(path, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path).includes(marker);
+  return !isLink(path) && statSync(path, { throwIfNoEntry: false })?.isFile() === true && readText(path).includes(marker);
 }
 
 function ownedVibeAgent(path: string): boolean {

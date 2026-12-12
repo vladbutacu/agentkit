@@ -37,6 +37,7 @@ export function reconcilePiPackage(writer: InstallerFiles, paths: InstallPaths):
   try {
     run("pi", ["install", resolved(paths.repo)]);
   } catch (error) {
+    /* node:coverage ignore next */ // run() and the file helpers only throw Error
     console.log(`PENDING: Pi package install failed (${error instanceof Error ? error.message : error}); using skill links`);
     return false;
   }
@@ -54,6 +55,7 @@ export function removePiPackage(writer: InstallerFiles, paths: InstallPaths): bo
   try {
     run("pi", ["remove", resolved(paths.repo)]);
   } catch (error) {
+    /* node:coverage ignore next */ // run() and the file helpers only throw Error
     console.log(`PENDING: Pi package removal failed (${error instanceof Error ? error.message : error})`);
     return false;
   }
