@@ -558,7 +558,7 @@ function describe(checkout2, ...args2) {
   const result = runStatus("git", [...checkout2, "describe", "--tags", ...args2]);
   if (result.status === 0)
     return result.stdout.trim();
-  const diagnostic = result.diagnostic ?? `git exited ${result.status}`;
+  const diagnostic = result.diagnostic || `git exited ${result.status}`;
   if ((args2.includes("--exact-match") || args2.includes("--abbrev=0")) && /no tag exactly matches|no names found/i.test(diagnostic))
     return void 0;
   throw new Error(`Git describe failed (${result.status}): ${diagnostic}`, { cause: result.error });
@@ -578,7 +578,7 @@ function isGitAncestor(git, ancestor, descendant, context) {
     return true;
   if (result.status === 1)
     return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 function publishedReleases(git) {
   const releases2 = /* @__PURE__ */ new Map();
@@ -707,7 +707,7 @@ function checkTar(directory, file2) {
     if (parts[0] !== "agentkit" || parts.some((part) => !/^[a-zA-Z0-9._-][a-zA-Z0-9._ -]*$/.test(part) || /[. ]$/.test(part) || /^(?:\.git|(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?)$/i.test(part)) || seen.has(relative5.toLowerCase())) {
       throw new Error("The Agentkit archive contains an unsafe or duplicate path.");
     }
-    const entry2 = entries[index] ?? "";
+    const entry2 = entries[index];
     const kind = name.endsWith("/") ? "d" : "-";
     if (entry2[0] !== kind || !entry2.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry2.slice(0, 10)) || relative5 === "agentkit" && kind !== "d") {
       throw new Error("The Agentkit archive must contain only regular files and directories.");
@@ -2878,9 +2878,9 @@ function agentkitMarketplaceOwnership(writer, paths, tool) {
     return "owned";
   return source.kind === "foreign" ? "foreign" : "unconfigured";
 }
-function repointMarketplace(writer, paths, tool, repository2, legacy) {
+function repointMarketplace(writer, paths, tool, repository2, legacy, known) {
   if (tool === "claude") {
-    const before = marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit");
+    const before = marketplaceSettings(known, tool, "agentkit");
     run(tool, ["plugin", "marketplace", "add", repository2, "--scope", "user"]);
     const settings = nativeSettings(writer, paths, tool) ?? {};
     const current = marketplaceSettings(settings, tool, "agentkit");
@@ -2957,7 +2957,7 @@ function reconcileNativePlugin(writer, paths, tool, install2) {
     console.log(`Refresh native ${tool} plugin ${id}`);
     if (!writer.dryRun) {
       if (source.kind === "owned-legacy") {
-        repointMarketplace(writer, paths, tool, location, source.remote);
+        repointMarketplace(writer, paths, tool, location, source.remote, settings);
       } else if (active && tool === "claude" && source.kind === "unconfigured") {
         run(tool, ["plugin", "marketplace", "update", marketplace3]);
       } else if (active && tool === "codex") {
@@ -2982,7 +2982,7 @@ function reconcileNativePlugin(writer, paths, tool, install2) {
       run(tool, ["plugin", "marketplace", "add", location]);
       run(tool, installArgs);
     } catch (error) {
-      console.log(`PENDING: native ${tool} install failed (${error instanceof Error ? error.message : error}); using skills fallback`);
+      console.log(`PENDING: native ${tool} install failed (${recoveryDiagnostic(error)}); using skills fallback`);
       return false;
     }
   }
@@ -7055,7 +7055,7 @@ async function update(repo, options2 = {}) {
     return status;
   };
   try {
-    const selectedTools = automaticContext ? options2.loadTools() ?? tools2 ?? [] : tools2 ?? [];
+    const selectedTools = automaticContext ? options2.loadTools() : tools2 ?? [];
     if (options2.archive || isArchiveInstall(repo)) {
       if (!state || !lock)
         throw new Error("Agentkit archive updates require installer state");
@@ -7083,9 +7083,6 @@ async function update(repo, options2 = {}) {
           const refreshTools2 = savedTools ?? selectedTools;
           if (options2.reviewed && refreshTools2.length === 0)
             return 0;
-          if (automaticContext && !validToolSelection(refreshTools2)) {
-            throw new Error("Automatic updates require valid saved Agentkit host selections");
-          }
           const args2 = ["--import", lock.preload, join38(repo, entry), "--refresh-native"];
           if (refreshTools2.length)
             args2.push("--tools", refreshTools2.join(","));

@@ -119,7 +119,7 @@ function describe(checkout, ...args) {
   const result = runStatus("git", [...checkout, "describe", "--tags", ...args]);
   if (result.status === 0)
     return result.stdout.trim();
-  const diagnostic = result.diagnostic ?? `git exited ${result.status}`;
+  const diagnostic = result.diagnostic || `git exited ${result.status}`;
   if ((args.includes("--exact-match") || args.includes("--abbrev=0")) && /no tag exactly matches|no names found/i.test(diagnostic))
     return void 0;
   throw new Error(`Git describe failed (${result.status}): ${diagnostic}`, { cause: result.error });
@@ -136,7 +136,7 @@ function isGitAncestor(git, ancestor, descendant, context) {
     return true;
   if (result.status === 1)
     return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 function publishedReleases(git) {
   const releases = /* @__PURE__ */ new Map();

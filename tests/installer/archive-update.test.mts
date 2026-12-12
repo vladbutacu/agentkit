@@ -10,11 +10,8 @@ import { errorText } from "../../hooks/runtime/value.mts";
 import type { Tool } from "../../src/installer/paths.mts";
 import { assertSuccess, installerFixture, put, putJson } from "./installer-fixture.mts";
 
-const { archiveBackup, archiveJournal, updateArchive } = await import(new URL(
-  "../../.typescript-build/src/installer/updates/archive-update.mjs", import.meta.url,
-).href) as typeof import("../../src/installer/updates/archive-update.mjs");
-const { update } = await import(new URL("../../.typescript-build/src/installer/updates/update.mjs", import.meta.url).href) as
-  typeof import("../../src/installer/updates/update.mjs");
+import { archiveBackup, archiveJournal, updateArchive } from "../../src/installer/updates/archive-update.mts";
+import { update } from "../../src/installer/updates/update.mts";
 
 function releases(t: Parameters<typeof installerFixture>[0]) {
   const kit = installerFixture(t);

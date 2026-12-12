@@ -136,8 +136,8 @@ process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
   kit.git(origin, "tag", "v2.0.0");
   put(join(origin, "unreleased.txt"), "Development work.\n");
   const unreleased = kit.commit(origin, "unreleased work");
-  const builtUpdater = new URL("../../.typescript-build/src/installer/updates/update.mjs", import.meta.url).href;
-  const builtValues = new URL("../../.typescript-build/hooks/runtime/value.mjs", import.meta.url).href;
+  const builtUpdater = new URL("../../src/installer/updates/update.mts", import.meta.url).href;
+  const builtValues = new URL("../../hooks/runtime/value.mts", import.meta.url).href;
   let selectedHosts = ["codex", "cursor"];
   const args = [
     "--input-type=module", "-e",
@@ -149,7 +149,7 @@ process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
     } catch (error) { console.error(errorText(error)); process.exitCode = 1; }`,
     repo, kit.state,
   ];
-  const builtPaths = new URL("../../.typescript-build/src/installer/paths.mjs", import.meta.url).href;
+  const builtPaths = new URL("../../src/installer/paths.mts", import.meta.url).href;
   const manualArgs = [...args];
   manualArgs[2] = `import { installPaths, profileEnvironment } from ${JSON.stringify(builtPaths)}; ` +
     manualArgs[2]!.replace("automatic: true", "automatic: false, profiles: profileEnvironment(installPaths(process.argv[1]))");
@@ -185,7 +185,7 @@ test("automatic update installs the published stable tag and refreshes only the 
 test("manual update selects the same stable release as scheduled updates", (t) => {
   const kit = automaticUpdateFixture(t);
   kit.git(kit.origin, "tag", "v3.0.0-rc.1", kit.unreleased);
-  const builtUpdater = new URL("../../.typescript-build/src/installer/updates/update.mjs", import.meta.url).href;
+  const builtUpdater = new URL("../../src/installer/updates/update.mts", import.meta.url).href;
   const result = spawnSync(process.execPath, ["--input-type=module", "-e",
     `import { update } from ${JSON.stringify(builtUpdater)}; process.exitCode = await update(process.argv[1]);`, kit.repo], {
     cwd: kit.repo,

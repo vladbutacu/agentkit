@@ -17,7 +17,7 @@ export function compareVersions(a: Version, b: Version): number {
 export function describe(checkout: string[], ...args: string[]): string | undefined {
   const result = runStatus("git", [...checkout, "describe", "--tags", ...args]);
   if (result.status === 0) return result.stdout.trim();
-  const diagnostic = result.diagnostic ?? `git exited ${result.status}`;
+  const diagnostic = result.diagnostic || `git exited ${result.status}`;
   if ((args.includes("--exact-match") || args.includes("--abbrev=0")) &&
       /no tag exactly matches|no names found/i.test(diagnostic)) return undefined;
   throw new Error(`Git describe failed (${result.status}): ${diagnostic}`, { cause: result.error });
@@ -39,7 +39,7 @@ export function isGitAncestor(git: string[], ancestor: string, descendant: strin
   const result = runStatus("git", [...git, "merge-base", "--is-ancestor", ancestor, descendant]);
   if (result.status === 0) return true;
   if (result.status === 1) return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 
 export function publishedReleases(git: string[]): Release[] {
