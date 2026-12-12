@@ -50,7 +50,6 @@ function toolRow(tool, selected, hooksNeedTrust) {
   row.type = "button";
   row.dataset.id = tool.id;
   row.dataset.sheetOpener = "";
-  row.setAttribute("aria-label", `Open ${toolLabel(tool.id)}`);
   if (selected) row.setAttribute("aria-selected", "true");
   const name = node("span", "", "nm");
   const label = node("span", toolLabel(tool.id), "clamp2");

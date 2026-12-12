@@ -62,7 +62,7 @@
 .refhd{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 3rem;gap:var(--s3);color:var(--faint);font-size:13px}
 .refhd button{border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .refhd button:hover{color:var(--ink)}
-.refhd [aria-sort=descending] button::after{content:" ↓"}.refhd [aria-sort=ascending] button::after{content:" ↑"}
+.refhd [data-sort=descending] button::after{content:" ↓"}.refhd [data-sort=ascending] button::after{content:" ↑"}
 .refhd>:last-child{text-align:right}
 .rrow>.ell{min-width:0}
 .heat-wrap{overflow-x:auto}
