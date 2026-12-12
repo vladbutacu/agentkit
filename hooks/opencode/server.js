@@ -17,6 +17,8 @@ const text = (value) => typeof value === 'string' && value ? value : undefined;
 function analytics(subscribe) {
     // Loaded on demand so a partial install without the recorder still leaves OpenCode working.
     let recordHook;
+    // A missing recorder cannot be simulated in-process: the import resolves relative to this file.
+    /* node:coverage ignore next */
     const ready = import('../telemetry/record.mjs').then(module => { recordHook = module.recordHook; }, () => undefined);
     const sessions = new Map();
     const tools = new Map();

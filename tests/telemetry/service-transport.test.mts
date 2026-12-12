@@ -562,4 +562,20 @@ test(`${label}: a service recorded for another platform is not trusted`, { skip:
   try { await assert.rejects(requestServiceOpen(directory), /unavailable/); }
   finally { Object.defineProperty(process, "platform", platform); }
 });
+
+test(`${label}: recovery notices an endpoint that disappears between the two checks`, { skip: skipWindows }, async (t) => {
+  const directory = privateFolder(t);
+  const endpoint = endpointOf(directory);
+  await staleSocket(endpoint);
+  const stat = fsPromises.stat;
+  let seen = 0;
+  t.mock.method(fsPromises, "stat", async (...args: Parameters<typeof stat>) => {
+    if (args[0] === endpoint && ++seen === 2) throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    return stat(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(startServiceTransport({ stateDirectory: directory, openDashboard: async () => launch(1) }), /changed during recovery/);
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+});
 }

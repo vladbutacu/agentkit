@@ -21,6 +21,8 @@ const text = (value: unknown) => typeof value === "string" && value ? value : un
 function analytics(directory: string | undefined) {
   // Loaded on demand so a partial install without the recorder still leaves Kilo working.
   let recordHook: ((host: "kilo", payload: Payload) => void) | undefined;
+  // A missing recorder cannot be simulated in-process: the import resolves relative to this file.
+  /* node:coverage ignore next */
   const ready = import("../telemetry/record.mjs").then((module) => { recordHook = module.recordHook as typeof recordHook; }, () => undefined);
   const sessions = new Map<string, Info>();
   const tools = new Map<string, { input?: unknown; at: number }>();

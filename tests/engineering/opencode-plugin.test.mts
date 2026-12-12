@@ -70,6 +70,7 @@ test("OpenCode events become sessions, turns, tools, skills and subagents withou
     { type: "session.created", created: 1020, data: { sessionID: "noid-parent" } },
     { type: "session.created", created: 1021, data: { sessionID: "noid-child", parentID: "noid-parent" } },
     { type: "session.execution.started", data: { sessionID: "noid-parent" } },
+    { type: "session.execution.started", created: 4, location: { directory: "/started" }, data: { sessionID: "preexisting" } },
     { type: "session.execution.started", created: 5, data: { sessionID: "noid-parent" } },
     at("session.execution.succeeded", 1022, { sessionID: "noid-child" }),
     at("session.execution.failed", 1023, { sessionID: "noid-child" }),

@@ -45,6 +45,8 @@ export function readCodexHookTrust(command = "codex"): Promise<CodexHookTrust> {
     })();
     if (!child) { resolve({ status: "unknown" }); return; }
     const finish = (value: CodexHookTrust) => {
+      // Several failure signals can arrive for one child; only the first decides the answer.
+      /* node:coverage ignore next */
       if (result !== undefined) return;
       result = value;
       child.stdin.end();
