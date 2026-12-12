@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { DEFAULT_RUNS, main, parseRuns, repeatTests } from "../../src/distribution/test-repeat.mts";
 
 const repo = new URL("../../", import.meta.url);
@@ -80,8 +81,8 @@ test("the command line passes with no files, fails by name, and rejects unknown 
 test("the script prints the file and run number when it fails", (t) => {
   const root = tempRoot(t);
   const file = fixture(root, "named.test.mjs");
-  const script = new URL("src/distribution/test-repeat.mts", repo);
-  const result = spawnSync(process.execPath, [script.pathname, "--runs", "3", file], {
+  const script = fileURLToPath(new URL("src/distribution/test-repeat.mts", repo));
+  const result = spawnSync(process.execPath, [script, "--runs", "3", file], {
     encoding: "utf8", env: { ...process.env, FAIL_ON: "3", NODE_TEST_CONTEXT: "" },
   });
   assert.equal(result.status, 1);
@@ -89,7 +90,7 @@ test("the script prints the file and run number when it fails", (t) => {
 });
 
 test("make test-repeat exists and CI repeats only added or changed test files on every OS", () => {
-  const makefile = readFileSync(new URL("Makefile", repo), "utf8");
+  const makefile = readFileSync(new URL("Makefile", repo), "utf8").replaceAll("\r\n", "\n");
   assert.match(makefile, /^test-repeat:.*\n\tnpm run prepare:runtime\n\tnode src\/distribution\/test-repeat\.mts /m);
   const ci = readFileSync(new URL(".github/workflows/ci.yml", repo), "utf8").replaceAll("\r\n", "\n");
   const job = /^  test-repeat:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m.exec(ci)?.[1] ?? "";
