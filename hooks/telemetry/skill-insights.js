@@ -1,6 +1,10 @@
 import { skillNames } from "./contracts.mjs";
 
 const number = new Intl.NumberFormat();
+const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const share = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
+const svgNamespace = "http://www.w3.org/2000/svg";
+const clientNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
 
 /** @param {import("./contracts.mjs").Action[]} actions @param {string} order */
 export function rankedSkills(actions, order) {
@@ -15,6 +19,7 @@ export function rankedSkills(actions, order) {
   return rows.sort((a, b) => b[key] - a[key] || b.calls - a.calls || b.reads - a.reads || a.name.localeCompare(b.name));
 }
 
+
 /** @param {Document} doc @param {string} id */
 function node(doc, id) {
   const result = doc.getElementById(id);
@@ -22,100 +27,156 @@ function node(doc, id) {
   return result;
 }
 
-/** @param {Document} doc @param {string} tag @param {string} value */
-function label(doc, tag, value) {
+/** @param {Document} doc @param {string} tag @param {string} value @param {string} [className] */
+function label(doc, tag, value, className = "") {
   const el = doc.createElement(tag);
   el.textContent = value;
+  if (className) el.className = className;
   return el;
 }
 
 /** @param {number} rate */
 function rateLevel(rate) { return rate >= .8 ? "good" : rate >= .6 ? "warn" : "bad"; }
 
-/**
- * @typedef {{name:string, count:number, text?:string, tip?:string, color?:string,
- *   parts?:{count:number,color:string}[], skill?:string}} Gauge
- */
-
-/** @param {Document} doc @param {string} id @param {Gauge[]} rows
- * @param {(skill:string)=>void} choose @param {number} [max] */
-function gauges(doc, id, rows, choose, max = Math.max(1, ...rows.map(row => row.count))) {
+/** @param {Document} doc @param {string} id @param {{name:string,count:number,text?:string,tip?:string,skill?:string,level?:string}[]} rows
+ * @param {(skill:string)=>void} choose */
+function bars(doc, id, rows, choose) {
   const panel = node(doc, id);
   panel.replaceChildren();
-  if (!rows.length) {
-    const empty = label(doc, "p", "No recorded data.");
-    empty.className = "empty";
-    panel.append(empty);
-  }
+  if (!rows.length) panel.append(label(doc, "p", "No recorded data.", "empty"));
+  const max = Math.max(1, ...rows.map(row => row.count));
   for (const row of rows) {
     const line = doc.createElement("div");
-    line.className = "gauge";
-    const name = label(doc, row.skill ? "button" : "span", row.name);
-    name.className = "gauge-name";
+    line.className = `bar ${row.level ?? ""}`.trim();
+    const name = label(doc, row.skill ? "button" : "span", row.name, "ell");
+    name.title = row.tip ?? row.name;
     if (row.skill) {
       name.setAttribute("type", "button");
+      name.setAttribute("aria-label", row.tip ?? row.name);
       name.addEventListener("click", () => { if (row.skill) choose(row.skill); });
     }
-    const bar = doc.createElement("span");
-    bar.className = "gauge-track";
-    bar.setAttribute("aria-hidden", "true");
-    for (const part of row.parts ?? [{count: row.count, color: row.color ?? "blue"}]) {
-      if (!part.count) continue;
-      const mark = doc.createElement("i");
-      mark.className = part.color;
-      mark.style.width = `${100 * part.count / max}%`;
-      bar.append(mark);
-    }
-    const value = label(doc, "span", row.text ?? number.format(row.count));
-    value.className = "gauge-number";
-    line.dataset.tip = row.tip ?? `${row.name} · ${value.textContent}`;
-    if (!row.skill) {
-      line.tabIndex = 0;
-      line.setAttribute("role", "img");
-      line.setAttribute("aria-label", line.dataset.tip);
-    }
-    if (row.skill) name.setAttribute("aria-label", line.dataset.tip);
-    line.append(name, bar, value);
+    const track = doc.createElement("span");
+    track.className = "trk";
+    track.setAttribute("aria-hidden", "true");
+    const fill = doc.createElement("i");
+    fill.style.width = `${100 * row.count / max}%`;
+    track.append(fill);
+    line.append(name, track, label(doc, "span", row.text ?? number.format(row.count), "n"));
     panel.append(line);
+  }
+}
+
+/** @param {{id:string,count:number}[]} rows */
+function countRows(rows) {
+  return [...rows].sort((a,b) => b.count - a.count || a.id.localeCompare(b.id)).map(row => ({name:row.id,count:row.count}));
+}
+
+/** One row per skill: invocations, routing rate, and who triggered it.
+ * @param {Document} doc @param {import("./contracts.mjs").OverviewResponse} data @param {ReturnType<typeof rankedSkills>} skills @param {(skill:string)=>void} choose */
+function skillTable(doc, data, skills, choose) {
+  const body = node(doc, "skill-rows");
+  body.replaceChildren();
+  if (!skills.length) body.append(label(doc, "p", "No recorded data.", "empty"));
+  const max = Math.max(1, ...skills.map(row => row.calls));
+  for (const row of skills) {
+    const line = doc.createElement("div");
+    line.className = "rw";
+    const name = label(doc, "button", row.name, "ell t-item");
+    name.setAttribute("type", "button");
+    name.title = row.name;
+    name.addEventListener("click", () => choose(row.name));
+    const calls = doc.createElement("div");
+    calls.className = "bar";
+    const callTrack = doc.createElement("span");
+    callTrack.className = "trk";
+    const callFill = doc.createElement("i");
+    callFill.style.width = `${100 * row.calls / max}%`;
+    callFill.className = "c2";
+    callTrack.append(callFill);
+    calls.append(callTrack, label(doc, "span", number.format(row.calls), "n"));
+    const route = data.routing.find(item => item.skill === row.name && item.invocations > 0);
+    const rate = doc.createElement("div");
+    rate.className = "bar";
+    if (route) {
+      const value = route.followed / route.invocations;
+      rate.classList.add(rateLevel(value));
+      const track = doc.createElement("span");
+      track.className = "trk";
+      const fill = doc.createElement("i");
+      fill.style.width = `${100 * value}%`;
+      track.append(fill);
+      rate.title = `${row.name} · ${route.followed} of ${route.invocations} invocations opened a reference`;
+      rate.append(track, label(doc, "span", percentage.format(value), "n"));
+    } else rate.append(doc.createElement("span"), label(doc, "span", "—", "n"));
+    const origin = doc.createElement("div");
+    origin.className = "bar";
+    origin.title = `${row.name} · ${row.manual} typed · ${row.agent} picked by model · ${row.unknown} unknown`;
+    const track = doc.createElement("span");
+    track.className = "trk";
+    for (const [part, className] of /** @type {const} */ ([[row.manual, "t"], [row.agent, "m"], [row.unknown, "u"]])) {
+      const mark = doc.createElement("i");
+      mark.className = className;
+      mark.style.width = `${100 * part / row.calls}%`;
+      track.append(mark);
+    }
+    origin.append(track, label(doc, "span", percentage.format(row.manual / row.calls), "n"));
+    line.append(name, calls, rate, origin);
+    body.append(line);
   }
 }
 
 /** @param {Document} doc @param {import("./contracts.mjs").OverviewResponse} data @param {(skill:string)=>void} choose */
 export function drawSkillInsights(doc, data, choose) {
   const skills = rankedSkills(data.actions, "calls").filter(row => row.calls > 0);
-  gauges(doc, "skill-ranking", skills.map(row => ({name:row.name, skill:row.name, count:row.calls})), choose);
-  const routes = data.routing.filter(row => row.invocations > 0).sort((a, b) => a.followed / a.invocations - b.followed / b.invocations || a.skill.localeCompare(b.skill));
-  gauges(doc, "skill-routing", routes.map(({ skill, followed, invocations }) => {
-    const rate = followed / invocations;
-    return { name: skill, skill, count: rate, color: rateLevel(rate), text: percentage.format(rate),
-      tip: `${skill} · ${followed} of ${invocations} invocations opened a reference` };
-  }), choose, 1);
-  gauges(doc, "subagent-reads", countRows(data.subagentReads), choose);
-  gauges(doc, "version-counts", countRows(data.versions), choose);
-  gauges(doc, "trigger-counts", skills.map(row => ({
-    name: row.name, skill: row.name, count: 1,
-    parts: [{count: row.manual / row.calls, color:"blue"}, {count:row.agent / row.calls, color:"teal"}, {count: row.unknown / row.calls, color:"unknown"}],
-    text: `${percentage.format(row.manual / row.calls)} typed`,
-    tip: `${row.name} · ${row.manual} typed · ${row.agent} picked by model · ${row.unknown} unknown`,
-  })), choose, 1);
+  skillTable(doc, data, skills, choose);
+  bars(doc, "subagent-reads", countRows(data.subagentReads), choose);
+  bars(doc, "version-counts", countRows(data.versions), choose);
   node(doc, "read-count").textContent = `${number.format(data.references.reduce((total,row) => total + row.count, 0))} reference reads`;
-  const total = data.routing.reduce((sum,row) => sum + row.invocations, 0);
-  const followed = data.routing.reduce((sum,row) => sum + row.followed, 0);
-  const rate = total ? followed / total : 0;
-  node(doc, "routing-rate").textContent = total ? percentage.format(rate) : "—";
-  node(doc, "routing-count").textContent = total ? `${number.format(followed)} of ${number.format(total)} opened a reference` : "No tracked invocations";
-  const level = node(doc, "routing-level");
-  level.hidden = !total;
-  level.className = "badge " + rateLevel(rate);
-  level.textContent = rate >= .8 ? "OK" : rate >= .6 ? "Review" : "Low";
-  node(doc, "session-breakdown").textContent = Object.entries(data.sessionHosts)
-    .filter(([,count]) => count > 0)
-    .map(([client,count]) => `${clientNames[/** @type {import("./contracts.mjs").Host} */ (client)]} ${number.format(count)}`).join(" · ");
+  const { followed, total } = routingTotals(data);
+  node(doc, "routing-rate").textContent = total ? percentage.format(followed / total) : "—";
+  node(doc, "routing-count").textContent = total ? `${number.format(followed)} of ${number.format(total)} tracked invocations` : "No tracked invocations";
+  const hostCounts = Object.entries(data.sessionHosts).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]);
+  const sessionTotal = hostCounts.reduce((sum, [, count]) => sum + count, 0);
+  const [top] = hostCounts;
+  const breakdown = node(doc, "session-breakdown");
+  breakdown.textContent = !top ? "No sessions in this view" : hostCounts.length === 1
+    ? `All in ${clientNames[/** @type {import("./contracts.mjs").Host} */ (top[0])]}`
+    : `${share.format(top[1] / sessionTotal)} of them in ${clientNames[/** @type {import("./contracts.mjs").Host} */ (top[0])]}`;
+  breakdown.title = hostCounts.map(([client, count]) => `${clientNames[/** @type {import("./contracts.mjs").Host} */ (client)]} ${number.format(count)}`).join(" · ");
 }
 
-/** @param {{id:string,count:number}[]} rows */
-function countRows(rows) {
-  return [...rows].sort((a,b) => b.count - a.count || a.id.localeCompare(b.id)).map(row => ({name:row.id,count:row.count}));
+/** @param {import("./contracts.mjs").OverviewResponse} data */
+function routingTotals(data) {
+  return { total: data.routing.reduce((sum,row) => sum + row.invocations, 0), followed: data.routing.reduce((sum,row) => sum + row.followed, 0) };
+}
+
+/** Change badges compare with the previous period of equal length. No previous data, no badge.
+ * @param {Document} doc @param {import("./contracts.mjs").OverviewResponse} data @param {import("./contracts.mjs").OverviewResponse|undefined} previous */
+export function drawDeltas(doc, data, previous) {
+  /** @param {string} id @param {string|undefined} text @param {number} sign */
+  const badge = (id, text, sign) => {
+    const el = node(doc, id);
+    el.hidden = text === undefined;
+    el.textContent = text ?? "";
+    el.className = `delta ${sign > 0 ? "up" : sign < 0 ? "down" : ""}`.trim();
+  };
+  /** @param {number} now @param {number} before @returns {[string|undefined, number]} */
+  const change = (now, before) => {
+    if (!before) return [undefined, 0];
+    const value = (now - before) / before;
+    return [`${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(Math.round(value * 100))}%`, Math.sign(value)];
+  };
+  const sessions = (/** @type {import("./contracts.mjs").OverviewResponse} */ item) => Object.values(item.sessionHosts).reduce((sum, count) => sum + count, 0);
+  if (!previous) { for (const id of ["sessions-delta", "skills-delta", "routing-delta"]) badge(id, undefined, 0); return; }
+  badge("sessions-delta", ...change(sessions(data), sessions(previous)));
+  badge("skills-delta", ...change(data.counts.skills, previous.counts.skills));
+  const now = routingTotals(data);
+  const before = routingTotals(previous);
+  if (!now.total || !before.total) badge("routing-delta", undefined, 0);
+  else {
+    const points = 100 * (now.followed / now.total - before.followed / before.total);
+    badge("routing-delta", `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(Math.round(points * 10) / 10)} pt`, Math.sign(points));
+  }
 }
 
 /** @typedef {"name"|"skill"|"count"} ReferenceSort */
@@ -127,25 +188,18 @@ export function drawReferences(doc, references, key, direction) {
     return { count: row.count, skill: row.id.slice(0, slash), name: row.id.slice(slash + 1) };
   });
   rows.sort((a,b) => direction * (key === "count" ? a.count - b.count : a[key].localeCompare(b[key])) || a.name.localeCompare(b.name));
-  const max = Math.max(1, ...rows.map(r => r.count));
   for (const column of ["name", "skill", "count"]) {
     node(doc, `ref-${column}-heading`).setAttribute("aria-sort", column === key ? direction < 0 ? "descending" : "ascending" : "none");
   }
-  node(doc, "ref-summary").textContent = `${rows.filter(row => row.count > 0).length} of ${rows.length} read`;
+  node(doc, "ref-summary").textContent = `${rows.filter(row => row.count > 0).length} of ${rows.length} references read`;
   node(doc, "reference-rows").replaceChildren(...rows.map(item => {
-    const row = doc.createElement("tr");
-    const reference = label(doc, "td", item.name);
-    reference.className = "reference-name";
-    const count = doc.createElement("td");
-    count.className = "reference-count";
-    const bar = doc.createElement("span");
-    bar.className = "reference-bar";
-    bar.setAttribute("aria-hidden", "true");
-    const mark = doc.createElement("i");
-    mark.style.width = `${100 * item.count / max}%`;
-    bar.append(mark);
-    count.append(bar, label(doc, "span", number.format(item.count)));
-    row.append(reference, label(doc, "td", item.skill), count);
+    const row = doc.createElement("div");
+    row.className = "lrow rrow";
+    const name = label(doc, "span", item.name, "mono ell");
+    name.title = `${item.skill}/${item.name}`;
+    const skill = label(doc, "span", item.skill, "t-detail ell");
+    skill.title = item.skill;
+    row.append(name, skill, label(doc, "span", number.format(item.count), "mono nw"));
     return row;
   }));
 }
@@ -211,8 +265,10 @@ export async function loadEvaluation(doc) {
     }));
     node(doc, "eval-summary").hidden = !skills.length;
     for (const check of [...failed, ...unknown, ...checks.filter(c => c.outcome === "pass")]) {
-      const row = doc.createElement("details");
-      row.append(label(doc, "summary", `${check.outcome} · ${check.coverageId} · ${check.caseId}`), label(doc, "p", `Expected: ${check.expected}. Observed: ${check.observed}.`));
+      const row = doc.createElement("div");
+      row.className = "evrow";
+      row.append(label(doc, "span", `${check.outcome} · ${check.coverageId} · ${check.caseId}`, "t-item"),
+        label(doc, "span", `Expected: ${check.expected}. Observed: ${check.observed}.`, "t-detail"));
       results.append(row);
     }
   } catch (error) {
@@ -222,36 +278,75 @@ export async function loadEvaluation(doc) {
 
 const chartDate = new Intl.DateTimeFormat(undefined, { month: "2-digit", day: "2-digit", timeZone: "UTC" });
 const chartHour = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
-const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
-const svgNamespace = "http://www.w3.org/2000/svg";
-const clientNames = { claude: "Claude Code", cursor: "Cursor", codex: "Codex", kiro: "Kiro", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
+const tipDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+let gradients = 0;
 
 /** @typedef {{name:string, color:string, values:number[]}} GraphSeries */
 
-/** @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling @param {number} height @param {boolean} fill */
-function chartLines(doc, series, ceiling, height, fill) {
+/** Smooth Catmull-Rom curve through the points, in a 0..100 box.
+ * @param {[number, number][]} points */
+function curve(points) {
+  const f = (/** @type {number} */ n) => n.toFixed(2);
+  return points.map(([x, y], i) => {
+    if (!i) return `M${f(x)},${f(y)}`;
+    const [x0, y0] = /** @type {[number, number]} */ (points[i - 1]);
+    const [xa, ya] = points[i - 2] ?? [x0, y0], [xb, yb] = points[i + 1] ?? [x, y], k = .18;
+    const clamp = (/** @type {number} */ v) => Math.min(100, Math.max(0, v));
+    return `C${f(x0 + (x - xa) * k)},${f(clamp(y0 + (y - ya) * k))} ${f(x - (xb - x0) * k)},${f(clamp(y - (yb - y0) * k))} ${f(x)},${f(y)}`;
+  }).join("");
+}
+
+/** @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling @param {boolean} fill */
+function chartLines(doc, series, ceiling, fill) {
   const svg = doc.createElementNS(svgNamespace, "svg");
-  svg.setAttribute("viewBox", `0 0 600 ${height}`);
+  svg.setAttribute("viewBox", "0 0 100 100");
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
-  for (const { values, color } of series) {
-    if (!values.length) continue;
-    const points = values.map((value, i) => [600 * (i + 0.5) / values.length, height - value / ceiling * (height - 4)]);
-    const coordinates = points.map(point => point.join(","));
-    if (points.length === 1) coordinates.push(`306,${points[0]?.[1]}`);
-    const line = doc.createElementNS(svgNamespace, "polyline");
-    line.setAttribute("points", coordinates.join(" "));
-    line.setAttribute("class", `line ${color}`);
-    line.setAttribute("vector-effect", "non-scaling-stroke");
-    if (fill) {
-      const area = doc.createElementNS(svgNamespace, "polygon");
-      area.setAttribute("class", `area ${color}`);
-      area.setAttribute("points", [`${points[0]?.[0]},${height}`, ...coordinates, `${points.at(-1)?.[0]},${height}`].join(" "));
-      svg.append(area);
+  series.forEach(({ values, color }, index) => {
+    if (!values.length) return;
+    const y = (/** @type {number} */ value) => 100 - value / ceiling * 100;
+    // One value draws a flat line across the plot.
+    /** @type {[number, number][]} */
+    const points = values.length === 1 ? [[0, y(values[0] ?? 0)], [100, y(values[0] ?? 0)]] : values.map((value, i) => [i / (values.length - 1) * 100, y(value)]);
+    const path = curve(points);
+    const group = doc.createElementNS(svgNamespace, "g");
+    group.setAttribute("class", color);
+    if (fill && index === 0) {
+      const id = `fade-${++gradients}`;
+      const defs = doc.createElementNS(svgNamespace, "defs");
+      const gradient = doc.createElementNS(svgNamespace, "linearGradient");
+      gradient.setAttribute("id", id);
+      gradient.setAttribute("x1", "0"); gradient.setAttribute("y1", "0"); gradient.setAttribute("x2", "0"); gradient.setAttribute("y2", "1");
+      for (const [offset, className] of /** @type {const} */ ([["0", "grad-top"], [".7", "grad-mid"], ["1", "grad-end"]])) {
+        const stop = doc.createElementNS(svgNamespace, "stop");
+        stop.setAttribute("offset", offset);
+        stop.setAttribute("class", className);
+        gradient.append(stop);
+      }
+      defs.append(gradient);
+      const area = doc.createElementNS(svgNamespace, "path");
+      area.setAttribute("class", "area-g");
+      area.setAttribute("fill", `url(#${id})`);
+      area.setAttribute("d", `${path}L100,100L0,100Z`);
+      group.append(defs, area);
     }
-    svg.append(line);
-  }
+    const line = doc.createElementNS(svgNamespace, "path");
+    line.setAttribute("class", "ln-s");
+    line.setAttribute("d", path);
+    group.append(line);
+    svg.append(group);
+  });
   return svg;
+}
+
+/** @param {Document} doc @param {GraphSeries[]} series @param {number} ceiling */
+function endDots(doc, series, ceiling) {
+  return series.filter(({ values }) => values.length > 1).map(({ values, color }) => {
+    const dot = doc.createElement("i");
+    dot.className = `dot ${color}`;
+    dot.style.top = `${100 - (values.at(-1) ?? 0) / ceiling * 100}%`;
+    return dot;
+  });
 }
 
 /** @param {Document} doc @param {import("./contracts.mjs").OverviewResponse} data @param {string} host
@@ -262,19 +357,21 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   const calls = series.map(point => point.calls);
   const sessions = series.map(point => Object.values(point.hostSessions).reduce((sum, count) => sum + count, 0));
   const rates = series.map(point => point.routeStarts ? point.routed / point.routeStarts : 0);
-  for (const [id, values, color] of /** @type {const} */ ([["calls-spark", calls, "blue"], ["sessions-spark", sessions, "teal"], ["routing-spark", series.some(point => point.routeStarts) ? rates : [], "good"]])) {
-    node(doc, id).replaceChildren(chartLines(doc, [{name:"",color,values}], Math.max(1, ...values), 36, true));
+  for (const [id, values, color] of /** @type {const} */ ([["calls-spark", calls, "c2"], ["sessions-spark", sessions, "c4"], ["routing-spark", series.some(point => point.routeStarts) ? rates : [], "good"]])) {
+    const ceiling = Math.max(1, ...values) * 1.15;
+    const holder = node(doc, id);
+    holder.replaceChildren();
+    if (values.length > 1) holder.append(chartLines(doc, [{ name: "", color, values }], ceiling, true), ...endDots(doc, [{ name: "", color, values }], ceiling));
   }
   const clients = /** @type {(keyof typeof clientNames)[]} */ (Object.keys(clientNames)).filter(name => data.availableClients.includes(name) && (!host || name === host));
-  const all = clients.map(client => ({name: clientNames[client], color: client, values: series.map(point => point.hostSessions[client])}));
+  const all = clients.map(client => ({ name: clientNames[client], color: client, values: series.map(point => point.hostSessions[client]) }));
   const dates = series.map(point => point.at);
   const legend = node(doc, "session-legend");
   legend.replaceChildren();
   const active = new Set(all.map(({ name }) => name));
-  const drawSessions = () => plotTrend(doc, "session-chart", dates, all.filter(item => active.has(item.name)), intervalDays, zoom, false, hourly);
+  const drawSessions = () => plotTrend(doc, "session-chart", dates, all.filter(item => active.has(item.name)), intervalDays, zoom, true, hourly);
   for (const line of all) {
-    const toggle = label(doc, "button", line.name);
-    toggle.className = line.color;
+    const toggle = label(doc, "button", line.name, line.color);
     toggle.setAttribute("type", "button");
     toggle.setAttribute("aria-pressed", "true");
     toggle.addEventListener("click", () => {
@@ -287,7 +384,7 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   }
   drawSessions();
   node(doc, "trend-title").textContent = hourly ? "Skill invocations per hour" : intervalDays === 1 ? "Skill invocations per day" : `Skill invocations per ${intervalDays} days`;
-  plotTrend(doc, "chart", dates, [{name:"Invocations", color:"blue", values:calls}], intervalDays, zoom, true, hourly);
+  plotTrend(doc, "chart", dates, [{ name: "Invocations", color: "c2", values: calls }], intervalDays, zoom, true, hourly);
   node(doc, "chart-details").hidden = !series.some(point => point.calls || point.reads);
   node(doc, "chart-table").replaceChildren(...series.map(({ at, calls, reads }) => {
     const row = doc.createElement("tr");
@@ -303,80 +400,98 @@ function plotTrend(doc, id, dates, lines, intervalDays, zoom, fill = false, hour
   chart.replaceChildren();
   const max = Math.max(0, ...lines.flatMap(line => line.values));
   if (!max) {
-    const empty = label(doc, "p", lines.length ? "No recorded activity." : "Select a client.");
-    empty.className = "empty";
-    chart.append(empty);
+    chart.append(label(doc, "p", lines.length ? "No recorded activity." : "Select a client.", "empty"));
     return;
   }
-  const step = Math.ceil(max / 4);
+  // Round axis steps: 1, 2 or 5 times a power of ten.
+  const rough = max / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, ([1, 2, 5, 10].find(factor => factor * power >= rough) ?? 10) * power);
   const ceiling = step * 4;
-  const plot = doc.createElement("div");
-  plot.className = "adoption-plot";
   const scale = doc.createElement("div");
-  scale.className = "y-axis";
+  scale.className = "y";
   for (let i = 4; i >= 0; i--) scale.append(label(doc, "span", number.format(step * i)));
-  const graph = doc.createElement("div");
-  graph.className = "adoption-graph";
-  const positions = doc.createElement("div");
-  positions.className = "chart-positions";
+  const plot = doc.createElement("div");
+  plot.className = "plot";
+  const count = dates.length;
+  const xAt = (/** @type {number} */ index) => count > 1 ? index / (count - 1) * 100 : 50;
+  const points = doc.createElement("div");
+  points.className = "points";
+  points.style.setProperty("--buckets", String(count));
   const axis = doc.createElement("div");
-  axis.className = "x-axis";
-  axis.style.setProperty("--buckets", String(dates.length));
-  const ticks = new Set(Array.from({length: 7}, (_,i) => Math.round(i * (dates.length - 1) / 6)));
+  axis.className = "x";
+  const ticks = new Set(Array.from({ length: Math.min(7, count) }, (_, i) => count > 1 ? Math.round(i * (count - 1) / (Math.min(7, count) - 1)) : 0));
   const selectRange = (/** @type {number} */ first, /** @type {number} */ last) => {
-    const start = dates[Math.min(first,last)];
-    const end = dates[Math.max(first,last)];
+    const start = dates[Math.min(first, last)];
+    const end = dates[Math.max(first, last)];
     if (start !== undefined && end !== undefined) {
       // Hour buckets belong to one day, so a selection keeps that day.
       if (hourly) zoom(Math.floor(start / 86_400_000) * 86_400_000, Math.floor(end / 86_400_000) * 86_400_000);
       else zoom(start, end + (intervalDays - 1) * 86_400_000);
     }
   };
-  dates.forEach((at,index) => {
-    const date = (hourly ? chartHour : chartDate).format(at);
+  const format = hourly ? chartHour : chartDate;
+  dates.forEach((at, index) => {
+    const date = format.format(at);
     const description = [date + " UTC", ...lines.map(line => `${line.name} ${number.format(line.values[index] ?? 0)}`)].join(" · ");
     const point = doc.createElement("button");
     point.type = "button";
-    point.className = "chart-point";
     point.setAttribute("aria-label", description);
-    point.dataset.tip = description;
-    point.addEventListener("click", event => { if (event.detail === 0) selectRange(index,index); });
-    positions.append(point);
+    point.addEventListener("click", event => { if (event.detail === 0) selectRange(index, index); });
+    points.append(point);
     if (ticks.has(index)) {
       const tick = label(doc, "span", date);
-      tick.style.gridColumn = String(index + 1);
+      tick.style.left = `${xAt(index)}%`;
       axis.append(tick);
     }
   });
+  const crosshair = doc.createElement("span");
+  crosshair.className = "xh";
+  crosshair.hidden = true;
+  const tooltip = doc.createElement("span");
+  tooltip.className = "tip";
+  tooltip.hidden = true;
   const brush = doc.createElement("div");
-  brush.className = "chart-brush";
+  brush.className = "brush";
   brush.hidden = true;
-  let start = -1;
-  const bucketAt = (/** @type {PointerEvent} */ event) => {
-    const { left,width } = graph.getBoundingClientRect();
-    return Math.max(0, Math.min(dates.length - 1, Math.floor((event.clientX - left) / width * dates.length)));
+  const indexAt = (/** @type {PointerEvent} */ event) => {
+    const { left, width } = plot.getBoundingClientRect();
+    return Math.max(0, Math.min(count - 1, Math.round((event.clientX - left) / width * (count - 1))));
   };
-  graph.addEventListener("pointerdown", event => {
+  let start = -1;
+  plot.addEventListener("pointerdown", event => {
     if (event.button !== 0 || event.pointerType === "touch") return;
-    start = bucketAt(event);
-    graph.setPointerCapture(event.pointerId);
+    start = indexAt(event);
+    plot.setPointerCapture(event.pointerId);
   });
-  graph.addEventListener("pointermove", event => {
-    if (start < 0) return;
-    const at = bucketAt(event);
-    brush.hidden = false;
-    brush.style.left = `${100 * Math.min(start, at) / dates.length}%`;
-    brush.style.width = `${100 * (Math.abs(at - start) + 1) / dates.length}%`;
+  plot.addEventListener("pointermove", event => {
+    const index = indexAt(event);
+    const x = xAt(index);
+    crosshair.hidden = tooltip.hidden = false;
+    crosshair.style.left = `${x}%`;
+    const stamp = new Date(dates[index] ?? 0);
+    const head = label(doc, "b", hourly ? `${tipDate.format(stamp)}, ${chartHour.format(stamp)}` : tipDate.format(stamp));
+    tooltip.replaceChildren(head, ...lines.map(line => {
+      const row = doc.createElement("span");
+      row.className = line.color;
+      row.append(doc.createElement("i"), line.name, label(doc, "em", number.format(line.values[index] ?? 0)));
+      return row;
+    }));
+    tooltip.style.left = `${x}%`;
+    tooltip.classList.toggle("flip", x > 62);
+    if (start >= 0) {
+      brush.hidden = false;
+      brush.style.left = `${xAt(Math.min(start, index))}%`;
+      brush.style.width = `${Math.max(1, xAt(Math.max(start, index)) - xAt(Math.min(start, index)))}%`;
+    }
   });
-  graph.addEventListener("pointerup", event => {
-    if (start >= 0 && start !== bucketAt(event)) selectRange(start,bucketAt(event));
+  plot.addEventListener("pointerleave", () => { crosshair.hidden = tooltip.hidden = true; });
+  plot.addEventListener("pointerup", event => {
+    if (start >= 0 && start !== indexAt(event)) selectRange(start, indexAt(event));
     start = -1;
     brush.hidden = true;
   });
-  graph.addEventListener("pointercancel", () => { start = -1; brush.hidden = true; });
-  const units = label(doc, "span", intervalDays > 1 ? `UTC · ${intervalDays}d` : "UTC");
-  units.className = "chart-unit";
-  graph.append(chartLines(doc, lines, ceiling, 180, fill), positions, brush);
-  plot.append(scale, graph, units, axis);
-  chart.append(plot);
+  plot.addEventListener("pointercancel", () => { start = -1; brush.hidden = true; });
+  plot.append(chartLines(doc, lines, ceiling, fill), ...endDots(doc, lines, ceiling), points, brush, crosshair, tooltip);
+  chart.append(scale, plot, axis);
 }

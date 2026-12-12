@@ -374,8 +374,15 @@ test("the dashboard serves bundled assets and requires a local capability for da
   const startup = await request("/dashboard-start.js");
   assert.equal(startup.status, 200);
   assert.match(startup.headers.get("content-type") ?? "", /^text\/javascript/);
-  for (const file of ["dashboard.css", "dashboard-client.js", "contracts.mjs"]) {
+  for (const file of ["dashboard.css", "dashboard-client.js", "contracts.mjs", "control-sheet.js", "control-icons.js"]) {
     assert.equal((await request(`/${file}`)).status, 200);
+  }
+  assert.match(policy, /(?:^|; )font-src 'self'(?:;|$)/);
+  for (const [path, type] of [["/control-logos/pi-dark.svg", "image/svg+xml"], ["/control-logos/mistral.svg", "image/svg+xml"],
+    ["/fonts/ibm-plex-sans-latin-400-normal.woff2", "font/woff2"]] as const) {
+    const asset = await request(path);
+    assert.equal(asset.status, 200, path);
+    assert.equal(asset.headers.get("content-type"), type);
   }
 
   assert.equal((await fetch(new URL("/api/overview", url))).status, 403);

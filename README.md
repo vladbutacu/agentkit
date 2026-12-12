@@ -6,7 +6,7 @@ Shared skills, instructions, and subagents for coding tools. Agentkit Control is
 
 | Integrations | Analytics |
 | :---: | :---: |
-| [![Integrations showing tool detection, Agentkit versions, and Vault settings](assets/agentkit-control-thumb.png)](assets/agentkit-control.png) | [![Analytics showing sample session trends, skill invocations, and routing rates](assets/agentkit-analytics-thumb.png)](assets/agentkit-analytics.png) |
+| [![Integrations listing each tool with its logo and status, with the Codex details panel open showing a hook trust alert, version, installation method, Vault, repair and remove](assets/agentkit-control-thumb.png)](assets/agentkit-control.png) | [![Analytics Overview with sample data: cards for active sessions, skill invocations and routing rate with change badges and sparklines, and a chart of active sessions per day by client](assets/agentkit-analytics-thumb.png)](assets/agentkit-analytics.png) |
 
 ## Install
 

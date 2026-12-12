@@ -28,21 +28,30 @@ export function startReleaseControls({ request, showReview }) {
     const retry = retryVersion();
     const available = Boolean(retry || release?.latest && release.latest !== release.installed);
     check.disabled = !release?.installed || checking || applying || savingPolicy;
-    review.textContent = retry ? "Retry update" : "Review installation";
+    review.textContent = retry ? "Retry update" : available ? `Review update` : "Review installation";
     review.hidden = !available;
     review.disabled = !available || applying || ["queued", "running"].includes(release?.job?.status);
     policy.disabled = !release?.installed || checking || savingPolicy;
   }
 
+  function setState(kind, text) {
+    const root = byId("control-update-state");
+    root.className = `st ${kind}`;
+    root.lastElementChild.textContent = text;
+    root.firstElementChild.firstElementChild.setAttribute("href", `#i-${{ ok: "check-circle", warn: "alert", info: "sync", none: "dash" }[kind]}`);
+  }
+
   function draw() {
     const { installed, latest, checkedAt, error, releases, job } = release;
     const available = Boolean(latest && latest !== installed);
-    const checkedLabel = checkedAt ? `Last check · ${new Date(checkedAt).toLocaleString()}` : "No release check recorded";
-    show("control-update-checked", checkedLabel);
-    const installedLabel = installed ? `Installed ${installed}` : "Set up Agentkit to check for releases.";
-    show("control-update-versions", retryVersion() ? `${installedLabel} · Update incomplete` :
-      available ? `${installedLabel} · Available ${latest}` :
-      installed && checkedAt && !error && !["queued", "running"].includes(job?.status) ? `${installedLabel} · Up to date` : installedLabel);
+    const busy = ["queued", "running"].includes(job?.status);
+    const checkedLabel = checkedAt ? `Last checked ${new Date(checkedAt).toLocaleString()}` : "No release check recorded";
+    show("control-update-title", `Agentkit ${available ? latest : installed ?? ""}`.trim());
+    show("control-update-versions", `${installed ? `Installed ${installed}` : "Set up Agentkit to check for releases."} · ${checkedLabel}`);
+    if (retryVersion()) setState("warn", "Update incomplete");
+    else if (available) setState("info", "Update available");
+    else if (installed && checkedAt && !error && !busy) setState("ok", "Up to date");
+    else setState("none", installed ? "Not checked" : "Not set up");
     const alert = job?.status === "failed" ? "Agentkit update needs attention" : available ? `Agentkit ${latest} is available` : "";
     byId("control-release-notice").hidden = !alert;
     show("control-release-title", alert);
@@ -50,7 +59,7 @@ export function startReleaseControls({ request, showReview }) {
     const messages = [];
     if (job?.status === "done" && !available) messages.push(job.message || `Agentkit ${job.version} was verified.`);
     if (job?.status === "failed") messages.push(job.message || "The update failed. Review the current installation before retrying.");
-    if (["queued", "running"].includes(job?.status)) messages.push(`Installing Agentkit ${job.version}…`);
+    if (busy) messages.push(`Installing Agentkit ${job.version}…`);
     if (error) messages.push(`Could not check for updates. ${error}`);
     if (messages.length || !applying && !checking) show("control-update-status", messages.join(" "));
     drawButtons();
@@ -66,29 +75,31 @@ export function startReleaseControls({ request, showReview }) {
       for (const entry of releases ?? []) {
         const container = document.createElement("section");
         renderReleaseMarkdown(document, container, entry.markdown);
-        if (releases.length > 1) body.append(text("h3", `Agentkit ${entry.version}`));
+        if (releases.length > 1) body.append(text("h4", `Agentkit ${entry.version}`));
         body.append(...container.childNodes);
       }
       if (!body.hasChildNodes()) body.append(text("p", "No release notes are available."));
     }
     const affected = results.length ? [] : inventory?.tools.filter(tool => tool.enrolled) ?? [];
     const scope = byId("control-update-tools");
-    scope.replaceChildren(...affected.map(tool => {
-      const row = text("div", "");
-      row.className = "control-setting";
-      row.append(text("span", toolLabel(tool.id)));
-      return row;
-    }));
-    if (!affected.length && !results.length) scope.append(text("p", "No managed integrations detected."));
+    const line = (name, detail) => {
+      const item = document.createElement("li");
+      const label = text("span", name);
+      label.className = "ell";
+      label.title = name;
+      const note = text("span", detail);
+      note.className = "t-detail nw";
+      item.append(label, note);
+      return item;
+    };
+    scope.replaceChildren(...affected.map(tool => line(toolLabel(tool.id), `${tool.version?.value ?? "—"}${latest ? ` → ${latest}` : ""}`)));
+    if (!affected.length && !results.length) scope.append(text("li", "No managed integrations detected."));
     for (const result of results) {
-      const row = text("div", "");
-      row.className = "control-setting";
       const details = [result.version ? `Installed ${result.version}` : "Installed version unknown",
         result.observed ? `Last observed ${result.observed}` : "Running version unknown"];
       if (result.state !== "current") details.push(result.state);
       else if (result.observed && result.version !== result.observed) details.push("Reload needed");
-      row.append(text("span", result.name ?? toolLabel(result.id)), text("span", details.join(" · ")));
-      scope.append(row);
+      scope.append(line(result.name ?? toolLabel(result.id), details.join(" · ")));
     }
   }
 

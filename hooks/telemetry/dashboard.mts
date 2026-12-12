@@ -22,13 +22,13 @@ const hour = 3_600_000;
 const idleTimeout = 5 * 60_000;
 const pageSize = 12;
 const timelineSize = 100;
+const controlLogos = ["claude-code", "codex", "codex-dark", "cursor", "freehand", "kilo-code", "kiro", "kiro-crew", "mistral", "opencode", "pi", "pi-dark"] as const;
+const controlFonts = ["ibm-plex-sans-latin-400-normal", "ibm-plex-sans-latin-500-normal", "ibm-plex-sans-latin-600-normal", "ibm-plex-serif-latin-500-normal",
+  "ibm-plex-serif-latin-600-normal", "ibm-plex-mono-latin-400-normal", "ibm-plex-mono-latin-500-normal"] as const;
 const assets = new Map<string, readonly [string, string]>([
   ["/", ["dashboard.html", "text/html; charset=utf-8"]],
   ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
   ["/control.css", ["control.css", "text/css; charset=utf-8"]],
-  ["/control-logos/codex.svg", ["../../assets/logos/codex.svg", "image/svg+xml"]],
-  ["/control-logos/claude-code.svg", ["../../assets/logos/claude-code.svg", "image/svg+xml"]],
-  ["/control-logos/cursor.svg", ["../../assets/logos/cursor.svg", "image/svg+xml"]],
   ["/control-ui.js", ["control-ui.js", "text/javascript; charset=utf-8"]],
   ["/control-setup.js", ["control-setup.js", "text/javascript; charset=utf-8"]],
   ["/control-updates.js", ["control-updates.js", "text/javascript; charset=utf-8"]],
@@ -40,7 +40,11 @@ const assets = new Map<string, readonly [string, string]>([
   ["/session-token.js", ["session-token.js", "text/javascript; charset=utf-8"]],
   ["/dashboard-vault.js", ["dashboard-vault.js", "text/javascript; charset=utf-8"]],
   ["/inventory-view.js", ["inventory-view.js", "text/javascript; charset=utf-8"]],
+  ["/control-sheet.js", ["control-sheet.js", "text/javascript; charset=utf-8"]],
+  ["/control-icons.js", ["control-icons.js", "text/javascript; charset=utf-8"]],
   ["/contracts.mjs", ["contracts.mjs", "text/javascript; charset=utf-8"]],
+  ...controlLogos.map(name => [`/control-logos/${name}.svg`, [`../../assets/logos/${name}.svg`, "image/svg+xml"]] as const),
+  ...controlFonts.map(name => [`/fonts/${name}.woff2`, [`fonts/${name}.woff2`, "font/woff2"]] as const),
 ] as const);
 
 type Filter = { work?: string; skill?: string; host?: Host; since?: number; until?: number; page: number; bucket?: number; band?: number; sevenDayRange: boolean };
@@ -420,7 +424,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Content-Security-Policy",
-      "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+      "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
     if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== origin)) {
       return json(response, 403, { error: "This request must come from the local dashboard." });
     }
