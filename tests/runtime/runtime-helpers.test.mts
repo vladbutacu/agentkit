@@ -4,7 +4,6 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { writeControlRecord } from "../../hooks/runtime/control-record.mts";
-import { proseInstruction } from "../../hooks/runtime/prose-instruction.mts";
 
 const posix = process.platform !== "win32";
 
@@ -242,15 +241,16 @@ for (const [kind, base] of copies) {
     writeFileSync(join(home, ".windsurf"), "a file");
     assert.equal(detectTools(paths, []).has("kilo"), false);
   });
-}
 
-test("the prose rule is the first line under the Prose heading", () => {
+test(`${kind} the prose rule is the first line under the Prose heading`, async () => {
+  const { proseInstruction } = await load<typeof import("../../hooks/runtime/prose-instruction.mts")>(kind, base, "prose-instruction");
   assert.equal(proseInstruction("# Rules\n\n## Prose\n\n  Write plainly.  \nMore\n"), "Write plainly.");
   assert.equal(proseInstruction("## Prose\r\n\r\nWindows line\r\n"), "Windows line");
   assert.equal(proseInstruction("## Other\n\ntext"), "");
   assert.equal(proseInstruction("## Prose\n\n\n"), "");
   assert.equal(proseInstruction(""), "");
 });
+}
 
 test("Control records replace a file atomically and refuse to replace anything else", (t) => {
   const directory = folder(t);

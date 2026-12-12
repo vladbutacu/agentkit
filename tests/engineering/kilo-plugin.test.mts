@@ -153,3 +153,16 @@ test("recording problems never reach Kilo", async (t) => {
   await call(hooks, "tool.execute.after", hostile, {});
   await call(hooks, "event", { get event(): unknown { throw new Error("hostile getter"); } });
 });
+
+test("floods of sessions and tool calls stay bounded and an empty session id is ignored", async (t) => {
+  sandbox(t);
+  const hooks = await start(parents({}), "/work");
+  await call(hooks, "chat.message", { sessionID: "" }, { parts: [] });
+  for (let index = 0; index < 1005; index++) {
+    await call(hooks, "tool.execute.before", { tool: "read", sessionID: "flood", callID: `c${index}` }, { args: {} });
+  }
+  for (let index = 0; index < 1003; index++) {
+    await call(hooks, "event", { event: { type: "session.created", properties: { info: { id: `many${index}` } } } });
+  }
+  assert.ok(readEvents().length > 0);
+});

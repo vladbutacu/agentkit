@@ -8,15 +8,21 @@ import net, { createConnection, createServer, type Server, type Socket } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
-import {
-  assertDashboardServiceStopped, dashboardInstallationStateDirectory, dashboardServiceDirectory, removeDashboardServiceState,
-  requestServiceOpen, startServiceTransport,
-} from "../../hooks/telemetry/service-transport.mts";
+import type * as Transport from "../../hooks/telemetry/service-transport.mts";
+
+// The authored source and the compiled copy the installer loads are separate files, so both run every check.
+const copies = [
+  ["authored", "../../hooks/telemetry/service-transport.mts"], ["compiled", "../../.typescript-build/hooks/telemetry/service-transport.mjs"],
+] as const;
 
 const posix = process.platform !== "win32";
 const skipWindows = posix ? false : "Unix sockets, modes and ownership do not exist on Windows";
 const launch = (port: number) => `http://127.0.0.1:${port}/#launch-${"a".repeat(64)}`;
 const challengeLine = (challenge = "c".repeat(64)) => `${JSON.stringify({ challenge })}\n`;
+
+for (const [label, specifier] of copies) {
+const { assertDashboardServiceStopped, dashboardInstallationStateDirectory, dashboardServiceDirectory, removeDashboardServiceState, requestServiceOpen, startServiceTransport } =
+  await import(specifier) as typeof Transport;
 
 function folder(t: TestContext, name = "agentkit transport ") {
   const directory = mkdtempSync(join(tmpdir(), name));
@@ -110,7 +116,7 @@ async function fakeService(t: TestContext, onConnection: (socket: Socket, key: B
   return { directory, key };
 }
 
-test("default folders follow the state home, and Windows keeps the service under local app data", () => {
+test(`${label}: default folders follow the state home, and Windows keeps the service under local app data`, () => {
   assert.equal(dashboardInstallationStateDirectory({ XDG_STATE_HOME: "/x/state" }), join(resolve("/x/state"), "agentkit"));
   assert.match(dashboardInstallationStateDirectory({}), /agentkit$/);
   if (posix) assert.equal(dashboardServiceDirectory({ XDG_STATE_HOME: "/x/state" }), join(resolve("/x/state"), "agentkit", "dashboard-service"));
@@ -124,7 +130,7 @@ test("default folders follow the state home, and Windows keeps the service under
   } finally { Object.defineProperty(process, "platform", platform); }
 });
 
-test("the transport answers only a client that proves it holds the key", async (t) => {
+test(`${label}: the transport answers only a client that proves it holds the key`, async (t) => {
   let opened = 0;
   const { connect, key } = await transport(t, async () => { opened++; return launch(1); });
   const good = await connect();
@@ -149,7 +155,7 @@ test("the transport answers only a client that proves it holds the key", async (
   }
 });
 
-test("the transport drops a client that sends an oversized line or whose launch fails", async (t) => {
+test(`${label}: the transport drops a client that sends an oversized line or whose launch fails`, async (t) => {
   let fail = false;
   const { connect, key } = await transport(t, async () => { if (fail) throw new Error("no"); return launch(1); });
   const large = await connect();
@@ -164,18 +170,18 @@ test("the transport drops a client that sends an oversized line or whose launch 
   await failingClosed;
 });
 
-test("a client that never answers is dropped after the timeout", { timeout: 20_000 }, async (t) => {
+test(`${label}: a client that never answers is dropped after the timeout`, { timeout: 20_000 }, async (t) => {
   const { connect } = await transport(t);
   const { socket } = await connect();
   await closed(socket);
 });
 
-test("a second transport for the same folder is refused while the first one lives", async (t) => {
+test(`${label}: a second transport for the same folder is refused while the first one lives`, async (t) => {
   const { directory } = await transport(t);
   await assert.rejects(startServiceTransport({ stateDirectory: directory, openDashboard: async () => launch(1) }), /already running/);
 });
 
-test("a folder that is not private to this user is refused", { skip: skipWindows }, async (t) => {
+test(`${label}: a folder that is not private to this user is refused`, { skip: skipWindows }, async (t) => {
   const root = folder(t);
   const real = join(root, "real");
   mkdirSync(real);
@@ -185,7 +191,7 @@ test("a folder that is not private to this user is refused", { skip: skipWindows
   await assert.rejects(startServiceTransport({ stateDirectory: join(root, "file"), openDashboard: async () => launch(1) }));
 });
 
-test("a damaged or foreign key file stops the transport", { skip: skipWindows }, async (t) => {
+test(`${label}: a damaged or foreign key file stops the transport`, { skip: skipWindows }, async (t) => {
   const short = privateFolder(t);
   writeFileSync(join(short, "dashboard-service.key"), randomBytes(8));
   await assert.rejects(startServiceTransport({ stateDirectory: short, openDashboard: async () => launch(1) }), /invalid/);
@@ -195,7 +201,7 @@ test("a damaged or foreign key file stops the transport", { skip: skipWindows },
   await assert.rejects(startServiceTransport({ stateDirectory: linked, openDashboard: async () => launch(1) }), /invalid/);
 });
 
-test("a key that appears while the transport creates one is reused, and other write errors surface", { skip: skipWindows }, async (t) => {
+test(`${label}: a key that appears while the transport creates one is reused, and other write errors surface`, { skip: skipWindows }, async (t) => {
   const open = fsPromises.open;
   const plant = (path: string, bytes: Buffer) => {
     t.mock.restoreAll();
@@ -231,7 +237,7 @@ test("a key that appears while the transport creates one is reused, and other wr
   syncBuiltinESMExports();
 });
 
-test("a stale socket left by a crashed service is replaced, and anything else on the endpoint is refused", { skip: skipWindows }, async (t) => {
+test(`${label}: a stale socket left by a crashed service is replaced, and anything else on the endpoint is refused`, { skip: skipWindows }, async (t) => {
   const stale = privateFolder(t);
   await staleSocket(endpointOf(stale));
   const service = await startServiceTransport({ stateDirectory: stale, openDashboard: async () => launch(1) });
@@ -252,7 +258,7 @@ test("a stale socket left by a crashed service is replaced, and anything else on
   } finally { await shut(guarded); }
 });
 
-test("recovery stops when the socket is replaced between the check and the removal", { skip: skipWindows }, async (t) => {
+test(`${label}: recovery stops when the socket is replaced between the check and the removal`, { skip: skipWindows }, async (t) => {
   const directory = privateFolder(t);
   const endpoint = endpointOf(directory);
   await staleSocket(endpoint);
@@ -269,7 +275,7 @@ test("recovery stops when the socket is replaced between the check and the remov
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
-test("closing removes only the record and endpoint this instance published", { skip: skipWindows }, async (t) => {
+test(`${label}: closing removes only the record and endpoint this instance published`, { skip: skipWindows }, async (t) => {
   const first = privateFolder(t);
   const service = await startServiceTransport({ stateDirectory: first, openDashboard: async () => launch(1) });
   await service.publish(1);
@@ -306,7 +312,7 @@ test("closing removes only the record and endpoint this instance published", { s
   await assert.rejects(fsPromises.lstat(endpointOf(third)), { code: "ENOENT" });
 });
 
-test("requesting a launch fails closed on missing, damaged or foreign service state", async (t) => {
+test(`${label}: requesting a launch fails closed on missing, damaged or foreign service state`, async (t) => {
   await assert.rejects(requestServiceOpen(folder(t)));
   const short = privateFolder(t);
   writeFileSync(join(short, "dashboard-service.key"), randomBytes(8));
@@ -322,7 +328,7 @@ test("requesting a launch fails closed on missing, damaged or foreign service st
   await assert.rejects(requestServiceOpen(empty));
 });
 
-test("requesting a launch rejects every malformed answer from the service", async (t) => {
+test(`${label}: requesting a launch rejects every malformed answer from the service`, async (t) => {
   const afterProof = (reply: (socket: Socket, key: Buffer) => string | undefined) => (socket: Socket, key: Buffer) => {
     socket.write(challengeLine());
     lines(socket, () => { const text = reply(socket, key); if (text !== undefined) socket.write(text); });
@@ -349,19 +355,19 @@ test("requesting a launch rejects every malformed answer from the service", asyn
   }
 });
 
-test("a service that never answers makes the request give up", { timeout: 20_000 }, async (t) => {
+test(`${label}: a service that never answers makes the request give up`, { timeout: 20_000 }, async (t) => {
   const { directory } = await fakeService(t, () => undefined);
   await assert.rejects(requestServiceOpen(directory), /unavailable/);
 });
 
-test("a recorded endpoint nobody listens on is unavailable", { skip: skipWindows }, async (t) => {
+test(`${label}: a recorded endpoint nobody listens on is unavailable`, { skip: skipWindows }, async (t) => {
   const directory = privateFolder(t);
   writeFileSync(join(directory, "dashboard-service.key"), randomBytes(32));
   writeFileSync(join(directory, "dashboard-service.json"), JSON.stringify({ pid: 1, port: 7, instance: "i".repeat(32), endpoint: endpointOf(directory) }));
   await assert.rejects(requestServiceOpen(directory), /unavailable/);
 });
 
-test("a long state path puts the endpoint in the shared temporary folder", { skip: skipWindows }, async (t) => {
+test(`${label}: a long state path puts the endpoint in the shared temporary folder`, { skip: skipWindows }, async (t) => {
   const directory = join(folder(t), "a".repeat(60), "b".repeat(60));
   mkdirSync(directory, { recursive: true });
   chmodSync(directory, 0o700);
@@ -373,7 +379,7 @@ test("a long state path puts the endpoint in the shared temporary folder", { ski
   await service.close();
 });
 
-test("stopped checks accept an absent or idle service and refuse anything alive or unverifiable", { skip: skipWindows }, async (t) => {
+test(`${label}: stopped checks accept an absent or idle service and refuse anything alive or unverifiable`, { skip: skipWindows }, async (t) => {
   await assertDashboardServiceStopped(join(folder(t), "absent"));
   const idle = privateFolder(t);
   await assertDashboardServiceStopped(idle);
@@ -395,7 +401,7 @@ test("stopped checks accept an absent or idle service and refuse anything alive 
   finally { await shut(guarded); }
 });
 
-test("stopped checks read the ownership record before trusting it", { skip: skipWindows }, async (t) => {
+test(`${label}: stopped checks read the ownership record before trusting it`, { skip: skipWindows }, async (t) => {
   const record = { pid: 99999999, port: 7, instance: "a".repeat(32) };
   const write = (directory: string, value: unknown) => writeFileSync(join(directory, "dashboard-service.json"), JSON.stringify(value));
   const invalid: Array<Record<string, unknown>> = [{ ...record, pid: 0 }, { ...record, pid: 1.5 }, { ...record, port: 0 }, { ...record, port: 70_000 },
@@ -416,7 +422,7 @@ test("stopped checks read the ownership record before trusting it", { skip: skip
   await assert.rejects(assertDashboardServiceStopped(broken), SyntaxError);
 });
 
-test("removing service state deletes only what the service owns", { skip: skipWindows }, async (t) => {
+test(`${label}: removing service state deletes only what the service owns`, { skip: skipWindows }, async (t) => {
   await removeDashboardServiceState(join(folder(t), "absent"));
   const file = join(folder(t), "file");
   writeFileSync(file, "");
@@ -444,14 +450,14 @@ test("removing service state deletes only what the service owns", { skip: skipWi
   await assert.rejects(removeDashboardServiceState(live.directory), /still running/);
 });
 
-test("a file on the endpoint stops removal instead of being deleted", { skip: skipWindows }, async (t) => {
+test(`${label}: a file on the endpoint stops removal instead of being deleted`, { skip: skipWindows }, async (t) => {
   const directory = privateFolder(t);
   writeFileSync(endpointOf(directory), "not a socket");
   await assert.rejects(removeDashboardServiceState(directory));
   assert.equal(await fsPromises.readFile(endpointOf(directory), "utf8"), "not a socket");
 });
 
-test("a broken record or an oversized remembered-browser file stops removal", { skip: skipWindows }, async (t) => {
+test(`${label}: a broken record or an oversized remembered-browser file stops removal`, { skip: skipWindows }, async (t) => {
   const brokenRecord = privateFolder(t);
   writeFileSync(join(brokenRecord, "dashboard-service.json"), "{nope");
   await assert.rejects(removeDashboardServiceState(brokenRecord));
@@ -460,20 +466,20 @@ test("a broken record or an oversized remembered-browser file stops removal", { 
   await assert.rejects(removeDashboardServiceState(bigTrust), /invalid/);
 });
 
-test("closing a transport twice reports the second close", async (t) => {
+test(`${label}: closing a transport twice reports the second close`, async (t) => {
   const { service } = await transport(t);
   await service.close();
   await assert.rejects(service.close());
 });
 
-test("state paths that cannot be inspected stop the checks instead of reading as absent", { skip: skipWindows }, async (t) => {
+test(`${label}: state paths that cannot be inspected stop the checks instead of reading as absent`, { skip: skipWindows }, async (t) => {
   const file = join(folder(t), "file");
   writeFileSync(file, "");
   await assert.rejects(assertDashboardServiceStopped(join(file, "inside")), { code: "ENOTDIR" });
   await assert.rejects(removeDashboardServiceState(join(file, "inside")), { code: "ENOTDIR" });
 });
 
-test("removal stops on a key or remembered-browser file that is not a regular file", { skip: skipWindows }, async (t) => {
+test(`${label}: removal stops on a key or remembered-browser file that is not a regular file`, { skip: skipWindows }, async (t) => {
   const key = privateFolder(t);
   writeFileSync(join(key, "real"), randomBytes(32));
   symlinkSync(join(key, "real"), join(key, "dashboard-service.key"));
@@ -484,7 +490,7 @@ test("removal stops on a key or remembered-browser file that is not a regular fi
   await assert.rejects(removeDashboardServiceState(trust), /invalid/);
 });
 
-test("removal stops on a read error that appears after the stopped check passed", { skip: skipWindows }, async (t) => {
+test(`${label}: removal stops on a read error that appears after the stopped check passed`, { skip: skipWindows }, async (t) => {
   const lstat = fsPromises.lstat;
   const failNth = async (nth: number, target: string, run: () => Promise<unknown>) => {
     let seen = 0;
@@ -505,7 +511,7 @@ test("removal stops on a read error that appears after the stopped check passed"
   });
 });
 
-test("an endpoint that vanishes during recovery is reported, not retried", { skip: skipWindows }, async (t) => {
+test(`${label}: an endpoint that vanishes during recovery is reported, not retried`, { skip: skipWindows }, async (t) => {
   const directory = privateFolder(t);
   const endpoint = endpointOf(directory);
   await staleSocket(endpoint);
@@ -520,7 +526,7 @@ test("an endpoint that vanishes during recovery is reported, not retried", { ski
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
-test("a service that neither accepts nor refuses a probe reads as unverifiable", { skip: skipWindows }, async (t) => {
+test(`${label}: a service that neither accepts nor refuses a probe reads as unverifiable`, { skip: skipWindows }, async (t) => {
   const directory = privateFolder(t);
   const sockets: Array<{ destroy: () => void; once: () => void }> = [];
   t.mock.method(net, "createConnection", () => {
@@ -534,7 +540,7 @@ test("a service that neither accepts nor refuses a probe reads as unverifiable",
   assert.equal(sockets.length, 1);
 });
 
-test("a probe error without a code reads as unverifiable", { skip: skipWindows }, async (t) => {
+test(`${label}: a probe error without a code reads as unverifiable`, { skip: skipWindows }, async (t) => {
   const directory = privateFolder(t);
   t.mock.method(net, "createConnection", () => {
     const fake = new EventEmitter();
@@ -545,3 +551,15 @@ test("a probe error without a code reads as unverifiable", { skip: skipWindows }
   try { await assert.rejects(assertDashboardServiceStopped(directory), /could not be verified/); }
   finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
+
+
+test(`${label}: a service recorded for another platform is not trusted`, { skip: skipWindows }, async (t) => {
+  const directory = privateFolder(t);
+  writeFileSync(join(directory, "dashboard-service.key"), randomBytes(32));
+  writeFileSync(join(directory, "dashboard-service.json"), JSON.stringify({ pid: 1, port: 7, instance: "i".repeat(32), endpoint: endpointOf(directory) }));
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try { await assert.rejects(requestServiceOpen(directory), /unavailable/); }
+  finally { Object.defineProperty(process, "platform", platform); }
+});
+}

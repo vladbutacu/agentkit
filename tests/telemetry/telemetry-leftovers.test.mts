@@ -46,7 +46,14 @@ lines.on("line", (line) => {
   chmodSync(late, 0o755);
   assert.deepEqual(await readCodexHookTrust(late), { status: "trusted", total: 1 });
   const closed = join(directory, "closed");
-  writeFileSync(closed, "#!/usr/bin/env node\nprocess.stdin.destroy();\nsetTimeout(() => process.exit(0), 300);\n", { mode: 0o755 });
+  writeFileSync(closed, `#!/usr/bin/env node
+const lines = require("node:readline").createInterface({ input: process.stdin });
+lines.once("line", (line) => {
+  require("node:fs").closeSync(0);
+  console.log(JSON.stringify({ id: JSON.parse(line).id, result: {} }));
+  setTimeout(() => process.exit(0), 300);
+});
+`, { mode: 0o755 });
   chmodSync(closed, 0o755);
   assert.deepEqual(await readCodexHookTrust(closed), { status: "unknown" });
 });
@@ -140,6 +147,15 @@ test("a service that fails to publish and fails to close its transport still rep
   t.mock.method(fsPromises, "rm", async (...args: Parameters<typeof rm>) => {
     if (String(args[0]).endsWith(".sock")) throw Object.assign(new Error("cannot remove"), { code: "EACCES" });
     return rm(...args);
+  });
+  // The listener unlinks its own path on close; report the path as still present so the transport tries to remove it too.
+  const stat = fsPromises.stat;
+  const remembered = new Map<string, Awaited<ReturnType<typeof stat>>>();
+  t.mock.method(fsPromises, "stat", async (...args: Parameters<typeof stat>) => {
+    if (!String(args[0]).endsWith(".sock")) return stat(...args);
+    const key = String(args[0]);
+    if (!remembered.has(key)) remembered.set(key, await stat(...args));
+    return remembered.get(key)!;
   });
   syncBuiltinESMExports();
   try { await assert.rejects(startDashboardService(join(directory, "service"), 0, directory), /cannot publish/); }

@@ -147,7 +147,7 @@ function shellWords(segment) {
             words.push(single);
             continue;
         }
-        const word = (double ?? bare ?? "").replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
+        const word = (double ?? bare).replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
         for (const item of bare === undefined ? [word] : expandBraces(word)) {
             words.push(/[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
         }

@@ -168,6 +168,8 @@ export async function startServiceTransport({ stateDirectory, openDashboard }: {
     server.once("error", reject);
     server.listen(endpoint, () => { server.off("error", reject); resolveListen(); });
   }).catch(async error => {
+    // A named pipe on Windows cannot be probed for staleness; only the Unix-socket recovery below applies elsewhere.
+    /* node:coverage ignore next */
     if (process.platform === "win32" || (error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw new Error("Dashboard service is already running.");
     const info = await stat(endpoint).catch(() => undefined);
     if (!info?.isSocket()) throw new Error("Dashboard service endpoint is already in use.");
@@ -183,6 +185,8 @@ export async function startServiceTransport({ stateDirectory, openDashboard }: {
     });
   });
   if (process.platform !== "win32") await chmod(endpoint, 0o600);
+  // A named pipe on Windows has no file to compare when closing.
+  /* node:coverage ignore next */
   const endpointInfo = process.platform === "win32" ? undefined : await stat(endpoint);
   const metadataPath = join(directory, recordName);
   const instance = randomBytes(16).toString("hex");

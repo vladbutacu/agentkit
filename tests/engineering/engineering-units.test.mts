@@ -112,6 +112,25 @@ test("a mode that cannot be saved or read reports the real failure", { skip: !po
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
+test("a publish failure that is not an Error is still described", { skip: !posix && "uses POSIX paths" }, async (t) => {
+  sandbox(t);
+  const rename = fsPromises.rename;
+  const rm = fsPromises.rm;
+  t.mock.method(fsPromises, "rename", async (...args: Parameters<typeof rename>) => {
+    if (String(args[0]).includes(".agentkit-mode-")) throw "plain text failure";
+    return rename(...args);
+  });
+  t.mock.method(fsPromises, "rm", async (...args: Parameters<typeof rm>) => {
+    if (String(args[0]).includes(".agentkit-mode-")) throw "plain cleanup failure";
+    return rm(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(engineeringContext("claude", { session_id: "plain", prompt: "/engineering-mode lite" }, "UserPromptSubmit", shared, rules),
+      (error) => error instanceof AggregateError && /plain text failure.*plain cleanup failure/.test(error.message));
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+});
+
 const feed = (...chunks: string[]) => Readable.from(chunks);
 
 test("the engineering hook answers each host in its own shape and never fails the session", async (t) => {

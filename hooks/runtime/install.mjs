@@ -372,8 +372,6 @@ function splitCommand(command, windows = process.platform === "win32") {
   let started = false;
   for (let index = 0; index < command.length; index++) {
     const character = command[index];
-    if (character === void 0)
-      break;
     if (character === "\\" && !windows && quote !== "'") {
       const next = command[++index];
       if (next === void 0)

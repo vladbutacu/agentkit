@@ -66,6 +66,16 @@ test("OpenCode events become sessions, turns, tools, skills and subagents withou
     at("session.deleted", 1016, { sessionID: child }),
     at("session.archived", 1017, { sessionID: s }),
     at("session.unknown", 1018, { sessionID: s }),
+    at("session.skill.activated", 1019, { sessionID: s, name: "design" }),
+    { type: "session.created", created: 1020, data: { sessionID: "noid-parent" } },
+    { type: "session.created", created: 1021, data: { sessionID: "noid-child", parentID: "noid-parent" } },
+    { type: "session.execution.started", data: { sessionID: "noid-parent" } },
+    { type: "session.execution.started", created: 5, data: { sessionID: "noid-parent" } },
+    at("session.execution.succeeded", 1022, { sessionID: "noid-child" }),
+    at("session.execution.failed", 1023, { sessionID: "noid-child" }),
+    at("session.created", 1024, { sessionID: "gone-child", parentID: "noid-parent" }),
+    at("session.deleted", 1025, { sessionID: "gone-child" }),
+    { get type(): string { throw new Error("hostile getter"); }, data: { sessionID: s } },
     null, 5, { type: "session.created" }, { type: "session.created", data: {} }, { type: 5, data: { sessionID: s } },
   ]);
   const seen = kinds(readEvents());
