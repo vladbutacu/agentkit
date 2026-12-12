@@ -65,7 +65,8 @@ export function startReleaseControls({ request, showReview }) {
     drawButtons();
     policy.value = release.policy;
     byId("release-changes").hidden = !available;
-    const results = !available || job?.version === latest ? job?.results ?? [] : [];
+    // Tools included describes an update in progress or one that failed; current versions live on Integrations.
+    const results = (busy || job?.status === "failed") && (!available || job?.version === latest) ? job?.results ?? [] : [];
     byId("control-update-scope").hidden = !available && !results.length;
     const nextNotes = JSON.stringify(releases ?? []);
     if (notesKey !== nextNotes) {

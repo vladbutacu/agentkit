@@ -389,6 +389,9 @@ export function* iterateEvents(filters = {}, stateDirectory) {
             }
             if (!isTelemetryTimestamp(row.at))
                 continue;
+            // A newer Agentkit may record hosts or kinds this build does not know yet; skip them so its Analytics keeps working.
+            if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))
+                continue;
             if (!includes(hosts, row.host) || typeof row.session !== "string" || !includes(kinds, row.kind)) {
                 throw new Error("Invalid telemetry event row in database");
             }

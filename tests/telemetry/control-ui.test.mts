@@ -317,3 +317,10 @@ test("the bucket still filling is drawn as a dashed tail without fill or end dot
   assert.match(insights, /· so far/);
   assert.match(css, /\.ln-s\.partial\{stroke-dasharray:/);
 });
+
+test("Tools included lists update results only while an update runs or after it fails", () => {
+  // A finished update's frozen results disagreed with Integrations, which shows the live versions.
+  const updates = read("hooks/telemetry/control-updates.js");
+  assert.match(updates, /const results = \(busy \|\| job\?\.status === "failed"\) && \(!available \|\| job\?\.version === latest\) \? job\?\.results \?\? \[\] : \[\];/);
+  assert.match(updates, /byId\("control-update-scope"\)\.hidden = !available && !results\.length;/);
+});

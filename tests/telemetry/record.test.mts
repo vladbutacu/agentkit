@@ -69,13 +69,16 @@ test("telemetry reads reject a redirected store directory", (t) => {
   assert.throws(() => readEvents({}, redirected), /unsafe telemetry state permissions/);
 });
 
-test("telemetry reads reject enum values outside the event contract", (t) => {
+test("telemetry reads skip hosts and kinds a newer Agentkit recorded, and keep the rows they know", (t) => {
   const stateDirectory = directory(t);
-  writeEvents([{ host: "codex", session: "one", kind: "tool", at: 1 }], stateDirectory);
+  writeEvents([{ host: "codex", session: "one", kind: "tool", at: 1 }, { host: "codex", session: "two", kind: "tool", at: 2 },
+    { host: "codex", session: "three", kind: "tool", at: 3 }], stateDirectory);
   const db = new DatabaseSync(join(stateDirectory, "telemetry.sqlite"));
-  db.prepare("UPDATE events SET kind = 'unknown'").run();
+  db.prepare("UPDATE events SET kind = 'future-kind' WHERE session = 'one'").run();
+  db.prepare("UPDATE events SET host = 'future-host' WHERE session = 'two'").run();
   db.close();
-  assert.throws(() => readEvents({}, stateDirectory), /Invalid telemetry event row/);
+  // An older build must keep reading the rows it understands after a newer adapter wrote others.
+  assert.deepEqual(readEvents({}, stateDirectory).map(event => event.session), ["three"]);
 });
 
 test("telemetry validates every write batch before opening the store", (t) => {
