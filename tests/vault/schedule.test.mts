@@ -5,17 +5,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { InstallPaths } from "../../src/installer/paths.mjs";
-import type { DreamSelection } from "../../src/installer/choices.mjs";
-const compiled = new URL("../../.typescript-build/src/installer/", import.meta.url);
-const { InstallerFiles, readJson } = await import(new URL("files.mjs", compiled).href) as
-  typeof import("../../src/installer/files.mjs");
-const { syncVaultSchedule } = await import(new URL("schedule.mjs", compiled).href) as
-  typeof import("../../src/installer/schedule.mjs");
-const { syncUpdateSchedule, updateScheduleEnabled } = await import(new URL("updates/schedule.mjs", compiled).href) as
-  typeof import("../../src/installer/updates/schedule.mjs");
-const { removeVaultHooks } = await import(new URL("vault-wiring.mjs", compiled).href) as
-  typeof import("../../src/installer/vault-wiring.mjs");
+import { InstallerFiles, readJson } from "../../src/installer/files.mts";
+import { syncVaultSchedule } from "../../src/installer/schedule.mts";
+import { syncUpdateSchedule, updateScheduleEnabled } from "../../src/installer/updates/schedule.mts";
+import { removeVaultHooks } from "../../src/installer/vault-wiring.mts";
+import type { InstallPaths } from "../../src/installer/paths.mts";
+import type { DreamSelection } from "../../src/installer/choices.mts";
 
 function fixture(t: TestContext, dryRun = false) {
   const home = mkdtempSync(join(tmpdir(), "agentkit schedule & "));

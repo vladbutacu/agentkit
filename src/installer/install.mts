@@ -13,7 +13,7 @@ import { applyDeliveryPreferences, cleanDelivery, installedDeliveryTools, legacy
 import { checkout, installDesloppify, reconcileNativePlugin } from "./dependencies.mts";
 import { legacyLauncherReferenced, syncCodexHooks } from "./engineering-wiring.mts";
 import { InstallerFiles, present, readJson, readText, resolved, skills, within } from "./files.mts";
-import { errorText } from "../../hooks/runtime/value.mts";
+import { errorText, isRecord } from "../../hooks/runtime/value.mts";
 import {
   formerRules, instructionFiles, legacyPythonLauncher, localNotes, rulesPath,
 } from "./host-settings.mts";
@@ -60,6 +60,9 @@ const options = {
   "dream-command": { type: "string" },
 } as const;
 
+/** One field of a value that may not be an object. */
+const entry = (value: unknown, key: string): unknown => isRecord(value) ? value[key] : undefined;
+
 function rejectActionFlags(action: string, flags: readonly (readonly [string, unknown])[]): void {
   const invalid = flags.find(([, value]) => value !== undefined && value !== false);
   if (invalid) throw new Error(`${action} does not accept ${invalid[0]}`);
@@ -98,7 +101,7 @@ async function install(
   const manifest = loadManifest(paths);
   let instructions = instructionFiles(paths, selected);
   const tty = process.stdin.isTTY && !writer.dryRun ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
-  const prompt = tty ? (question: string) => tty.question(question) : undefined;
+  const prompt = tty?.question.bind(tty);
   const choices = await (async () => {
     try {
       const defaults = answers.scoped ? "core" : answers.refreshNative && !prompt ? "saved" : undefined;
@@ -149,11 +152,11 @@ async function install(
   for (const [name, item] of active) {
     if (item.feature) {
       Object.assign(features, skills(join(paths.repo, item.feature)));
-      if (name !== "obsidian" || vaultProfiles.crew) crewRoots.push(join(paths.repo, item.feature));
+      if (vaultProfiles.crew) crewRoots.push(join(paths.repo, item.feature));
     }
-    if (item.skills || item.opencode || (item.cli && !answers.scoped)) {
+    if (item.repository && (item.skills || item.opencode || (item.cli && !answers.scoped))) {
       const source = checkout(writer, {
-        name, repository: item.repository ?? "", ref: item.ref ?? "HEAD", target: join(paths.data, "plugins", name),
+        name, repository: item.repository, ref: item.ref ?? "HEAD", target: join(paths.data, "plugins", name),
         replaceStaleCache: true, receiptKey: name,
       });
       sources[name] = source;
@@ -276,10 +279,8 @@ function uninstall(paths: InstallPaths, writer: InstallerFiles): void {
 
 function removeTool(paths: InstallPaths, writer: InstallerFiles, tool: Tool): void {
   assertVaultToolRemovalSafe(paths, tool);
-  const savedDelivery = readJson(join(paths.state, "delivery.json")).resolved;
-  const delivery = savedDelivery !== null && typeof savedDelivery === "object" && !Array.isArray(savedDelivery)
-    ? savedDelivery as Record<string, unknown> : {};
-  if ((tool === "kiro-cli" && delivery["kiro-ide"]) || (tool === "kiro-ide" && delivery["kiro-cli"])) {
+  const delivery = readJson(join(paths.state, "delivery.json")).resolved;
+  if ((tool === "kiro-cli" && entry(delivery, "kiro-ide")) || (tool === "kiro-ide" && entry(delivery, "kiro-cli"))) {
     throw new Error("Kiro CLI and Kiro IDE share Agentkit's skill root. Remove both together through setup.");
   }
   const savedProfiles = readJson(join(paths.state, "vault-profiles.json")).tools;
@@ -337,18 +338,15 @@ async function applyInstallerChoice(paths: InstallPaths, choice: InstallerChoice
     const writer = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
     removeTool(paths, writer, choice.tool as Tool);
     const enrolled = installedDeliveryTools(paths).includes(choice.tool as Tool);
-    const crewRoots = readJson(join(paths.tools.crew, "config.json")).skills;
-    const crewPaths = crewRoots && typeof crewRoots === "object" && !Array.isArray(crewRoots) &&
-      Array.isArray((crewRoots as Record<string, unknown>).extra_paths)
-      ? (crewRoots as { extra_paths: unknown[] }).extra_paths : [];
+    const extraPaths = entry(readJson(join(paths.tools.crew, "config.json")).skills, "extra_paths");
+    const crewPaths = Array.isArray(extraPaths) ? extraPaths : [];
     const crewStillManaged = crewPaths.some((path) => typeof path === "string" &&
       [paths.repo, join(paths.data, "plugins")].some((root) => within(resolved(path), resolved(root))));
     return { verified: !enrolled && (choice.tool !== "crew" || !crewStillManaged), changed: true };
   }
   const writer = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
   const previousDelivery = readJson(join(paths.state, "delivery.json"));
-  const currentResolved = previousDelivery.resolved && typeof previousDelivery.resolved === "object"
-    ? (previousDelivery.resolved as Record<string, unknown>)[choice.tool] : undefined;
+  const currentResolved = entry(previousDelivery.resolved, choice.tool);
   const strictNative = choice.action === "delivery" && choice.value === "native" || choice.action === "repair" && currentResolved === "plugin";
   await install(paths, writer, new Set([choice.tool]), {
     refreshNative: true, mode: "keep", delivery: choice.action === "delivery" ? choice.value : undefined,
@@ -356,8 +354,7 @@ async function applyInstallerChoice(paths: InstallPaths, choice: InstallerChoice
   });
   writer.writeStateJson("installation.json", { repo: resolved(paths.repo) });
   const receipt = readJson(join(paths.state, "delivery.json"));
-  const resolvedDelivery = receipt.resolved && typeof receipt.resolved === "object"
-    ? (receipt.resolved as Record<string, unknown>)[choice.tool] : undefined;
+  const resolvedDelivery = entry(receipt.resolved, choice.tool);
   const verified = receipt.complete !== false && ["plugin", "links"].includes(String(resolvedDelivery)) &&
     (!choice.value || (choice.value === "links" ? resolvedDelivery === "links" : resolvedDelivery === "plugin"));
   return { verified, changed: true };

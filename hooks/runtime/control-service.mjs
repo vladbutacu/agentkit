@@ -69,6 +69,52 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+var maxErrorDepth = 4;
+var maxErrorEntries = 8;
+var maxErrorMessageLength = 500;
+function safeErrorMessage(message) {
+  const redacted = message.replace(/\b(https?:\/\/)[^/\s@]+@/gi, "$1[redacted]@").replace(/([?&](?:access_token|token|password|passwd|secret|key)=)[^&\s]+/gi, "$1[redacted]").replace(/((?:^|\s)(?:access_token|token|password|passwd|secret|authorization)=)[^\s&]+/gi, "$1[redacted]");
+  return redacted.length > maxErrorMessageLength ? `${redacted.slice(0, maxErrorMessageLength)}\u2026` : redacted;
+}
+function errorText(error) {
+  const lines = [];
+  const seen = /* @__PURE__ */ new Set();
+  let entries = 0;
+  let omitted = false;
+  const visit = (value, depth, label) => {
+    if (entries >= maxErrorEntries) {
+      omitted = true;
+      return;
+    }
+    entries++;
+    if (!(value instanceof Error)) {
+      const message = typeof value === "string" ? value : "Unknown error";
+      lines.push(`${"  ".repeat(depth)}${label}${safeErrorMessage(message)}`);
+      return;
+    }
+    if (seen.has(value)) {
+      lines.push(`${"  ".repeat(depth)}${label}Repeated error omitted.`);
+      return;
+    }
+    seen.add(value);
+    lines.push(`${"  ".repeat(depth)}${label}${safeErrorMessage(value.message)}`);
+    if (depth >= maxErrorDepth - 1) {
+      if (value instanceof AggregateError && value.errors.length || value.cause !== void 0)
+        omitted = true;
+      return;
+    }
+    if (value instanceof AggregateError) {
+      for (const nested of value.errors)
+        visit(nested, depth + 1, "Related failure: ");
+    }
+    if (value.cause !== void 0)
+      visit(value.cause, depth + 1, "Caused by: ");
+  };
+  visit(error, 0, "");
+  if (omitted)
+    lines.push("Additional error details omitted.");
+  return lines.join("\n");
+}
 function throwCombinedCleanupError(operationError, cleanupError, context) {
   throw new AggregateError([operationError, cleanupError], `Operation and cleanup failed at ${context}`);
 }
@@ -474,7 +520,7 @@ function runStatus(command, args) {
     timeout: 6e5,
     windowsHide: true
   });
-  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  const diagnostic = result.error ? `spawn error ${String(result.error.code)}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 
@@ -1368,32 +1414,34 @@ async function runControlServiceCli(argv, paths, platform = process.platform, co
   }
   return controlServiceAction(action, paths, platform, command, runtime);
 }
+async function runControlServiceMain(argv, paths, platform = process.platform, command) {
+  if (argv[0] === "--maintenance") {
+    const request = parseMaintenanceArgs(argv.slice(1), paths, platform);
+    try {
+      await maintainControlService(request.action, request.paths, platform, command);
+    } finally {
+      if (request.task)
+        deleteMaintenanceTask(request.task, command);
+    }
+    return void 0;
+  }
+  const result = await runControlServiceCli(argv, paths, platform, command);
+  return result === void 0 ? void 0 : `${JSON.stringify(result)}
+`;
+}
 var entry = fileURLToPath(import.meta.url);
 if (import.meta.main) {
   try {
-    const root = resolve7(dirname4(entry), "..", "..");
-    const argv = process.argv.slice(2);
-    const paths = installPaths(root);
-    if (argv[0] === "--maintenance") {
-      const request = parseMaintenanceArgs(argv.slice(1), paths);
-      try {
-        await maintainControlService(request.action, request.paths);
-      } finally {
-        if (request.task)
-          deleteMaintenanceTask(request.task);
-      }
-    } else {
-      const result = await runControlServiceCli(argv, paths);
-      if (result !== void 0)
-        process.stdout.write(`${JSON.stringify(result)}
-`);
-    }
+    const output = await runControlServiceMain(process.argv.slice(2), installPaths(resolve7(dirname4(entry), "..", "..")));
+    if (output !== void 0)
+      process.stdout.write(output);
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}
+    process.stderr.write(`${errorText(error)}
 `);
     process.exitCode = 1;
   }
 }
 export {
-  runControlServiceCli
+  runControlServiceCli,
+  runControlServiceMain
 };

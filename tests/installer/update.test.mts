@@ -149,7 +149,7 @@ process.exitCode = process.env.AGENTKIT_TEST_UPDATE_FAIL === "true" ? 7 : 0;
     } catch (error) { console.error(errorText(error)); process.exitCode = 1; }`,
     repo, kit.state,
   ];
-  const builtPaths = new URL("../../.typescript-build/src/installer/paths.mjs", import.meta.url).href;
+  const builtPaths = new URL("../../src/installer/paths.mts", import.meta.url).href;
   const manualArgs = [...args];
   manualArgs[2] = `import { installPaths, profileEnvironment } from ${JSON.stringify(builtPaths)}; ` +
     manualArgs[2]!.replace("automatic: true", "automatic: false, profiles: profileEnvironment(installPaths(process.argv[1]))");
