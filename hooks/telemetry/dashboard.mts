@@ -395,9 +395,9 @@ function json<T>(response: ServerResponse, status: number, value: T) {
   response.end(JSON.stringify(value));
 }
 
-export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust }: {
+export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust, serviceOperations }: {
   stateDirectory?: string; installationStateDirectory?: string; rememberedBrowserDirectory?: string; background?: boolean; persistent?: boolean; preferredPort?: number; idleTimeoutMs?: number; now?: () => number;
-  codexHookTrust?: () => Promise<CodexHookTrust>;
+  codexHookTrust?: () => Promise<CodexHookTrust>; serviceOperations?: Parameters<typeof controlSettingsRoute>[6];
 } = {}) {
   const catalog = referenceCatalog();
   const sessions = createDashboardSessions(persistent, rememberedBrowserDirectory, now);
@@ -429,7 +429,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
       return json(response, 403, { error: "This request must come from the local dashboard." });
     }
 
-    const location = new URL(request.url ?? "/", origin);
+    const location = new URL(request.url!, origin);
     const path = location.pathname;
     const get = request.method === "GET";
     const asset = get ? assets.get(path) : undefined;
@@ -447,7 +447,7 @@ export async function startDashboard({ stateDirectory, installationStateDirector
     const control = await controlRoute(request, path, origin, readRequestBody, installationStateDirectory);
     if (control) return json(response, control.status, control.body);
     const settings = await controlSettingsRoute(request, path, origin, readRequestBody, installationStateDirectory,
-      run => { response.once("finish", run); });
+      run => { response.once("finish", run); }, serviceOperations);
     if (settings) return json(response, settings.status, settings.body);
     const release = await controlReleaseRoute(request, path, origin, readRequestBody, installationStateDirectory);
     if (release) {
@@ -513,13 +513,15 @@ export async function startDashboard({ stateDirectory, installationStateDirector
       resolve();
     });
   }).catch(async error => {
-    if (!persistent || (error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
+    if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", () => { server.off("error", reject); resolve(); });
     });
   });
   const address = server.address();
+  // A TCP listener always reports an address object; the check narrows the type.
+  /* node:coverage ignore next */
   if (!address || typeof address === "string") throw new Error("Dashboard could not bind to loopback.");
   host = `127.0.0.1:${address.port}`;
   origin = `http://${host}`;
@@ -726,7 +728,7 @@ export async function main(args: readonly string[] = process.argv.slice(2), hasI
   }
 }
 
-if (import.meta.main) {
+export async function run(): Promise<void> {
   try {
     await main();
   } catch (error) {
@@ -734,3 +736,7 @@ if (import.meta.main) {
     process.exitCode = 1;
   }
 }
+
+// Runs only when this file is started as a script; `run` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
+if (import.meta.main) await run();

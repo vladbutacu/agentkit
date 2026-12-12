@@ -416,4 +416,6 @@ export async function main(args: readonly string[] = process.argv, source: Sourc
   }
 }
 
+// Runs only when this file is started as a script; `main` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
 if (import.meta.main) await main();
