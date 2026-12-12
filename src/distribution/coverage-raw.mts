@@ -30,7 +30,7 @@ export function repositoryPath(url: string, root: string): string | undefined {
   const inside = relative(root, path);
   if (!inside || inside.startsWith("..") || isAbsolute(inside)) return undefined;
   const posix = inside.split(sep).join("/");
-  if (posix.split("/").includes("node_modules") || posix.startsWith("tests/") || posix.startsWith(".typescript-build/tests/")) {
+  if (posix.split("/").includes("node_modules") || posix.startsWith("tests/") || posix.startsWith(".typescript-build/")) {
     return undefined;
   }
   return posix;
@@ -97,4 +97,38 @@ export function mergePortable(inputs: readonly string[], root: string, target: s
     }
   }
   return written;
+}
+
+export interface BrowserScriptCoverage {
+  url: string;
+  scriptId: string;
+  source?: string;
+  functions: unknown[];
+}
+
+/**
+ * Turns Chromium's coverage of the page scripts Control serves from hooks/telemetry into
+ * portable names. A script whose source differs from the file in `telemetry` is skipped,
+ * since its offsets would not match the file the merge reads.
+ */
+export function portableBrowserCoverage(entries: readonly BrowserScriptCoverage[], telemetry: string): ScriptCoverage[] {
+  const result: ScriptCoverage[] = [];
+  for (const entry of entries) {
+    let name: string;
+    try {
+      name = new URL(entry.url).pathname.slice(1);
+    } catch {
+      continue;
+    }
+    if (!/^[a-z0-9-]+\.js$/.test(name)) continue;
+    let source: string;
+    try {
+      source = readFileSync(join(telemetry, name), "utf8");
+    } catch {
+      continue;
+    }
+    if (entry.source !== undefined && entry.source !== source) continue;
+    result.push({ scriptId: entry.scriptId, url: `${PORTABLE_SCHEME}hooks/telemetry/${name}`, functions: entry.functions });
+  }
+  return result;
 }

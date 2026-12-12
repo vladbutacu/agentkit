@@ -7,10 +7,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergePortable, savePortable } from "./coverage-raw.mts";
 
-// Tests load some modules as authored files and some as the compiled copies in
-// .typescript-build, so both count. Source maps are not used: Node merges a
-// mapped copy with a direct load of the same file in a run-dependent order,
-// which made the totals move by two points between identical runs.
+// Only authored files count. Two tests also run the compiled copies in
+// .typescript-build to prove the build matches; those copies are not counted.
+// Source maps are not used: Node merges a mapped copy with a direct load of the
+// same file in a run-dependent order, which made totals drift between runs.
 const AUTHORED = [
   "src/**/*.mts",
   "hooks/**/*.mts",
@@ -19,14 +19,11 @@ const AUTHORED = [
   "skills/**/scripts/**/*.mts",
 ] as const;
 
-export const COVERAGE_INCLUDE = [
-  ...AUTHORED,
-  ...AUTHORED.map((pattern) => `.typescript-build/${pattern.replace(/\.mts$/, ".mjs")}`),
-] as const;
+export const COVERAGE_INCLUDE = AUTHORED;
 
 export const COVERAGE_EXCLUDE = [
   "tests/**",
-  ".typescript-build/tests/**",
+  ".typescript-build/**",
   "**/*.test.mts",
   "**/node_modules/**",
 ] as const;
@@ -103,8 +100,10 @@ export function runCoverage(
   if (coverageDirectory) env.NODE_V8_COVERAGE = coverageDirectory;
   else delete env.NODE_V8_COVERAGE;
   const result = spawnSync(process.execPath, coverageArgs(thresholds, files), { cwd: root, env, stdio, encoding: "utf8" });
+  /* node:coverage ignore next 2 */ // Spawning the running Node binary fails only if the OS refuses a process or a signal ends it.
   if (result.error) throw result.error;
-  return { status: result.status ?? 1, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
+  if (result.status === null) throw new Error(`the test run ended on ${result.signal}`);
+  return { status: result.status, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
 
 /**
@@ -143,14 +142,10 @@ export function runMergedCoverage(
 
 /** Fails when the working tree lowers a threshold from the base branch's file. */
 export function checkRatchet(root: string, baseRef: string, env: NodeJS.ProcessEnv = process.env): string[] {
-  const listed = spawnSync("git", ["ls-tree", "--name-only", baseRef, "--", "coverage-thresholds.json"], { cwd: root, encoding: "utf8", env });
-  if (listed.status !== 0) {
-    throw new Error(`cannot read coverage-thresholds.json at ${baseRef}: ${listed.stderr.trim()}`);
-  }
-  // The pull request that adds the file has nothing to compare with.
-  if (listed.stdout.trim() === "") return [];
   const base = spawnSync("git", ["show", `${baseRef}:coverage-thresholds.json`], { cwd: root, encoding: "utf8", env });
   if (base.status !== 0) {
+    // The pull request that adds the file has nothing to compare with.
+    if (/does not exist in|exists on disk, but not in/.test(base.stderr)) return [];
     throw new Error(`cannot read coverage-thresholds.json at ${baseRef}: ${base.stderr.trim()}`);
   }
   const text = readFileSync(join(root, "coverage-thresholds.json"), "utf8");
@@ -162,13 +157,17 @@ export function checkRatchet(root: string, baseRef: string, env: NodeJS.ProcessE
   return lowered;
 }
 
-function main(argv: readonly string[]): number {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export function main(
+  argv: readonly string[],
+  root = join(dirname(fileURLToPath(import.meta.url)), "..", ".."),
+  stdio: "inherit" | "pipe" = "inherit",
+  env: NodeJS.ProcessEnv = process.env,
+): number {
   const ratchet = argv.indexOf("--ratchet");
   if (ratchet !== -1) {
     const baseRef = argv[ratchet + 1];
     if (!baseRef) throw new Error("--ratchet needs a base ref, such as origin/main");
-    const lowered = checkRatchet(root, baseRef);
+    const lowered = checkRatchet(root, baseRef, env);
     for (const line of lowered) console.error(line);
     if (lowered.length === 0) console.log(`Coverage thresholds do not fall below ${baseRef}.`);
     return lowered.length === 0 ? 0 : 1;
@@ -178,17 +177,17 @@ function main(argv: readonly string[]): number {
   const text = readFileSync(join(root, "coverage-thresholds.json"), "utf8");
   if (argv.includes("--merge")) {
     if (files.length === 0) throw new Error("--merge needs the folders that hold portable coverage files");
-    return runMergedCoverage(root, files, measureOnly ? undefined : readMergedThresholds(text)).status;
+    return runMergedCoverage(root, files, measureOnly ? undefined : readMergedThresholds(text), stdio).status;
   }
   const thresholds = measureOnly ? undefined : readThresholds(text);
   const tests = files.length ? files : [TEST_FILES];
   // CI saves this run's coverage so a later job can merge every runner.
-  const out = process.env.AGENTKIT_COVERAGE_OUT;
-  if (!out) return runCoverage(root, thresholds, tests).status;
+  const out = env.AGENTKIT_COVERAGE_OUT;
+  if (!out) return runCoverage(root, thresholds, tests, stdio).status;
   const raw = mkdtempSync(join(tmpdir(), "agentkit-raw-coverage-"));
   try {
-    const result = runCoverage(root, thresholds, tests, "inherit", raw);
-    const saved = savePortable(raw, root, out, process.env.AGENTKIT_COVERAGE_LABEL ?? "node");
+    const result = runCoverage(root, thresholds, tests, stdio, raw);
+    const saved = savePortable(raw, root, out, env.AGENTKIT_COVERAGE_LABEL ?? "node");
     console.log(`Saved ${saved} portable coverage files.`);
     return result.status;
   } finally {
@@ -196,6 +195,7 @@ function main(argv: readonly string[]): number {
   }
 }
 
+/* node:coverage ignore next 3 */ // Runs only as the `make test` parent process, which is not itself under coverage.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   process.exitCode = main(process.argv.slice(2));
 }

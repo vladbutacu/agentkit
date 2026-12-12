@@ -14,7 +14,7 @@ import { installerFixture, putJson } from "../installer/installer-fixture.mts";
 import { engineeringContext } from "../../hooks/engineering/context.mts";
 
 const { syncKiroHooks } =
-  await import(new URL("../../.typescript-build/src/installer/hosts/kiro/hooks.mjs", import.meta.url).href) as typeof kiroHooksModule;
+  await import(new URL("../../src/installer/hosts/kiro/hooks.mts", import.meta.url).href) as typeof kiroHooksModule;
 
 function fixturePaths(repo: string, home: string) {
   const paths = installPaths(repo);

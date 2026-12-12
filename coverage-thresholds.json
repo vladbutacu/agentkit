@@ -1,5 +1,10 @@
 {
   "lines": 66,
   "branches": 75,
-  "functions": 69
+  "functions": 69,
+  "merged": {
+    "lines": 93,
+    "branches": 98,
+    "functions": 94
+  }
 }

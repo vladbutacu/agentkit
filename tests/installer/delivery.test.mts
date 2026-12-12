@@ -9,7 +9,7 @@ import { installPaths } from "../../src/installer/paths.mts";
 import { assertSuccess, installerFixture, put, putJson, skill } from "./installer-fixture.mts";
 
 const { hasCompletedDelivery, installedDeliveryTools } =
-  await import(new URL("../../.typescript-build/src/installer/delivery.mjs", import.meta.url).href) as typeof deliveryModule;
+  await import(new URL("../../src/installer/delivery.mts", import.meta.url).href) as typeof deliveryModule;
 
 const origin = "https://agentkit.invalid/test/agentkit.git";
 

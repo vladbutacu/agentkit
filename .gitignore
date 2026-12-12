@@ -15,3 +15,5 @@ scorecard.png
 /.typescript-build/
 /test-results/
 /.pw-browsers/
+/.coverage/
+/test-results/
