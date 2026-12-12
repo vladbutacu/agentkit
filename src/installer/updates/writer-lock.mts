@@ -20,12 +20,16 @@ function processRunning(pid: number): boolean {
   }
 }
 
-function removeEmptyLock(path: string): void {
+function removeEmptyLock(path: string, contended = false): void {
   try {
     rmdirSync(path);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+    if (code === "ENOENT" || code === "ENOTEMPTY" || code === "EEXIST") return;
+    // Windows refuses to remove a folder another process is removing or reading. A waiting
+    // writer treats that as "still held" and tries again; only the owner's release must succeed.
+    if (contended && process.platform === "win32" && (code === "EPERM" || code === "EBUSY")) return;
+    throw error;
   }
 }
 
@@ -80,7 +84,7 @@ export function acquireWriterLock(state: string): WriterLock | undefined {
         return !pid || Number(pid) < 1 || processRunning(Number(pid));
       })) return undefined;
       for (const marker of previous) rmSync(join(path, marker), { force: true });
-      removeEmptyLock(path);
+      removeEmptyLock(path, true);
     }
     return undefined;
   }, () => rmSync(candidate, { recursive: true, force: true }));

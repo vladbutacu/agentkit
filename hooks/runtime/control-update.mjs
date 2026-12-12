@@ -1905,13 +1905,16 @@ function processRunning(pid) {
     throw error;
   }
 }
-function removeEmptyLock(path3) {
+function removeEmptyLock(path3, contended = false) {
   try {
     rmdirSync2(path3);
   } catch (error) {
     const code = error.code;
-    if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST")
-      throw error;
+    if (code === "ENOENT" || code === "ENOTEMPTY" || code === "EEXIST")
+      return;
+    if (contended && process.platform === "win32" && (code === "EPERM" || code === "EBUSY"))
+      return;
+    throw error;
   }
 }
 function installerLeasePreload(path3, nonce, owner) {
@@ -1968,7 +1971,7 @@ function acquireWriterLock(state) {
         return void 0;
       for (const marker3 of previous)
         rmSync6(join9(path3, marker3), { force: true });
-      removeEmptyLock(path3);
+      removeEmptyLock(path3, true);
     }
     return void 0;
   }, () => rmSync6(candidate, { recursive: true, force: true }));
