@@ -1,11 +1,15 @@
 .DEFAULT_GOAL := help
-.PHONY: help test test-evals eval-dashboard eval-skills update uninstall
+.PHONY: help test test-repeat test-evals eval-dashboard eval-skills update uninstall
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  %-10s %s\n", $$1, $$2}'
 
 test: ## Type-check Agentkit, verify the runtime build and run the core tests with the coverage gate
 	npm test
+
+test-repeat: ## Run test files repeatedly (FILES="tests/a.test.mts ...", RUNS=20) to expose flaky tests
+	npm run prepare:runtime
+	node src/distribution/test-repeat.mts --runs $(or $(RUNS),20) $(FILES)
 
 tests/evals/node_modules/.package-lock.json: tests/evals/package.json tests/evals/package-lock.json
 	npm --prefix tests/evals ci --ignore-scripts --no-audit --no-fund
