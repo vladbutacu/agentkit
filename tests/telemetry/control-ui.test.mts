@@ -414,4 +414,5 @@ test("a failed Vault change shows its reason when Control has one", async () => 
     "Vault change failed: The selected Vault dream runner is unavailable.");
   assert.equal(failureText("Vault change", { outcome: "partial" }), "Vault change failed · partial.");
   assert.equal(failureText("Change", { outcome: "interrupted" }), "Change failed · interrupted.");
+  assert.equal(failureText("Change", {}), "Change failed.");
 });

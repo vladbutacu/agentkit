@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 // Each ignore hides lines from the 100% gate. Raising this cap is a review decision:
 // prefer a test, or deleting the code, over another ignore.
-const CAP = 32;
+const CAP = 30;
 
 /** Every coverage ignore comment in the counted source, with the reason beside or above it. */
 function ignores(): { at: string; reason: string }[] {
