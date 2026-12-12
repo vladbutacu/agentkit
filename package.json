@@ -25,7 +25,7 @@
     "build:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs --write",
     "prepare:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs",
     "package": "npm run prepare:runtime && node .typescript-build/src/distribution/stage-plugin.mjs",
-    "test": "npm run prepare:runtime && node --test \"tests/!(evals)/**/*.test.mts\""
+    "test": "npm run prepare:runtime && node src/distribution/test-coverage.mts"
   },
   "devDependencies": {
     "@opencode/plugin": "2.4.5",

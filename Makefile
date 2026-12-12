@@ -4,7 +4,7 @@
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  %-10s %s\n", $$1, $$2}'
 
-test: ## Type-check Agentkit, verify the runtime build and run the core tests
+test: ## Type-check Agentkit, verify the runtime build and run the core tests with the coverage gate
 	npm test
 
 tests/evals/node_modules/.package-lock.json: tests/evals/package.json tests/evals/package-lock.json
