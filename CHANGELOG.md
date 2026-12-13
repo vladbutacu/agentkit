@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.3](https://github.com/vladbutacu/agentkit/compare/v0.29.2...v0.29.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* stop a leftover update journal from blocking updates ([#137](https://github.com/vladbutacu/agentkit/issues/137)) ([c7973b3](https://github.com/vladbutacu/agentkit/commit/c7973b3d8a9eaed3df58323138c96850852f2d8d))
+
 ## [0.29.2](https://github.com/vladbutacu/agentkit/compare/v0.29.1...v0.29.2) (2026-12-13)
 
 
