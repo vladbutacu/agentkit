@@ -674,3 +674,47 @@ test("a Codex hook check the server cannot answer leaves no alert", async ({ pag
   await expect(page.locator("#control-hook-notice, #codex-hook-notice")).toBeHidden();
   await expect(page.locator('[data-hook-check]').first()).toHaveText("Check again");
 });
+
+test("the old tools and features addresses open the tool list, and an unknown page opens the default", async ({ page, control }) => {
+  covers("integrations.tool-row");
+  await open(page, control, "view=settings&section=general");
+  // One document throughout: the page is moved with its own history, the way the browser's Back button does.
+  for (const view of ["tools", "features", "nowhere"]) {
+    await page.evaluate((next) => { history.pushState({}, "", `?view=${next}`); window.dispatchEvent(new PopStateEvent("popstate")); }, view);
+    await expect(page.locator("#control-inventory-rows .tr").first()).toBeVisible();
+    await page.evaluate(() => { history.pushState({}, "", "?view=settings&section=general"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    await expect(page.locator("#control-inventory-rows .tr").first()).toBeHidden();
+  }
+});
+
+test("a refusal without a readable reason is reported by its status", async ({ page, control }) => {
+  covers("settings.browser");
+  await open(page, control, "view=settings&section=general");
+  await page.route("**/api/session/remember", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 500, json: { error: 7 } }) : route.continue());
+  await page.locator("#control-remember-browser").click();
+  await expect(page.locator("#control-settings-status")).toHaveText("Request failed (500).");
+});
+
+test("revoking a remembered browser reloads the page into its new session", async ({ page, control }) => {
+  covers("settings.browser");
+  await open(page, control, "view=settings&section=general");
+  const remember = page.locator("#control-remember-browser");
+  await remember.click();
+  await expect(remember).toHaveText("Revoke remembered browser");
+  // The page asks to stay when it is about to be reloaded, so what it recorded stays readable until the test ends.
+  const prompts: string[] = [];
+  page.on("dialog", (dialog) => { prompts.push(dialog.type()); void dialog.dismiss(); });
+  await page.evaluate(() => window.addEventListener("beforeunload", (event) => { event.preventDefault(); event.returnValue = ""; }));
+  await remember.click();
+  await expect.poll(() => prompts).toEqual(["beforeunload"]);
+});
+
+test("moving back to the list closes a tool panel that no longer has a tool", async ({ page, control }) => {
+  covers("integrations.panel");
+  await open(page, control, "view=overview");
+  await row(page, "codex").click();
+  await expect(page.locator("#sheet")).toBeVisible();
+  await page.evaluate(() => { history.pushState({}, "", "?view=overview"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  await expect(page.locator("#sheet")).toBeHidden();
+});
