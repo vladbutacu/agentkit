@@ -126,7 +126,7 @@ test("a manual update to a release without the Node installer falls back to inst
 test("a manual update refreshes the saved hosts and journals itself until the installer succeeds", posix, async (t) => {
   const kit = world(t);
   kit.release("v1.0.0");
-  kit.release("v1.1.0", { [entry]: installer().replace('"refresh-native": { type: "boolean" }', '"refresh-native": { type: "boolean" }') });
+  kit.release("v1.1.0");
   const latest = kit.git(kit.origin, "rev-parse", "HEAD");
   kit.install("v1.0.0");
   kit.setEnv("AGENTKIT_TEST_EXIT", "5");
