@@ -182,14 +182,24 @@ export function runScratchCleanup(args: string[], cwd = process.cwd(), query?: Q
   return { output, failures };
 }
 
-if (import.meta.main) {
+/** The command line: prints the result and returns the exit status (2 for bad usage). */
+export function cli(
+  args: string[],
+  log: (line: string) => void = console.log,
+  error: (line: string) => void = console.error,
+  run: (args: string[]) => CleanupResult = runScratchCleanup,
+): number {
   try {
-    const result = runScratchCleanup(process.argv.slice(2));
-    for (const line of result.output) console.log(line);
-    for (const failure of result.failures) console.error(failure);
-    if (result.failures.length) process.exitCode = 1;
-  } catch (error) {
-    console.error(messageOf(error));
-    process.exitCode = error instanceof UsageError ? 2 : 1;
+    const result = run(args);
+    for (const line of result.output) log(line);
+    for (const failure of result.failures) error(failure);
+    return result.failures.length ? 1 : 0;
+  } catch (failure) {
+    error(messageOf(failure));
+    return failure instanceof UsageError ? 2 : 1;
   }
 }
+
+// Node merges a child process's coverage of this line unreliably; `cli` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
+if (import.meta.main) process.exitCode = cli(process.argv.slice(2));

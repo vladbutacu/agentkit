@@ -8,12 +8,26 @@ import { fileURLToPath } from "node:url";
 import { isolatedGitEnvironment } from "../git-fixture.mts";
 
 const runtime = new URL("../../skills/repo-ops/scripts/scratch-cleanup.mts", import.meta.url);
-const { runScratchCleanup } = await import(runtime.href) as {
+const { cli, runScratchCleanup } = await import(runtime.href) as {
   runScratchCleanup: (args: string[], cwd: string, query: (url: string) => unknown, env?: NodeJS.ProcessEnv) => { output: string[]; failures: string[] };
+  cli: (args: string[], log?: (line: string) => void, error?: (line: string) => void,
+    run?: (args: string[]) => { output: string[]; failures: string[] }) => number;
 };
 const url = (number: number) => `https://github.com/owner/repo/pull/${number}`;
 
+test("the command line prints output and failures and maps them to exit codes", () => {
+  const lines: string[] = [];
+  const keep = (line: string) => { lines.push(line); };
+  assert.equal(cli([], keep, keep, () => ({ output: ["kept"], failures: [] })), 0);
+  assert.equal(cli([], keep, keep, () => ({ output: [], failures: ["broke"] })), 1);
+  assert.equal(cli([], keep, keep, () => { throw new Error("operational"); }), 1);
+  assert.deepEqual(lines, ["kept", "broke", "operational"]);
+});
+
 test("scratch cleanup reports invalid usage with exit status 2", () => {
+  const errors: string[] = [];
+  assert.equal(cli(["invalid"], () => undefined, (line) => errors.push(line)), 2);
+  assert.ok(errors.length > 0);
   const result = spawnSync(process.execPath, [fileURLToPath(runtime), "invalid"], { encoding: "utf8" });
   assert.equal(result.status, 2);
   assert.match(result.stderr, /^Usage:/);
