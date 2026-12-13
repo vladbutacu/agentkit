@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { fakeHome, managedInstall, writeJson } from "./managed-install.mts";
 const posix = process.platform !== "win32";
 
 function scene(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "agentkit inventory edges "));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "agentkit inventory edges "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repo = join(root, "release");
   const state = join(root, "state");
@@ -221,8 +221,8 @@ test("the permanent installation is recognised only from a complete, owned recei
 });
 
 function fakeHomeFolder(t: TestContext) {
-  return mkdtempSync(join(tmpdir(), "agentkit inventory home ")) && (() => {
-    const path = mkdtempSync(join(tmpdir(), "agentkit inventory none "));
+  return mkdtempSync(join(realpathSync(tmpdir()), "agentkit inventory home ")) && (() => {
+    const path = mkdtempSync(join(realpathSync(tmpdir()), "agentkit inventory none "));
     t.after(() => rmSync(path, { recursive: true, force: true }));
     return path;
   })();

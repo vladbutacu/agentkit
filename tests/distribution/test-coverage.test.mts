@@ -45,7 +45,7 @@ test("make test runs the coverage gate, and CI checks the ratchet", () => {
   assert.match(workflow, /AGENTKIT_BROWSER_COVERAGE: \$\{\{ runner\.temp \}\}\/coverage/);
   assert.match(workflow, /needs: \[test, e2e\]/);
   assert.match(workflow, /node src\/distribution\/test-coverage\.mts --merge "\$RUNNER_TEMP\/coverage"/);
-  assert.match(workflow, /--repeat-each=20/);
+  assert.doesNotMatch(workflow, /repeat/, "tests run once");
   assert.match(readFileSync(new URL(".gitattributes", repo), "utf8"), /^\* text=auto eol=lf$/m,
     "Windows checkouts keep LF, so byte offsets match across runners");
 });

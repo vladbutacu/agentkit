@@ -257,6 +257,8 @@ test("OpenCode refuses a JSONC file that has settings of its own", (t) => {
   put(join(w.tools.opencode, "opencode.jsonc"), JSON.stringify({ $schema: "x", theme: "dark" }));
   assert.throws(() => syncOpenCode(w.writer, w.paths, {}), /OpenCode JSONC needs a reviewed structural edit/);
   put(join(w.tools.opencode, "opencode.jsonc"), JSON.stringify({ $schema: "x" }));
+  // The plugin key comes from the settings, so no OpenCode CLI is needed on PATH.
+  put(file, JSON.stringify({ plugin: [] }));
   assert.doesNotThrow(() => syncOpenCode(w.writer, w.paths, {}));
 });
 

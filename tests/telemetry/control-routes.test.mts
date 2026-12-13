@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { chmodSync, mkdtempSync } from "node:fs";
+import { chmodSync, mkdtempSync, realpathSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -60,7 +60,7 @@ test("plans and applies reject malformed bodies before touching the installation
 
 test("Control refuses changes outside a permanent installation", async (t) => {
   managedInstall(t);
-  const empty = join(mkdtempSync(join(tmpdir(), "agentkit no install ")), "state");
+  const empty = join(mkdtempSync(join(realpathSync(tmpdir()), "agentkit no install ")), "state");
   for (const [method, path, body] of [["POST", "/api/plan", { tool: "codex", action: "repair" }],
     ["POST", "/api/apply", { id: missing, revision: "a".repeat(64) }], ["GET", `/api/jobs/${missing}`, undefined]] as const) {
     const reply = await call(empty, method, path, body);

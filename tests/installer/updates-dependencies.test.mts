@@ -467,7 +467,7 @@ fi
 exit 0
 `;
   if (options.python !== false) {
-    for (const name of options.windows ? ["python3.exe"] : ["python3"]) {
+    for (const name of options.windows ? ["python3.EXE"] : ["python3"]) {
       writeFileSync(join(bin, name), python);
       chmodSync(join(bin, name), 0o755);
     }

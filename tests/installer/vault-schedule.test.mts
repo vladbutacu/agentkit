@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -15,7 +15,7 @@ const job: Job = {
 };
 
 function fixture(t: TestContext, binaries: Record<string, unknown> = {}, dryRun = false) {
-  const home = mkdtempSync(join(tmpdir(), "agentkit vault schedule "));
+  const home = mkdtempSync(join(realpathSync(tmpdir()), "agentkit vault schedule "));
   const bin = join(home, "bin");
   const prior = process.env.PATH;
   t.after(() => { process.env.PATH = prior; rmSync(home, { recursive: true, force: true }); });

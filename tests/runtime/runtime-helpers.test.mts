@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -15,7 +15,7 @@ const extension = (kind: string) => kind === "authored" ? ".mts" : ".mjs";
 const load = <T,>(kind: string, base: string, name: string): Promise<T> => import(new URL(`${base}${name}${extension(kind)}`, import.meta.url).href) as Promise<T>;
 
 function folder(t: TestContext, name = "agentkit runtime ") {
-  const path = mkdtempSync(join(tmpdir(), name));
+  const path = mkdtempSync(join(realpathSync(tmpdir()), name));
   t.after(() => rmSync(path, { recursive: true, force: true }));
   return path;
 }
@@ -97,7 +97,7 @@ for (const [kind, base] of copies) {
     assert.equal(executable("tool"), undefined);
     asPlatform(t, "win32");
     writeFileSync(join(bin, "winexe.EXE"), "x", { mode: 0o755 });
-    writeFileSync(join(bin, "script.bat"), "x", { mode: 0o755 });
+    writeFileSync(join(bin, "script.BAT"), "x", { mode: 0o755 });
     withEnv(t, { PATHEXT: undefined });
     assert.equal(executable("winexe", bin), join(bin, "winexe.EXE").replace(/\.EXE$/, ".EXE"));
     withEnv(t, { PATHEXT: ".COM;.CMD" });
@@ -122,8 +122,8 @@ for (const [kind, base] of copies) {
       writeFileSync(join(bin, name), `#!${process.execPath}\nprocess.stdout.write("ran:" + process.argv.slice(2).join(","));\n`, { mode: 0o755 });
       chmodSync(join(bin, name), 0o755);
     };
-    script("viaexe.exe");
-    script("viacmd.cmd");
+    script("viaexe.EXE");
+    script("viacmd.CMD");
     withEnv(t, { PATH: `${bin}${delimiter}${process.env.PATH}`, PATHEXT: ".EXE;.CMD" });
     asPlatform(t, "win32");
     assert.equal(spawnOnHost("viaexe", ["a"], options).stdout, "ran:a");

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
@@ -7,7 +7,7 @@ const homeVariables = ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_STATE_HOME
   "VIBE_HOME", "FREEHAND_HOME", "PI_CODING_AGENT_DIR", "KIRO_HOME"] as const;
 
 /** Points every home-relative setting at a temporary folder for the rest of the test. */
-export function fakeHome(t: TestContext, home = mkdtempSync(join(tmpdir(), "agentkit fake home "))): string {
+export function fakeHome(t: TestContext, home = mkdtempSync(join(realpathSync(tmpdir()), "agentkit fake home "))): string {
   const saved = homeVariables.map((name) => [name, process.env[name]] as const);
   for (const name of homeVariables) delete process.env[name];
   process.env.HOME = home;
