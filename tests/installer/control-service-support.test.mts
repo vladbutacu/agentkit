@@ -34,7 +34,8 @@ function withEnv(t: TestContext, values: Record<string, string | undefined>) {
 function fixture(t: TestContext) {
   withEnv(t, { USERNAME: "AgentkitTest", USERDOMAIN: undefined });
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agentkit control support & ")));
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+  // A detached worker the test starts can still hold the folder for a moment on Windows.
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const paths: InstallPaths = { home, repo: join(home, "Agentkit Release"), config: join(home, "config"),
     state: join(home, "state", "agentkit"), data: join(home, "data", "agentkit"), tools: {} as InstallPaths["tools"] };
   mkdirSync(paths.state, { recursive: true });

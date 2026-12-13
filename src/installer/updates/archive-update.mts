@@ -177,10 +177,13 @@ export async function updateArchive(repo: string, state: string, options: Archiv
   if (overlap(repo) || overlap(previous)) throw new Error("Agentkit archive update state must be outside the installation");
   const journalFile = archiveJournal(state, repo);
   const journal = readJournal(journalFile);
-  if (options.target && journal && journal.version !== options.target) {
+  // Only a journal with its backup beside it marks an update still in progress. A journal
+  // alone is left over from a finished update and is dropped below.
+  if (options.target && journal && stat(previous) && journal.version !== options.target) {
     throw new Error("Finish the pending Agentkit update before selecting another release.");
   }
-  const effectiveTools = journal?.tools ?? (options.tools?.length ? options.tools : undefined);
+  const pendingTools = stat(previous) ? journal?.tools : undefined;
+  const effectiveTools = pendingTools ?? (options.tools?.length ? options.tools : undefined);
   if (effectiveTools?.length && !validToolSelection([...effectiveTools])) {
     throw new Error("Invalid Agentkit archive host selection");
   }
