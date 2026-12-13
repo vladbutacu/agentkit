@@ -2880,7 +2880,7 @@ function readInstallationInventory(options = {}) {
         if (!path3)
           status = "missing";
         else if (feature === "desloppify")
-          status = selected.includes(feature) ? "enabled" : "missing";
+          status = "enabled";
         else if (feature === "obsidian" && id === "crew") {
           const expected = join11(repo, "features", "obsidian");
           status = crewRoots(path3).includes(expected) && existsSync5(join11(expected, "vault", "SKILL.md")) ? "enabled" : "missing";

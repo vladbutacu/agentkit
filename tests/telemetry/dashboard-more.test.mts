@@ -304,3 +304,45 @@ test("a handoff page expires on its own after five minutes", async (t) => {
   t.mock.timers.reset();
   writeJson(join(root, "unused.json"), {});
 });
+
+test("overview counts repeated reference and subagent reads and ignores ones that name no countable skill", async (t) => {
+  const base = { host: "codex", session: "s1" } as const;
+  const { request } = await serve(t, {}, [
+    { ...base, kind: "skill", name: "frontend", at: now - 9 },
+    { ...base, kind: "reference-read", name: "frontend/workflow", at: now - 8 },
+    { ...base, kind: "reference-read", name: "frontend/workflow", at: now - 7 },
+    { ...base, kind: "reference-read", name: "frontend/not-in-catalog", at: now - 7 },
+    { ...base, kind: "subagent-reference", name: "frontend/scout", at: now - 6 },
+    { ...base, kind: "subagent-reference", name: "frontend/scout", at: now - 5 },
+    { ...base, kind: "subagent-reference", name: "audit/other", at: now - 4 },
+    { ...base, kind: "subagent-reference", name: "/nameless", at: now - 3 },
+    { ...base, kind: "subagent-reference", at: now - 2 },
+  ]);
+  const all = await (await request("/api/overview")).json() as { references: Array<{ id: string; count: number }>; subagentReads: Array<{ id: string; count: number }> };
+  assert.deepEqual(all.references.filter(({ count }) => count > 0), [{ id: "frontend/workflow", count: 2 }, { id: "frontend/not-in-catalog", count: 1 }]);
+  assert.deepEqual(all.subagentReads, [{ id: "scout", count: 2 }, { id: "other", count: 1 }]);
+  const filtered = await (await request("/api/overview?skill=frontend")).json() as typeof all;
+  assert.deepEqual(filtered.subagentReads, [{ id: "scout", count: 2 }]);
+});
+
+test("the no-call queue filters by evidence and tallies each review reason", async (t) => {
+  const turn = (session: string) => ({ host: "codex", session, kind: "turn", phase: "end", at: now - 5 }) as const;
+  const read = (session: string, name: string) => ({ host: "codex", session, kind: "skill-access", name, at: now - 4 }) as const;
+  const { request } = await serve(t, {}, [
+    turn("readerA"), read("readerA", "design"), turn("readerB"), read("readerB", "design"), turn("idle"),
+    turn("worked"), { host: "codex", session: "worked", kind: "skill", name: "audit", at: now - 4 },
+  ]);
+  const review = (session: string, body: object) => request(`/api/review?host=codex&session=${session}`, {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await review("readerA", { reason: "skill-expected", skill: "design" })).status, 200);
+  assert.equal((await review("readerB", { reason: "skill-expected", skill: "design" })).status, 200);
+  assert.equal((await review("idle", { reason: "unnecessary", skill: null })).status, 200);
+  const ids = async (query: string) => ((await (await request(`/api/overview?${query}`)).json()) as { sessions: Array<{ session: string }> })
+    .sessions.map(({ session }) => session).sort();
+  assert.deepEqual(await ids("work=no-call"), ["idle", "readerA", "readerB"]);
+  assert.deepEqual(await ids("work=reads-only"), ["readerA", "readerB"]);
+  assert.deepEqual(await ids("work=no-evidence"), ["idle"]);
+  const data = await (await request("/api/overview?work=no-call")).json() as { assessments: { reviewed: number; expected: object; unnecessary: number } };
+  assert.deepEqual(data.assessments, { reviewed: 3, expected: { design: 2 }, unnecessary: 1, unobservable: 0, uncertain: 0 });
+});

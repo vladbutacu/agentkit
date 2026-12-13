@@ -4380,7 +4380,7 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
       throw error;
     });
     if (socketInfo) {
-      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid?.())
+      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid())
         throw new Error("Dashboard service endpoint is not owned by this user.");
       await rm(endpoint, { force: true });
     }
@@ -5395,7 +5395,7 @@ function readInstallationInventory(options2 = {}) {
         if (!path3)
           status = "missing";
         else if (feature === "desloppify")
-          status = selected.includes(feature) ? "enabled" : "missing";
+          status = "enabled";
         else if (feature === "obsidian" && id === "crew") {
           const expected = join25(repo, "features", "obsidian");
           status = crewRoots(path3).includes(expected) && existsSync13(join25(expected, "vault", "SKILL.md")) ? "enabled" : "missing";

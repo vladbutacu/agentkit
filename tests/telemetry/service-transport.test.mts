@@ -578,4 +578,22 @@ test(`${label}: recovery notices an endpoint that disappears between the two che
     await assert.rejects(startServiceTransport({ stateDirectory: directory, openDashboard: async () => launch(1) }), /changed during recovery/);
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
+
+test(`${label}: a socket owned by another user is left alone`, { skip: skipWindows }, async (t) => {
+  const realUid = process.getuid!();
+  let calls = 0;
+  let foreignAt = Infinity;
+  t.mock.method(process as unknown as { getuid: () => number }, "getuid", () => (++calls === foreignAt ? realUid + 1 : realUid));
+  const first = privateFolder(t);
+  const second = privateFolder(t);
+  await staleSocket(endpointOf(first));
+  await staleSocket(endpointOf(second));
+  calls = 0;
+  await removeDashboardServiceState(first);
+  // The ownership check on the socket is the last user-id read of a removal that finds one.
+  foreignAt = calls;
+  calls = 0;
+  await assert.rejects(removeDashboardServiceState(second), /endpoint is not owned/);
+  await fsPromises.stat(endpointOf(second));
+});
 }
