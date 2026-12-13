@@ -124,7 +124,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
       await confirm();
       if (review.open) review.close();
     } catch (error) {
-      show("control-review-status", error instanceof Error ? error.message : "The change failed.");
+      show("control-review-status", error.message);
     } finally { submit.disabled = false; }
   });
 

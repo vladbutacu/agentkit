@@ -164,6 +164,22 @@ test("the hook trust alert counts hooks, marks Codex and re-checks on request", 
   await expect(page.locator("#control-overview-notice")).toHaveText("10 of 11 set up");
 });
 
+test("a tool panel redrawn during a Codex check keeps showing that it is checking", async ({ page, app, probe }) => {
+  covers("integrations.hook-check");
+  probe.trust = { status: "needs-review", total: 3, pending: 2 };
+  await open(page, app);
+  await row(page, "codex").click();
+  await expect(panel(page).locator(".notice")).toContainText("Codex is not running 2 Agentkit hooks");
+  let release!: () => void;
+  probe.gate = new Promise<void>((resolve) => { release = resolve; });
+  await recheck(panel(page).getByRole("button", { name: "Check again" }), probe);
+  // Navigating inside the page draws the panel again while the answer is still on its way.
+  await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  await expect(panel(page).getByRole("button", { name: "Checking…" })).toBeVisible();
+  release();
+  await expect(panel(page).getByRole("button", { name: "Check again" })).toBeVisible();
+});
+
 test("a Codex check that fails shows no alert", async ({ page, app, probe }) => {
   covers("integrations.hook-check");
   probe.trust = { status: "unknown" };

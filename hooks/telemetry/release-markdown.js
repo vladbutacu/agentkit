@@ -5,11 +5,11 @@ function inline(document, parent, source) {
   const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^\s)]+)\)/g;
   let position = 0;
   for (const match of source.matchAll(pattern)) {
-    const index = match.index ?? 0;
+    const index = /** @type {number} */ (match.index);
     const [whole, code, strong, emphasis, label, href] = match;
     parent.append(source.slice(position, index));
     const element = document.createElement(code ? "code" : strong ? "strong" : emphasis ? "em" : "a");
-    if (href && !/^https?:\/\//i.test(href)) parent.append(label ?? whole);
+    if (href && !/^https?:\/\//i.test(href)) parent.append(/** @type {string} */ (label));
     else {
       if (href) {
         const link = /** @type {HTMLAnchorElement} */ (element);
@@ -17,7 +17,7 @@ function inline(document, parent, source) {
         link.rel = "noopener noreferrer";
         link.target = "_blank";
       }
-      element.append(code ?? strong ?? emphasis ?? label ?? whole);
+      element.append(/** @type {string} */ ([code, strong, emphasis, label].find(Boolean)));
       parent.append(element);
     }
     position = index + whole.length;
@@ -67,14 +67,14 @@ export function renderReleaseMarkdown(document, root, markdown) {
         root.append(list);
       }
       const entry = document.createElement("li");
-      inline(document, entry, item[3] ?? "");
+      inline(document, entry, /** @type {string} */ (item[3]));
       list.append(entry);
     } else {
       list = undefined;
       if (heading) {
         flushParagraph();
         const element = document.createElement("h3");
-        inline(document, element, heading[1] ?? "");
+        inline(document, element, /** @type {string} */ (heading[1]));
         root.append(element);
       } else if (line.trim()) paragraph.push(line.trim());
       else flushParagraph();

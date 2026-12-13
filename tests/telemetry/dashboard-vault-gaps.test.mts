@@ -21,7 +21,7 @@ const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 type Api = (path: string, guard: (value: unknown) => boolean, init?: { body?: string }) => Promise<unknown>;
 type Review = (choice: unknown) => void;
 
-async function harness(api: Api) {
+async function harness(api: Api, duringRefresh: () => void = () => {}) {
   const elements = new Map<string, Element>();
   const el = (id: string) => elements.get(id) ?? elements.set(id, new Element()).get(id)!;
   const document = { activeElement: undefined as unknown };
@@ -31,7 +31,7 @@ async function harness(api: Api) {
   const review = startVaultControls({
     api, byId: el, write: (id: string, value: string) => { el(id).textContent = value; }, button: el, select: el, dialog: el, document,
     listen: (target: Element, event: string, handler: Handler) => { target.listeners.set(event, handler); },
-    refreshInventory: async () => { refreshed++; el("inventory-notice").textContent = ""; },
+    refreshInventory: async () => { refreshed++; el("inventory-notice").textContent = ""; duringRefresh(); },
   });
   return { review, el, document, refreshed: () => refreshed, text: (id: string) => el(id).textContent };
 }
@@ -153,6 +153,17 @@ test("a plan that arrives after a newer request is dropped, whether it succeeds 
   waiting[4]!.reject(Object.assign(new Error("dream"), { dreamRequired: true }));
   await flush();
   assert.equal(late.el("vault-dream-field").hidden, true);
+});
+
+test("a failure is not shown when a newer request starts during the refresh", async () => {
+  let review: Review | undefined;
+  let calls = 0;
+  const h = await harness(async () => { if (calls++ === 0) throw new Error("old failure"); return new Promise(() => {}); }, () => review?.({ tool: "pi", action: "repair" }));
+  review = h.review;
+  review({ tool: "pi", action: "install" });
+  await flush();
+  assert.equal(calls, 2);
+  assert.notEqual(h.text("inventory-notice"), "old failure");
 });
 
 test("applying a plan polls the job, closes the review and confirms it in the page", async () => {
