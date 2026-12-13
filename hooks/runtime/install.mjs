@@ -1354,10 +1354,11 @@ async function updateArchive(repo, state, options2) {
     throw new Error("Agentkit archive update state must be outside the installation");
   const journalFile = archiveJournal(state, repo);
   const journal = readJournal(journalFile);
-  if (options2.target && journal && journal.version !== options2.target) {
+  if (options2.target && journal && stat(previous) && journal.version !== options2.target) {
     throw new Error("Finish the pending Agentkit update before selecting another release.");
   }
-  const effectiveTools = journal?.tools ?? (options2.tools?.length ? options2.tools : void 0);
+  const pendingTools = stat(previous) ? journal?.tools : void 0;
+  const effectiveTools = pendingTools ?? (options2.tools?.length ? options2.tools : void 0);
   if (effectiveTools?.length && !validToolSelection([...effectiveTools])) {
     throw new Error("Invalid Agentkit archive host selection");
   }

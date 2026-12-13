@@ -193,6 +193,15 @@ test("a pending update for another release blocks a different reviewed target", 
   assert.equal(await kit.update({ target: "1.2.1" }), 0);
 });
 
+test("a journal left by a finished update does not block the next reviewed release", async (t) => {
+  // The 1.2.0 update finished, but its journal stayed behind. No backup means nothing is pending.
+  const kit = archives(t);
+  writeFileSync(kit.journal, JSON.stringify({ version: "1.2.0", before: "a".repeat(64), after: "b".repeat(64), installer: "c".repeat(64) }));
+  assert.equal(await kit.update({ target: "1.2.1" }), 0);
+  assert.equal(kit.version(), "1.2.1");
+  assert.equal(existsSync(kit.journal), false);
+});
+
 test("a pending update refuses to continue over local edits to either copy", async (t) => {
   const kit = archives(t);
   assert.equal(await kit.update({ refresh: () => 3 }), 3);
