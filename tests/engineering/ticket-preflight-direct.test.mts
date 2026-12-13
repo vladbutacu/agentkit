@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -12,7 +12,8 @@ const ticket = (number: string, blocker = NONE, extra = "") =>
   `# ${number}: Change\n\n**What to build:** Deliver it.\n\n**Blocked by:** ${blocker}\n\n**Status:** Draft\n\n- [ ] It works.\n${extra}`;
 
 function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "agentkit preflight direct "));
+  // The long form of the path: Windows temp folders can be 8.3 short names, which Git never prints.
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "agentkit preflight direct ")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repo = join(root, "repo");
   const folder = join(repo, ".scratch", "feature");

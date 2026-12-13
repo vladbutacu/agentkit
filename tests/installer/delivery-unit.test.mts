@@ -110,7 +110,7 @@ test("hosts that read the shared skills folder are refreshed when it still holds
   assert.deepEqual([...apply(w, ["kilo"], "links").deliveryTools], ["kilo"]);
 });
 
-test("Claude gets the native plugin installed from the install itself, or falls back to links", (t) => {
+test("Claude gets the native plugin installed from the install itself, or falls back to links", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w, log } = setup(t);
   assert.deepEqual(apply(w, ["claude"]).modes, { claude: "links" });
   claudeManifest(w);
@@ -122,14 +122,14 @@ test("Claude gets the native plugin installed from the install itself, or falls 
   assert.deepEqual(saved(w).resolved, { claude: "plugin" });
 });
 
-test("Claude without a manifest in the install uses the repository's own origin", (t) => {
+test("Claude without a manifest in the install uses the repository's own origin", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   gitCheckout(w.repo, origin);
   assert.deepEqual(apply(w, ["claude"]).modes, { claude: "plugin" });
   assert.deepEqual(calls(w), [`claude plugin marketplace add ${origin}`, `claude plugin install ${core}`]);
 });
 
-test("a package folder is a native source even without a Git origin", (t) => {
+test("a package folder is a native source even without a Git origin", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   put(join(w.repo, ".agentkit-package"), "");
   assert.deepEqual(apply(w, ["claude"]).modes, { claude: "plugin" });
@@ -144,7 +144,7 @@ test("strict native delivery and refresh stop when the plugin cannot be handled"
   assert.deepEqual(apply(w, ["claude"], "native", false).modes, { claude: "links" });
 });
 
-test("a refresh updates the plugin that this installer owns", (t) => {
+test("a refresh updates the plugin that this installer owns", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   claudeManifest(w);
   ownedClaude(w);
@@ -153,14 +153,14 @@ test("a refresh updates the plugin that this installer owns", (t) => {
   assert.deepEqual(calls(w), [`claude plugin update ${core} --scope user`]);
 });
 
-test("Codex follows the same native route with its own manifest and command names", (t) => {
+test("Codex follows the same native route with its own manifest and command names", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   codexManifest(w);
   assert.deepEqual(apply(w, ["codex"]).modes, { codex: "plugin" });
   assert.deepEqual(calls(w), [`codex plugin marketplace add ${w.repo}`, `codex plugin add ${core}`]);
 });
 
-test("an existing foreign plugin blocks linked delivery and an owned one is removed first", (t) => {
+test("an existing foreign plugin blocks linked delivery and an owned one is removed first", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   claudeSettings(w, { enabledPlugins: { "agentkit@other": true } });
   assert.throws(() => apply(w, ["claude"], "links"), /Disable the existing Agentkit plugin in claude before installing linked skills/);
@@ -181,7 +181,7 @@ test("linked delivery stops when the owned plugin cannot be removed", (t) => {
   assert.throws(() => apply(w, ["claude"], "links"), /Retry the install after removing the native Agentkit plugin from claude/);
 });
 
-test("Pi is delivered as a package when the CLI can register it and as links when it cannot", (t) => {
+test("Pi is delivered as a package when the CLI can register it and as links when it cannot", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t, ["pi"]);
   assert.deepEqual(apply(w, ["pi"]).modes, { pi: "links" });
   piManifest(w);
@@ -199,7 +199,7 @@ test("Pi is delivered as a package when the CLI can register it and as links whe
   assert.throws(() => apply(w, ["pi"], "native", false, false, true), /could not be verified for Pi/);
 });
 
-test("Cursor installs its plugin from the install, or stays on links", (t) => {
+test("Cursor installs its plugin from the install, or stays on links", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   put(join(w.repo, ".cursor-plugin", "plugin.json"), "{}");
   gitCheckout(w.repo, origin);

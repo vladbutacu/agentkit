@@ -440,7 +440,7 @@ test("repair keeps recorded absolute environment folders and drops everything el
   await service.act("install");
 });
 
-test("service files never point at a versioned Homebrew Node path", async (t) => {
+test("service files never point at a versioned Homebrew Node path", { skip: process.platform === "win32" && "Homebrew paths exist only on macOS and Linux" }, async (t) => {
   // A Homebrew tree whose Node is a Cellar path that `brew upgrade` deletes; only the opt link survives.
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agentkit homebrew ")));
   t.after(() => rmSync(root, { recursive: true, force: true }));

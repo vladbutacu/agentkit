@@ -85,7 +85,8 @@ test("recovery diagnostics drop control characters and secrets and cap the lengt
 });
 
 test("command helpers quote arguments, run commands and report failures without leaking secrets", (t) => {
-  assert.equal(commandLine(["git", "a b", "it's", "ok-1/2"]), `git 'a b' 'it'"'"'s' ok-1/2`);
+  assert.equal(commandLine(["git", "a b", "it's", "ok-1/2"]),
+    process.platform === "win32" ? `"git" "a b" "it's" "ok-1/2"` : `git 'a b' 'it'"'"'s' ok-1/2`);
   const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
   t.after(() => Object.defineProperty(process, "platform", platform));
   Object.defineProperty(process, "platform", { value: "win32" });
