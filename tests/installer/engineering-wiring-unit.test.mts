@@ -38,7 +38,7 @@ test("a malformed hook manifest is rejected with the part that is wrong", () => 
   assert.deepEqual(odd.get("A"), { engineering: "", telemetry: true });
 });
 
-test("Claude hooks are added with their arguments, replaced in place and removed with the user's kept", (t) => {
+test("Claude hooks are added with their arguments, replaced in place and removed with the user's kept", { skip: process.platform === "win32" && "expects POSIX hook command quoting" }, (t) => {
   const settings: JsonObject = { hooks: { SessionStart: [mine], Elsewhere: [mine] }, theme: "dark" };
   syncHooks(settings, "claude", true, repo, legacy);
   const first = JSON.stringify(settings);

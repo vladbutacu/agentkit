@@ -47,7 +47,7 @@ test("registration failure runs every cleanup and reports all failures", () => {
   assert.deepEqual(ran, ["a", "b"]);
 });
 
-test("available runners lists only string entries that resolve to an executable", (t) => {
+test("available runners lists only string entries that resolve to an executable", { skip: process.platform === "win32" && "relies on the execute bit to tell runners apart" }, (t) => {
   const { paths, tool } = fixture(t, { present: "present-bin", missing: "missing-bin", odd: 5 });
   tool("present-bin");
   const runners = availableRunners(paths);
@@ -197,7 +197,7 @@ test("the dream schedule requires a command for the command runner", (t) => {
   assert.throws(() => syncVaultSchedule(files, paths, { runner: "command", time: "01:00" }, "linux", run), /needs an executable/);
 });
 
-test("Windows needs an exe or com launcher for command and non-Codex runners", (t) => {
+test("Windows needs an exe or com launcher for command and non-Codex runners", { skip: process.platform === "win32" && "spoofs Windows on a POSIX host to test the launcher rule" }, (t) => {
   const { paths, files, command: run, tool } = fixture(t, { claude: "claude-bin", codex: "codex-bin", other: "other-bin", good: "good.exe" });
   for (const name of ["claude-bin", "codex-bin", "other-bin", "good.exe"]) tool(name);
   assert.throws(() => syncVaultSchedule(files, paths, { runner: "command", command: "", time: "01:00" }, "win32", run), /needs an executable/);

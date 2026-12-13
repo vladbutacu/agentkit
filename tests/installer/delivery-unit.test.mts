@@ -214,7 +214,7 @@ test("Cursor installs its plugin from the install, or stays on links", { skip: w
   assert.equal(existsSync(join(w.tools.cursor, "plugins", "local", "agentkit")), false);
 });
 
-test("Cursor refuses a plugin folder it does not manage, and strict mode reports a fallback", (t) => {
+test("Cursor refuses a plugin folder it does not manage, and strict mode reports a fallback", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   put(join(w.repo, ".cursor-plugin", "plugin.json"), "{}");
   gitCheckout(w.repo, origin);
@@ -226,7 +226,7 @@ test("Cursor refuses a plugin folder it does not manage, and strict mode reports
   assert.throws(() => apply(fresh.w, ["cursor"], "native", false, false, true), /could not be verified for Cursor/);
 });
 
-test("cleaning up removes the native plugins that were installed and then the state file", (t) => {
+test("cleaning up removes the native plugins that were installed and then the state file", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w, log } = setup(t);
   cleanDelivery(w.writer, w.paths);
   ownedClaude(w);
@@ -238,7 +238,7 @@ test("cleaning up removes the native plugins that were installed and then the st
   assert.equal(existsSync(stateFile(w)), false);
 });
 
-test("cleaning up keeps the state and says what to restore when a plugin cannot be removed", (t) => {
+test("cleaning up keeps the state and says what to restore when a plugin cannot be removed", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w, log } = setup(t);
   ownedClaude(w);
   save(w, { preference: "native", preferences: { claude: "native", kilo: "native" }, resolved: { claude: "plugin", kilo: "links" } });
@@ -266,7 +266,7 @@ test("cleaning up reports a missing host CLI instead of guessing", (t) => {
   assert.equal(existsSync(stateFile(w)), false);
 });
 
-test("a plugin that the host manages itself is left for the host to remove", (t) => {
+test("a plugin that the host manages itself is left for the host to remove", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   claudeSettings(w, { enabledPlugins: { [core]: true }, extraKnownMarketplaces: { agentkit: { source: { source: "github", repo: "x/y" } } } });
   save(w, { resolved: { claude: "plugin" } });
@@ -291,7 +291,7 @@ test("a removal that throws is reported as pending and keeps the state", { skip:
   assert.ok(log.some((line) => line.startsWith("PENDING: claude plugin removal failed (Refusing to rewrite symlinked native configuration")));
 });
 
-test("a dry run of a removal reports it and changes nothing", (t) => {
+test("a dry run of a removal reports it and changes nothing", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w, log } = setup(t);
   ownedClaude(w);
   save(w, { resolved: { claude: "plugin" } });
@@ -302,7 +302,7 @@ test("a dry run of a removal reports it and changes nothing", (t) => {
   assert.equal(existsSync(stateFile(w)), true);
 });
 
-test("Cursor and Pi plugins are removed through their own helpers", (t) => {
+test("Cursor and Pi plugins are removed through their own helpers", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   const settings = join(w.tools.pi, "settings.json");
   put(settings, JSON.stringify({ packages: [w.repo] }));
@@ -322,7 +322,7 @@ test("removing one tool's delivery keeps the others", (t) => {
   assert.equal(existsSync(stateFile(w)), false);
 });
 
-test("removing a plugin-delivered tool uninstalls the plugin and refuses a host-managed one", (t) => {
+test("removing a plugin-delivered tool uninstalls the plugin and refuses a host-managed one", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   ownedClaude(w);
   save(w, { preferences: { claude: "native" }, resolved: { claude: "plugin" } });

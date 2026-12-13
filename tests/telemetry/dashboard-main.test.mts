@@ -145,7 +145,7 @@ test("a browser helper that stays open does not hold the command up", async (t) 
   await main(["--open"], false);
 });
 
-test("opening goes straight to a running service when one answers", async (t) => {
+test("opening goes straight to a running service when one answers", { skip: process.platform === "win32" && "the service socket sits under HOME only on macOS and Linux" }, async (t) => {
   const home = fakeHome(t);
   const state = join(home, ".local", "state", "agentkit", "dashboard-service");
   const url = `http://127.0.0.1:4455/#launch-${hash}`;

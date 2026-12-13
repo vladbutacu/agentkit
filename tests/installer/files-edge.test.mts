@@ -27,7 +27,7 @@ function fixture(t: TestContext, dryRun = false) {
   return { home, writer, source, log };
 }
 
-test("JSON and text readers report missing files, damaged JSON and wrong shapes", (t) => {
+test("JSON and text readers report missing files, damaged JSON and wrong shapes", { skip: process.platform === "win32" && "relies on POSIX file modes to make a file unreadable" }, (t) => {
   const { home } = fixture(t);
   assert.deepEqual(readJson(join(home, "missing.json")), {});
   writeFileSync(join(home, "ok.json"), '{"a":1}');
@@ -310,7 +310,7 @@ test("Windows links skills as junctions", (t) => {
   assert.deepEqual(types, ["junction"]);
 });
 
-test("a path with no existing ancestor cannot be resolved", (t) => {
+test("a path with no existing ancestor cannot be resolved", { skip: process.platform === "win32" && "relies on POSIX roots; every Windows path has a drive" }, (t) => {
   const { writer } = fixture(t);
   const original = fs.lstatSync;
   mock.method(fs, "lstatSync", (path: PathLike, options?: unknown) => (String(path) === "/" ? undefined : original(path, options as never)));

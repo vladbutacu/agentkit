@@ -205,7 +205,7 @@ test("reviews attach to retained sessions, update in place, expire with the sess
   raw(directory, (db) => assert.equal(db.prepare("SELECT count(*) AS n FROM skill_reviews WHERE session = ?").get(session)?.n, 0));
 });
 
-test("a reader holding the whole database does not hide a write failure behind a hang", (t) => {
+test("a reader holding the whole database does not hide a write failure behind a hang", { skip: process.platform === "win32" && "Windows refuses to remove a folder while SQLite holds its file" }, (t) => {
   const directory = seeded(t);
   const blocker = new DatabaseSync(join(directory, "telemetry.sqlite"));
   t.after(() => blocker.close());

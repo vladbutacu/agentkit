@@ -78,7 +78,7 @@ for (const [kind, base] of copies) {
     assert.equal(cleaned, 2);
   });
 
-  test(`${kind} executable lookup honours the search path, the execute bit and Windows extensions`, async (t) => {
+  test(`${kind} executable lookup honours the search path, the execute bit and Windows extensions`, { skip: process.platform === "win32" && "relies on the execute bit, which Windows does not have" }, async (t) => {
     const { executable } = await load<Process>(kind, base, "process");
     const bin = folder(t);
     const other = folder(t);
@@ -205,7 +205,7 @@ for (const [kind, base] of copies) {
     assert.equal(profile(join(elsewhere, "missing")), join(elsewhere, "missing"));
   });
 
-  test(`${kind} tool detection finds a tool by its program, its folder or its editor extension`, async (t) => {
+  test(`${kind} tool detection finds a tool by its program, its folder or its editor extension`, { skip: process.platform === "win32" && "relies on the execute bit, which Windows does not have" }, async (t) => {
     const { detectTools, installPaths } = await load<Paths>(kind, base, "tool-paths");
     const home = folder(t);
     const bin = folder(t);

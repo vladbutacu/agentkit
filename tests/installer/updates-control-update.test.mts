@@ -567,7 +567,7 @@ function workerFolder(t: TestContext, environment: Record<string, unknown> = {})
   return { ...kit, state, directory };
 }
 
-test("the update worker applies its saved environment, runs the job and removes its own folder", async (t) => {
+test("the update worker applies its saved environment, runs the job and removes its own folder", { skip: process.platform === "win32" && "passes POSIX absolute paths in the saved environment" }, async (t) => {
   const kit0Root = join(tmpdir(), "agentkit-updates-worker-env");
   const kit = workerFolder(t, { XDG_STATE_HOME: join(kit0Root, "x"), CODEX_HOME: "relative", KIRO_HOME: 5, VIBE_HOME: join("/", "abs-vibe") });
   const seen: unknown[] = [];

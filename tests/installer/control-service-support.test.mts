@@ -84,7 +84,7 @@ test("recovery diagnostics drop control characters and secrets and cap the lengt
   assert.equal(recoveryDiagnostic("x".repeat(500)).length, 240);
 });
 
-test("command helpers quote arguments, run commands and report failures without leaking secrets", (t) => {
+test("command helpers quote arguments, run commands and report failures without leaking secrets", { skip: process.platform === "win32" && "runs a POSIX shell stand-in for the failing command" }, (t) => {
   assert.equal(commandLine(["git", "a b", "it's", "ok-1/2"]),
     process.platform === "win32" ? `"git" "a b" "it's" "ok-1/2"` : `git 'a b' 'it'"'"'s' ok-1/2`);
   const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
