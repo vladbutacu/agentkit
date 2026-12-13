@@ -22,6 +22,8 @@ export function locate(): string | undefined {
     && statSync(join(path, "AGENTS.md"), { throwIfNoEntry: false })?.isFile() ? path : undefined;
 }
 
+export const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 export const clean = (value: string) => value.trim().replace(/^['"]+|['"]+$/g, "").replaceAll("[[", "").replaceAll("]]", "");
 
 export function properties(path: string): Record<string, string[]> {

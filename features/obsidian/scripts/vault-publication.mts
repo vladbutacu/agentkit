@@ -3,7 +3,7 @@ import { appendFileSync, constants, copyFileSync, cpSync, fstatSync, linkSync, l
   readFileSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { INBOX, isProperty, properties } from "./vault.mjs";
+import { INBOX, isProperty, properties } from "./vault.mts";
 
 const LOG = "90 System/log.md";
 const contentHash = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
@@ -14,10 +14,13 @@ const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export type Publication = { root: string; id: string; groups: string[][]; completed: string[] };
 type Change = { path: string; before?: string; after?: string };
 
-export function safeVaultPath(path: unknown): path is string {
+export const safeVaultPath = (path: unknown): path is string => safePathOn(path, process.platform);
+
+/** The platform is a parameter so tests can check the Windows rules on any system. */
+export function safePathOn(path: unknown, platform: string): path is string {
   return typeof path === "string" && path.split("/").every((part) =>
     part !== "" && part !== "." && part !== ".." && !isPrivate(part) && !part.includes("\0") &&
-    (process.platform !== "win32" || !/[\\:]/.test(part)));
+    (platform !== "win32" || !/[\\:]/.test(part)));
 }
 
 export function isApproved(root: string, path: string): boolean {
@@ -161,7 +164,7 @@ function appendLog(publication: Publication, baseline: string, work: string): vo
   const suffix = updated.slice(previous.length);
   const marker = `<!-- agentkit dream ${publication.id} -->`;
   const live = vaultFile(publication.root, LOG, true);
-  const flags = constants.O_APPEND | constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0);
+  const flags = constants.O_APPEND | constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW | 0); // undefined on Windows, where `| 0` leaves 0
   const fd = openSync(live, flags);
   try {
     const current = readFileSync(fd, "utf8");
@@ -171,6 +174,8 @@ function appendLog(publication: Publication, baseline: string, work: string): vo
     }
     const opened = fstatSync(fd);
     const latest = stat(live);
+    // shortcut: only a rename between the open and the stat can replace the log, and a test cannot time that.
+    /* node:coverage ignore next 3 */
     if (!latest || latest.dev !== opened.dev || latest.ino !== opened.ino) {
       throw new Error("The vault log was replaced during the dream. Rerun finish to append to the current log.");
     }

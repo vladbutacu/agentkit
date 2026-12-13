@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { validateTickets } from "../../src/engineering/ticket-schema.mts";
+import { readTicketMarkdown, validateTickets } from "../../src/engineering/ticket-schema.mts";
 
 const validator = fileURLToPath(new URL(
-  "../../skills/design/scripts/to-tickets/validate-tickets.mjs", import.meta.url,
+  "../../skills/design/scripts/to-tickets/validate-tickets.mts", import.meta.url,
 ));
 const first = "01-schema.md";
 const second = "02-api.md";
@@ -125,4 +125,70 @@ test("JSON snapshot mode validates the supplied text and rejects a malformed sna
   const malformed = run(JSON.stringify({ [first]: 42 }));
   assert.equal(malformed.status, 2);
   assert.match(malformed.stderr, /snapshot must map file names to strings/);
+});
+
+test("the command line prints its usage, rejects bad arguments and accepts -- before a folder", (t) => {
+  const run = (...args: string[]) => spawnSync(process.execPath, [validator, ...args], { encoding: "utf8" });
+  const usage = "usage: validate-tickets.mjs [-h] FOLDER";
+  for (const flag of ["-h", "--help"]) {
+    const help = run(flag);
+    assert.deepEqual([help.status, help.stdout], [0, `${usage}\n\nCheck local tickets against the to-tickets template.\n`]);
+  }
+  for (const args of [[], ["a", "b"], ["-x"], ["--", "a", "b"], ["--snapshot", "extra"]]) {
+    const result = run(...args);
+    assert.deepEqual([result.status, result.stderr.trim()], [2, usage], args.join(" "));
+  }
+  const folder = mkdtempSync(join(tmpdir(), "agentkit-tickets-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, first), ticket("01"));
+  const dashed = run("--", folder);
+  assert.deepEqual([dashed.status, dashed.stdout], [0, "1 ticket(s) OK\n"]);
+  const missing = run(join(folder, "absent"));
+  assert.deepEqual([missing.status, missing.stdout], [1, "no tickets found\n"]);
+});
+
+test("snapshot mode rejects text that is not a JSON object of strings or nulls", () => {
+  const run = (input: string) => spawnSync(process.execPath, [validator, "--snapshot"], { input, encoding: "utf8" });
+  for (const input of ["{broken", ""]) {
+    const result = run(input);
+    assert.deepEqual([result.status, result.stderr.trim()], [2, "snapshot must be valid JSON"]);
+  }
+  for (const input of ["[]", "null", "7", '"text"']) {
+    const result = run(input);
+    assert.deepEqual([result.status, result.stderr.trim()], [2, "snapshot must map file names to strings or null"], input);
+  }
+});
+
+test("a ticket with a NUL character is reported, and tickets are checked in file-name order", () => {
+  assert.deepEqual(validateTickets({ [second]: ticket("02", "01"), [first]: `${ticket("01")}\0` }).problems, [
+    "01-schema.md: contains a NUL character",
+  ]);
+});
+
+test("reading a folder keeps unreadable tickets as null and treats a missing folder as empty", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "agentkit-tickets-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, first), ticket("01"));
+  writeFileSync(join(folder, second), Buffer.from([0xff, 0xfe, 0x00]));
+  mkdirSync(join(folder, "03-folder.md"));
+  writeFileSync(join(folder, "notes.md"), "x");
+  const skipped: string[] = [];
+  assert.deepEqual(readTicketMarkdown(folder, (name) => skipped.push(name)), { [first]: ticket("01"), [second]: null, "03-folder.md": null });
+  assert.deepEqual(skipped, ["notes.md"]);
+  assert.deepEqual(readTicketMarkdown(folder), { [first]: ticket("01"), [second]: null, "03-folder.md": null });
+  assert.deepEqual(readTicketMarkdown(join(folder, "absent")), {});
+  assert.deepEqual(readTicketMarkdown(join(folder, first)), {});
+  assert.match(validateTickets(readTicketMarkdown(folder)).problems.join("\n"), /02-api\.md: could not read as UTF-8/);
+});
+
+test("a folder that cannot be listed for another reason is an error", (t) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const folder = mkdtempSync(join(tmpdir(), "agentkit-tickets-"));
+  try {
+    chmodSync(folder, 0o000);
+    assert.throws(() => readTicketMarkdown(folder), /EACCES/);
+  } finally {
+    chmodSync(folder, 0o700);
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+  }
 });

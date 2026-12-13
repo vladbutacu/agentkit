@@ -28,7 +28,7 @@ function runStatus(command, args) {
     timeout: 6e5,
     windowsHide: true
   });
-  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  const diagnostic = result.error ? `spawn error ${String(result.error.code)}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 function verifiedGitDirectoryArgs(directory) {
@@ -119,7 +119,7 @@ function describe(checkout, ...args) {
   const result = runStatus("git", [...checkout, "describe", "--tags", ...args]);
   if (result.status === 0)
     return result.stdout.trim();
-  const diagnostic = result.diagnostic ?? `git exited ${result.status}`;
+  const diagnostic = result.diagnostic || `git exited ${result.status}`;
   if ((args.includes("--exact-match") || args.includes("--abbrev=0")) && /no tag exactly matches|no names found/i.test(diagnostic))
     return void 0;
   throw new Error(`Git describe failed (${result.status}): ${diagnostic}`, { cause: result.error });
@@ -136,7 +136,7 @@ function isGitAncestor(git, ancestor, descendant, context) {
     return true;
   if (result.status === 1)
     return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 function publishedReleases(git) {
   const releases = /* @__PURE__ */ new Map();
@@ -159,18 +159,19 @@ function latestPublishedRelease(git, releases = publishedReleases(git)) {
 // .typescript-build/src/installer/updates/notice.mjs
 var checkPeriod = 24 * 3600;
 function readMarker(path) {
+  const none = { checked: 0, message: "" };
   if (!existsSync2(path))
-    return {};
+    return none;
   let data;
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     if (error instanceof SyntaxError)
-      return {};
+      return none;
     throw error;
   }
   if (!data || typeof data !== "object")
-    return {};
+    return none;
   const record = data;
   return {
     checked: typeof record.checked === "number" ? record.checked : 0,
@@ -180,8 +181,8 @@ function readMarker(path) {
 function checkForCachedUpdate(repo, marker, now = Date.now() / 1e3) {
   try {
     const cached = readMarker(marker);
-    if (now - (cached.checked ?? 0) < checkPeriod)
-      return cached.message ?? "";
+    if (now - cached.checked < checkPeriod)
+      return cached.message;
     const message = checkForUpdate(repo);
     try {
       mkdirSync(join2(marker, ".."), { recursive: true });

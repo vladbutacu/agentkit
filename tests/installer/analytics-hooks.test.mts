@@ -10,9 +10,9 @@ import { installPaths } from "../../src/installer/paths.mts";
 import { installerFixture, put, putJson } from "./installer-fixture.mts";
 
 const { syncVibeHooks } =
-  await import(new URL("../../.typescript-build/src/installer/hosts/vibe/hooks.mjs", import.meta.url).href) as typeof vibeModule;
+  await import(new URL("../../src/installer/hosts/vibe/hooks.mts", import.meta.url).href) as typeof vibeModule;
 const { syncFreehandHooks } =
-  await import(new URL("../../.typescript-build/src/installer/hosts/freehand/hooks.mjs", import.meta.url).href) as typeof freehandModule;
+  await import(new URL("../../src/installer/hosts/freehand/hooks.mts", import.meta.url).href) as typeof freehandModule;
 
 function setup(t: Parameters<typeof installerFixture>[0]) {
   const kit = installerFixture(t);

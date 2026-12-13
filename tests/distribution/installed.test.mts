@@ -7,13 +7,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
-const stager = join(checkout, ".typescript-build", "src", "distribution", "stage-plugin.mjs");
+const stager = join(checkout, "src", "distribution", "stage-plugin.mts");
 
 test("a release extracted directly into .agentkit supplies skill links without the development checkout", (t) => {
   const workspace = mkdtempSync(join(tmpdir(), "agentkit package install "));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   const packageRoot = join(workspace, "agentkit");
-  const archive = join(workspace, "agentkit.tar.gz");
   const userDir = join(workspace, "home");
   const payload = join(userDir, ".agentkit");
   const codexDir = join(userDir, ".codex");
@@ -23,12 +22,13 @@ test("a release extracted directly into .agentkit supplies skill links without t
 
   const staged = spawnSync(process.execPath, [stager, packageRoot], { cwd: checkout, encoding: "utf8" });
   assert.equal(staged.status, 0, staged.stderr || staged.error?.message);
+  // A relative archive name: GNU tar reads "C:\..." as a remote host.
   const tar = process.platform === "win32" ? "tar.exe" : "tar";
-  const packed = spawnSync(tar, ["-czf", archive, "-C", workspace, "agentkit"], { encoding: "utf8" });
+  const packed = spawnSync(tar, ["-czf", "agentkit.tar.gz", "agentkit"], { cwd: workspace, encoding: "utf8" });
   assert.equal(packed.status, 0, packed.stderr || packed.error?.message);
   rmSync(packageRoot, { recursive: true });
   mkdirSync(payload);
-  const extracted = spawnSync(tar, ["-xzf", archive, "--strip-components", "1", "-C", payload], { encoding: "utf8" });
+  const extracted = spawnSync(tar, ["-xzf", "agentkit.tar.gz", "--strip-components", "1", "-C", payload], { cwd: workspace, encoding: "utf8" });
   assert.equal(extracted.status, 0, extracted.stderr || extracted.error?.message);
   const env = {
     ...process.env,

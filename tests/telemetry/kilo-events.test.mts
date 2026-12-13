@@ -67,3 +67,13 @@ test("the Kilo plugin keeps working when recording fails", async (t) => {
   await hooks["tool.execute.before"]?.(undefined as never, undefined as never);
   await hooks["tool.execute.after"]?.({ tool: 3 } as never, null as never);
 });
+
+test("a failed Kilo subagent session records its end as an error", async (t) => {
+  const { store } = sandbox(t);
+  const hooks = await plugin.server({ client: { session: { get: async () => ({ data: {} }) } }, directory: "/work" } as never) as Record<string, (...args: never[]) => Promise<void>>;
+  await hooks.event?.({ event: { type: "session.created", properties: { info: { id: "root", directory: "/work" } } } } as never);
+  await hooks.event?.({ event: { type: "session.created", properties: { info: { id: "child", parentID: "root", directory: "/work" } } } } as never);
+  await hooks.event?.({ event: { type: "session.error", properties: { sessionID: "child" } } } as never);
+  const ended = readEvents({}, store).filter((event) => event.kind === "subagent" && event.phase === "end");
+  assert.deepEqual(ended.map((event) => event.outcome), ["failure"]);
+});

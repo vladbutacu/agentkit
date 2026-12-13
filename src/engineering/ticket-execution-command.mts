@@ -14,6 +14,6 @@ export const runCommand: CommandRunner = ([binary, ...args], options) => {
     maxBuffer: 128 * 1024 * 1024,
   });
   if (result.error) throw result.error;
-  if (result.status === null) throw new Error(`Command interrupted by ${result.signal ?? "an unknown signal"}`);
+  if (result.status === null) throw new Error(`Command interrupted by ${result.signal}`);
   return { exitCode: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 };

@@ -40,7 +40,8 @@ export function syncVibeHooks(writer: InstallerFiles, paths: InstallPaths, enabl
   if (!enabled && !present(path)) return;
   const existing = present(path) ? readText(path) : "";
   const parts = split(existing);
-  const others = parts ? [parts[0].replace(/\n+$/, ""), parts[1].replace(/^\n+/, "")].filter(Boolean).join("\n\n") + (parts[0].trim() || parts[1].trim() ? "\n" : "") : existing;
+  const kept = parts ? [parts[0].replace(/\n+$/, ""), parts[1].replace(/^\n+/, "").replace(/\n+$/, "")].filter(Boolean).join("\n\n") : "";
+  const others = parts ? (kept.trim() ? `${kept}\n` : kept) : existing;
   try {
     if (enabled && existing) parse(existing);
     if (!enabled && !parts) return;
@@ -50,7 +51,7 @@ export function syncVibeHooks(writer: InstallerFiles, paths: InstallPaths, enabl
     }
   } catch (error) {
     if (!enabled) return;
-    throw new Error(`Invalid Vibe hooks file ${path}: ${error instanceof Error ? error.message : error}`);
+    throw new Error(`Invalid Vibe hooks file ${path}: ${(error as Error).message}`); // smol-toml only throws Error subclasses
   }
   if (!enabled) {
     if (others.trim()) writer.writeText(path, others, root);

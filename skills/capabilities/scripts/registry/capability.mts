@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { inspect, parseArgs } from "node:util";
-import { splitCommand } from "../../../../hooks/runtime/process.mjs";
+import { splitCommand } from "../../../../hooks/runtime/process.mts";
 
 const statuses = ["candidate", "verified", "deprecated"] as const;
 const sideEffects = ["read-only", "repo-write", "beyond-repo"];
@@ -20,6 +20,13 @@ type Capability = {
   testCommand: string;
   problems: string[];
 };
+
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+/** The interpreter for a capability's Python suite: PYTHON wins, then the platform's usual name. */
+export function pythonProgram(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform): string {
+  return env.PYTHON ?? (platform === "win32" ? "python" : "python3");
+}
 
 function readText(path: string): string {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
@@ -120,17 +127,17 @@ function runTests(cap: Capability): { ok: boolean; detail: string } {
     args = splitCommand(cap.testCommand);
   } else {
     if (!hasPythonTests(cap.path)) return { ok: false, detail: "no tests under tests/" };
-    args = [process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3"),
+    args = [pythonProgram(),
       "-m", "unittest", "discover", "-s", resolve(cap.path, "tests"), "-p", "test_*.py"];
   }
   const [program, ...options] = args;
   if (!program) return { ok: false, detail: "empty test-command" };
   const run = spawnSync(program, options, { cwd: cap.testCommand ? cap.path : undefined, encoding: "utf8" });
   if (run.error) {
-    const code = (run.error as NodeJS.ErrnoException).code;
-    return { ok: false, detail: `could not start test command (${code ?? "unknown error"})` };
+    // Node always gives a spawn failure a code, such as ENOENT or ETIMEDOUT.
+    return { ok: false, detail: `could not start test command (${(run.error as NodeJS.ErrnoException).code})` };
   }
-  const detail = run.status === 0 ? "passed" : run.signal ? `failed (signal ${run.signal})` : `failed (exit ${run.status ?? "unknown"})`;
+  const detail = run.status === 0 ? "passed" : run.signal ? `failed (signal ${run.signal})` : `failed (exit ${run.status})`;
   return { ok: run.status === 0, detail };
 }
 
@@ -145,7 +152,7 @@ function main(args: string[]): number {
       },
     });
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(messageOf(error));
     return 2;
   }
   const { positionals: [command, name, ...extra], values } = parsed;
@@ -227,5 +234,5 @@ function main(args: string[]): number {
 
 if (import.meta.main) {
   try { process.exitCode = main(process.argv.slice(2)); }
-  catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
+  catch (error) { console.error(messageOf(error)); process.exitCode = 1; }
 }

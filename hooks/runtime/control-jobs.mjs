@@ -528,10 +528,11 @@ function readVaultJob(context, id) {
 }
 var heldOpen = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
 function replaceJobFile(pending, path, rename = renameSync3, waitMs = 2e3) {
-  for (const deadline = Date.now() + waitMs; ; ) {
+  const deadline = Date.now() + waitMs;
+  for (let renamed = false; !renamed; ) {
     try {
       rename(pending, path);
-      return;
+      renamed = true;
     } catch (error) {
       if (!heldOpen.has(String(error.code)) || Date.now() >= deadline) {
         rmSync3(pending, { force: true });

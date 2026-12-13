@@ -8,6 +8,11 @@ const sideEffects = ["read-only", "repo-write", "beyond-repo"];
 const secretPatterns = [/AKIA[0-9A-Z]{16}/, /sk-[A-Za-z0-9]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bpassword\s*[:=]\s*\S+/i];
 const binaryExtensions = new Set([".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip"]);
 const storePath = ".agents/skills";
+export const messageOf = (error) => error instanceof Error ? error.message : String(error);
+/** The interpreter for a capability's Python suite: PYTHON wins, then the platform's usual name. */
+export function pythonProgram(env = process.env, platform = process.platform) {
+    return env.PYTHON ?? (platform === "win32" ? "python" : "python3");
+}
 function readText(path) {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
 }
@@ -119,7 +124,7 @@ function runTests(cap) {
     else {
         if (!hasPythonTests(cap.path))
             return { ok: false, detail: "no tests under tests/" };
-        args = [process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3"),
+        args = [pythonProgram(),
             "-m", "unittest", "discover", "-s", resolve(cap.path, "tests"), "-p", "test_*.py"];
     }
     const [program, ...options] = args;
@@ -127,10 +132,10 @@ function runTests(cap) {
         return { ok: false, detail: "empty test-command" };
     const run = spawnSync(program, options, { cwd: cap.testCommand ? cap.path : undefined, encoding: "utf8" });
     if (run.error) {
-        const code = run.error.code;
-        return { ok: false, detail: `could not start test command (${code ?? "unknown error"})` };
+        // Node always gives a spawn failure a code, such as ENOENT or ETIMEDOUT.
+        return { ok: false, detail: `could not start test command (${run.error.code})` };
     }
-    const detail = run.status === 0 ? "passed" : run.signal ? `failed (signal ${run.signal})` : `failed (exit ${run.status ?? "unknown"})`;
+    const detail = run.status === 0 ? "passed" : run.signal ? `failed (signal ${run.signal})` : `failed (exit ${run.status})`;
     return { ok: run.status === 0, detail };
 }
 function main(args) {
@@ -145,7 +150,7 @@ function main(args) {
         });
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(messageOf(error));
         return 2;
     }
     const { positionals: [command, name, ...extra], values } = parsed;
@@ -242,7 +247,7 @@ if (import.meta.main) {
         process.exitCode = main(process.argv.slice(2));
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(messageOf(error));
         process.exitCode = 1;
     }
 }

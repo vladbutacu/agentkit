@@ -369,7 +369,7 @@ function runStatus(command, args) {
     timeout: 6e5,
     windowsHide: true
   });
-  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  const diagnostic = result.error ? `spawn error ${String(result.error.code)}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 
@@ -581,7 +581,7 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
       throw error;
     });
     if (socketInfo) {
-      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid?.())
+      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid())
         throw new Error("Dashboard service endpoint is not owned by this user.");
       await rm(endpoint, { force: true });
     }
@@ -678,8 +678,6 @@ function canonicalPath(path3) {
     return realpathSync3(path3);
   } catch {
     const parent = dirname2(path3);
-    if (parent === path3)
-      return resolve5(path3);
     return join4(canonicalPath(parent), basename2(path3));
   }
 }
@@ -1202,7 +1200,7 @@ async function controlServiceAction(action, paths, platform = process.platform, 
   if (action === "stop" || action === "remove") {
     if (platform === "darwin") {
       const record = readRecord(definition);
-      await waitForLaunchAgentStop(definition, command, String(record?.runtime ?? definition.program), lifecycle.assertStopped);
+      await waitForLaunchAgentStop(definition, command, String(record.runtime), lifecycle.assertStopped);
     } else
       await waitForDashboardStop(lifecycle.assertStopped);
   }

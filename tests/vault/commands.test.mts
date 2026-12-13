@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const scripts = fileURLToPath(new URL("../../features/obsidian/scripts/", import.meta.url));
 
-test("installed prune and dream commands read the configured vault and preserve the state contract", (t) => {
+// The authored source counts toward coverage; the generated bundle is what an installation runs.
+for (const extension of ["mts", "mjs"]) test(`installed prune and dream commands (${extension}) read the configured vault and preserve the state contract`, (t) => {
   const home = mkdtempSync(join(tmpdir(), "agentkit vault "));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const vault = join(home, "knowledge");
@@ -21,21 +22,21 @@ test("installed prune and dream commands read the configured vault and preserve 
   const init = spawnSync("git", ["init", "-q", vault], { encoding: "utf8" });
   assert.equal(init.status, 0, init.stderr);
   const invoke = (file: string, ...args: string[]) => spawnSync(process.execPath, [join(scripts, file), ...args], { env, encoding: "utf8" });
-  const scan = invoke("vault-prune.mjs", "candidates");
+  const scan = invoke(`vault-prune.${extension}`, "candidates");
   assert.equal(scan.status, 0, scan.stderr);
   assert.deepEqual(JSON.parse(scan.stdout).map((note: { note: string }) => note.note), ["Old"]);
-  assert.equal(invoke("vault-prune.mjs", "--unknown-option").status, 2);
+  assert.equal(invoke(`vault-prune.${extension}`, "--unknown-option").status, 2);
   symlinkSync("Home.md", join(vault, "Home.md"));
-  const failedScan = invoke("vault-prune.mjs", "candidates");
+  const failedScan = invoke(`vault-prune.${extension}`, "candidates");
   assert.equal(failedScan.status, 1);
   assert.match(failedScan.stderr, /too many levels of symbolic links|ELOOP/i);
-  const prepared = invoke("vault-dream.mjs", "prepare");
+  const prepared = invoke(`vault-dream.${extension}`, "prepare");
   assert.equal(prepared.status, 0, prepared.stderr);
   const worktree = JSON.parse(prepared.stdout).vault;
   assert.notEqual(worktree, vault);
   assert.equal(readFileSync(join(worktree, "AGENTS.md"), "utf8"), "# Rules\n");
   assert.equal(JSON.parse(prepared.stdout).digest, null);
-  const finish = invoke("vault-dream.mjs", "finish");
+  const finish = invoke(`vault-dream.${extension}`, "finish");
   assert.equal(finish.status, 0, finish.stderr);
   const state = JSON.parse(readFileSync(join(home, "state", "agentkit", "vault", "dream-state.json"), "utf8"));
   assert.equal(typeof state.last_run, "number");

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { hosts } from "../../hooks/telemetry/contracts.mts";
 
 // The test script builds the TypeScript sources first; the built list imports cleanly without a loader.
-const { pluginFiles: controlFiles } = await import(new URL("../../.typescript-build/src/distribution/plugin-files.mjs", import.meta.url).href) as { pluginFiles: string[] };
+const { pluginFiles: controlFiles } = await import(new URL("../../src/distribution/plugin-files.mts", import.meta.url).href) as { pluginFiles: string[] };
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const page = read("hooks/telemetry/dashboard.html");
 const css = read("hooks/telemetry/control.css") + read("hooks/telemetry/dashboard.css");
@@ -168,6 +168,26 @@ test("release Markdown preserves structure and active HTML stays text", async ()
   assert.doesNotMatch(rendered, /"tag":"script"|"href":"javascript:/);
 });
 
+test("release Markdown renders inline code, emphasis and numbered lists", async () => {
+  const { renderReleaseMarkdown } = await import("../../hooks/telemetry/release-markdown.js");
+  class Node {
+    readonly children: Array<Node | string> = [];
+    readonly tag: string;
+    constructor(tag: string) { this.tag = tag; }
+    get localName() { return this.tag; }
+    append(...children: Array<Node | string>) { this.children.push(...children); }
+    replaceChildren(...children: Node[]) { this.children.splice(0, this.children.length, ...children); }
+  }
+  const document = { createElement: (tag: string) => new Node(tag) } as unknown as Document;
+  const root = new Node("div");
+  renderReleaseMarkdown(document, root as unknown as HTMLElement, "1. Run `agentkit` now\n2) Be *careful*");
+  const [list] = root.children as Node[];
+  assert.equal(list?.tag, "ol");
+  const [first, second] = list!.children as Node[];
+  assert.deepEqual(first!.children.map((child) => typeof child === "string" ? child : `${child.tag}:${child.children}`), ["Run ", "code:agentkit", " now"]);
+  assert.deepEqual(second!.children.map((child) => typeof child === "string" ? child : `${child.tag}:${child.children}`), ["Be ", "em:careful", ""]);
+});
+
 // A small DOM: enough tree, attributes and selector matching for control-sheet.js.
 class FakeElement {
   readonly children: FakeElement[] = [];
@@ -186,7 +206,8 @@ class FakeElement {
     for (const name of classes) this.classes.add(name);
     Object.assign(this.dataset, data);
   }
-  get isConnected() { return true; }
+  connected = true;
+  get isConnected() { return this.connected; }
   add(...children: FakeElement[]) { for (const child of children) { child.parent = this; this.children.push(child); } return this; }
   setAttribute(name: string, value: string) { this.attributes.set(name, value); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
@@ -198,6 +219,7 @@ class FakeElement {
     const attribute = /^\[data-([a-z-]+)\]$/.exec(part);
     if (attribute) return (attribute[1] ?? "").replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()) in this.dataset;
     if (part === "[aria-selected]") return this.attributes.has("aria-selected");
+    if (part === "[aria-current=true]") return this.attributes.get("aria-current") === "true";
     return this.tag === part;
   }
   matches(selector: string): boolean {
@@ -282,6 +304,27 @@ test("the detail panel closes on Esc, its close button and any click outside it,
   sheet.closeSheet({ notify: false });
   assert.equal(view.sheet.hidden, true);
   assert.equal(closed, 3);
+});
+
+test("closing the panel returns focus to the current tool row when the opener was redrawn", async () => {
+  Object.assign(globalThis, { Element: FakeElement });
+  const sheet = await import("../../hooks/telemetry/control-sheet.js");
+  const view = controlPage();
+  sheet.installSheet(view.document as unknown as Document);
+  sheet.openSheet("inventory-tools");
+  // The list was rebuilt while the panel was open: the first opener is gone, the second row is current.
+  view.row.connected = false;
+  view.other.setAttribute("aria-current", "true");
+  sheet.closeSheet({ notify: false });
+  assert.equal(view.other.focused, 1);
+  assert.equal(view.row.focused, 0);
+  assert.equal(view.other.getAttribute("aria-current"), null, "the row stops being current");
+  // Closing with a page change leaves focus alone.
+  sheet.openSheet("inventory-tools");
+  view.other.setAttribute("aria-current", "true");
+  view.row.connected = false;
+  sheet.closeSheet({ notify: false, restoreFocus: false });
+  assert.equal(view.other.focused, 1);
 });
 
 test("the Custom dates popover opens under its button and closes on Esc or an outside click", async () => {
@@ -391,4 +434,5 @@ test("a failed Vault change shows its reason when Control has one", async () => 
     "Vault change failed: The selected Vault dream runner is unavailable.");
   assert.equal(failureText("Vault change", { outcome: "partial" }), "Vault change failed · partial.");
   assert.equal(failureText("Change", { outcome: "interrupted" }), "Change failed · interrupted.");
+  assert.equal(failureText("Change", {}), "Change failed.");
 });

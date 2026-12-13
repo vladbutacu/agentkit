@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { splitCommand } from "../../hooks/runtime/process.mts";
 
-const entry = fileURLToPath(new URL("../../skills/capabilities/scripts/registry/capability.mjs", import.meta.url));
+const entry = fileURLToPath(new URL("../../skills/capabilities/scripts/registry/capability.mts", import.meta.url));
 
 function fixture(t: { after(callback: () => void): void }) {
   const root = mkdtempSync(join(tmpdir(), "agentkit capabilities "));
@@ -148,4 +148,135 @@ test("the default invokes unittest for a project's Python suite", (t) => {
     { encoding: "utf8", env });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /legacy: verified \(passed\)/);
+});
+
+const sources = await import("../../skills/capabilities/scripts/registry/capability.mts") as
+  typeof import("../../skills/capabilities/scripts/registry/capability.mts");
+
+test("an error prints its message and any other thrown value prints as text", () => {
+  assert.equal(sources.messageOf(new Error("boom")), "boom");
+  assert.equal(sources.messageOf(7), "7");
+});
+
+test("the Python program comes from PYTHON, or from the platform's usual name", () => {
+  assert.equal(sources.pythonProgram({ PYTHON: "py311" }, "linux"), "py311");
+  assert.equal(sources.pythonProgram({}, "win32"), "python");
+  assert.equal(sources.pythonProgram({}, "linux"), "python3");
+  assert.equal(sources.pythonProgram(), process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3"));
+});
+
+test("a folder without SKILL.md or with bad frontmatter is listed with its problems", (t) => {
+  const { root, run, add } = fixture(t);
+  mkdirSync(join(root, ".agents", "skills", "bare"), { recursive: true });
+  writeFileSync(join(root, ".agents", "skills", "stray-file"), "not a folder");
+  const bad = add("sloppy", { status: "wrong", effects: "everywhere" });
+  writeFileSync(bad.file, readFileSync(bad.file, "utf8").replace(/^name: .*\n/m, "").replace(/^description:[\s\S]*?(?=status:)/m, ""));
+  assert.match(run("list").stdout, /^! /m);
+  const bare = run("inspect", "bare");
+  assert.equal(bare.status, 1);
+  assert.match(bare.stdout, /problem:\s+no SKILL\.md/);
+  const sloppy = run("inspect", "sloppy");
+  assert.equal(sloppy.status, 1);
+  for (const problem of ["frontmatter has no name", "frontmatter has no description",
+    "status 'wrong' is not one of ('candidate', 'verified', 'deprecated')",
+    "side-effects 'everywhere' is not one of ('read-only', 'repo-write', 'beyond-repo')"]) {
+    assert.ok(sloppy.stdout.includes(problem), problem);
+  }
+  const none = add("blank", { effects: "" });
+  writeFileSync(none.file, readFileSync(none.file, "utf8").replace(/^side-effects:.*\n/m, ""));
+  assert.match(run("inspect", "blank").stdout, /frontmatter has no side-effects/);
+  assert.match(run("report").stdout, /with problems: 3/);
+});
+
+test("frontmatter without a closing line or without colons is read as far as it goes", (t) => {
+  const { run, add } = fixture(t);
+  const open = add("open");
+  writeFileSync(open.file, "---\nname: open\nno colon here\ndescription: d\n  extra words\nstatus: candidate\nside-effects: read-only\n");
+  assert.equal(run("inspect", "open").status, 0);
+  const plain = add("plain");
+  writeFileSync(plain.file, "No frontmatter at all\n");
+  assert.match(run("inspect", "plain").stdout, /frontmatter has no name/);
+});
+
+test("a name outside the registry or a command without its name is a usage error", (t) => {
+  const { run } = fixture(t);
+  const usage = "usage: capability.mjs [--root PATH] {list,find,inspect,test,promote,disable,report}";
+  assert.deepEqual([run("--help").status, run("--help").stdout.trim()], [0, usage]);
+  for (const args of [[], ["list", "extra"], ["find"], ["report", "name"], ["inspect"], ["test"], ["--all", "find", "x"],
+    ["list", "a", "b"], ["promote", "--reviewed", "a", "b"], ["inspect", "x", "y"], ["--all", "report"], ["--reviewed", "test", "x"]]) {
+    const result = run(...args);
+    assert.deepEqual([result.status, result.stderr.trim()], [2, usage], args.join(" "));
+  }
+  for (const name of [".", "..", "a/b", "a\\b", "absent"]) {
+    const result = run("inspect", name);
+    assert.deepEqual([result.status, result.stderr.trim()], [1, `no capability named ${name}`], name);
+  }
+});
+
+test("find matches names and descriptions, and report names capabilities without tests", (t) => {
+  const { run, add } = fixture(t);
+  add("alpha", { status: "verified" });
+  add("beta", { status: "verified", command: `"${process.execPath}" -e "0"` });
+  add("old", { status: "deprecated" });
+  assert.match(run("find", "ALP").stdout, /^ {1}\s*alpha\s+verified\s+read-only\s+>- Fixture description with folded lines/m);
+  assert.doesNotMatch(run("find", "alp").stdout, /beta/);
+  assert.match(run("find", "folded").stdout, /beta/);
+  assert.equal(run("find", "no-such-thing").stdout, "");
+  assert.match(run("find", "old", "--all").stderr, /usage/);
+  assert.match(run("report").stdout, /capabilities: 3 {2}candidate: 0 {2}verified: 2 {2}deprecated: 1\nwithout tests: alpha\n/);
+});
+
+test("an empty registry lists nothing and reports zero", (t) => {
+  const { run } = fixture(t);
+  assert.equal(run("list").stdout, "");
+  assert.match(run("report").stdout, /capabilities: 0/);
+});
+
+test("disable keeps a deprecated capability as it is, and refuses one without a status line", (t) => {
+  const { run, add } = fixture(t);
+  const old = add("old", { status: "deprecated" });
+  const before = readFileSync(old.file, "utf8");
+  assert.equal(run("disable", "old").status, 0);
+  assert.equal(readFileSync(old.file, "utf8"), before);
+  const nostatus = add("nostatus");
+  writeFileSync(nostatus.file, readFileSync(nostatus.file, "utf8").replace(/^status:.*\n/m, ""));
+  const refused = run("disable", "nostatus");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /no status field in .*SKILL\.md/);
+});
+
+test("promotion refuses non-candidates and candidates with problems, and a failing suite is explained", (t) => {
+  const { root, run, add } = fixture(t);
+  add("done", { status: "verified" });
+  assert.match(run("promote", "done").stdout, /done: only candidates promote, this one is verified/);
+  const flawed = add("flawed", { effects: "everywhere" });
+  assert.match(run("promote", "flawed").stdout, /flawed: side-effects 'everywhere' is not one of/);
+  assert.match(readFileSync(flawed.file, "utf8"), /status: candidate/);
+  add("ghost", { command: "no-such-program-for-agentkit-tests" });
+  assert.match(run("test", "ghost").stdout, /ghost: could not start test command \(ENOENT\)/);
+  assert.equal(run("test", "ghost").status, 1);
+  add("empty", { command: '""' });
+  assert.match(run("test", "empty").stdout, /empty: empty test-command/);
+  if (process.platform !== "win32") {
+    add("killed", { command: `"${process.execPath}" -e "process.kill(process.pid, 'SIGTERM')"` });
+    assert.match(run("test", "killed").stdout, /killed: failed \(signal SIGTERM\)/);
+  }
+  const python = add("pytests");
+  mkdirSync(join(python.folder, "tests"));
+  writeFileSync(join(python.folder, "tests", "test_x.py"), "");
+  const env = { ...process.env, PYTHON: process.execPath };
+  const result = spawnSync(process.execPath, [entry, "--root", root, "test", "pytests"], { encoding: "utf8", env });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /pytests: failed \(exit \d+\)/);
+});
+
+test("binary files are not scanned for secrets, and directories inside a candidate are walked", (t) => {
+  const { run, add } = fixture(t);
+  const candidate = add("assets", { command: `"${process.execPath}" -e "0"` });
+  writeFileSync(join(candidate.folder, "logo.PNG"), Buffer.from([0xff, 0xfe, 0xfd]));
+  mkdirSync(join(candidate.folder, "nested"));
+  writeFileSync(join(candidate.folder, "nested", "notes.txt"), "harmless\n");
+  const promoted = run("promote", "assets");
+  assert.equal(promoted.status, 0, promoted.stderr);
+  assert.match(promoted.stdout, /assets: verified \(passed\)/);
 });

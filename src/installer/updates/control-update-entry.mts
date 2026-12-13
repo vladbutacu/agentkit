@@ -23,15 +23,33 @@ type Runtime = {
   reopen: () => void;
 };
 
-async function checkControlHealth(serviceState: string): Promise<void> {
-  const deadline = Date.now() + 15_000;
+export type RuntimeServices = {
+  action: typeof controlServiceAction;
+  settings: typeof readControlServiceSettings;
+  startup: typeof setControlServiceStartup;
+  definition: typeof controlServiceDefinition;
+  requestOpen: typeof requestServiceOpen;
+  fetcher: typeof fetch;
+  launch: typeof spawn;
+  platform: NodeJS.Platform;
+  healthTimeout: number;
+};
+
+const defaultServices: RuntimeServices = {
+  action: controlServiceAction, settings: readControlServiceSettings, startup: setControlServiceStartup,
+  definition: controlServiceDefinition, requestOpen: requestServiceOpen, fetcher: fetch, launch: spawn,
+  platform: process.platform, healthTimeout: 15_000,
+};
+
+export async function checkControlHealth(serviceState: string, services: RuntimeServices = defaultServices): Promise<void> {
+  const deadline = Date.now() + services.healthTimeout;
   while (Date.now() < deadline) {
     try {
-      const url = new URL(await requestServiceOpen(serviceState));
+      const url = new URL(await services.requestOpen(serviceState));
       const credential = /^#launch-([a-f0-9]{64})$/.exec(url.hash)?.[1];
       if (!credential) throw new Error("Missing Control launch credential.");
       const options = { signal: AbortSignal.timeout(2_000), redirect: "error" as const };
-      const handshake = await fetch(new URL("/api/session/exchange", url.origin), {
+      const handshake = await services.fetcher(new URL("/api/session/exchange", url.origin), {
         ...options,
         method: "POST",
         headers: { "content-type": "application/json", origin: url.origin },
@@ -41,7 +59,7 @@ async function checkControlHealth(serviceState: string): Promise<void> {
       if (!isRecord(session) || typeof session.token !== "string" || !/^[a-f0-9]{64}$/.test(session.token)) {
         throw new Error("Control did not accept a new session.");
       }
-      const inventory = await fetch(new URL("/api/inventory", url.origin), {
+      const inventory = await services.fetcher(new URL("/api/inventory", url.origin), {
         ...options, headers: { authorization: `Bearer ${session.token}` },
       });
       await inventory.body?.cancel();
@@ -52,30 +70,30 @@ async function checkControlHealth(serviceState: string): Promise<void> {
   throw new Error("Agentkit Control did not accept an authenticated connection after restart.");
 }
 
-function realRuntime(context: ControlReleaseContext): Runtime {
+export function realRuntime(context: ControlReleaseContext, services: RuntimeServices = defaultServices): Runtime {
   const paths = { ...installPaths(context.repo), state: context.state };
-  const state = process.platform === "win32" ? dashboardServiceDirectory() : join(paths.state, "dashboard-service");
+  const state = services.platform === "win32" ? dashboardServiceDirectory() : join(paths.state, "dashboard-service");
   let startAtLogin: boolean | null | undefined;
   return {
-    status: async () => Boolean((await controlServiceAction("status", paths))?.installed),
+    status: async () => Boolean((await services.action("status", paths))?.installed),
     stop: async () => {
-      startAtLogin = (await readControlServiceSettings(paths)).startAtLogin;
-      await controlServiceAction("stop", paths);
+      startAtLogin = (await services.settings(paths)).startAtLogin;
+      await services.action("stop", paths);
     },
     start: async () => {
-      startAtLogin ??= (await readControlServiceSettings(paths)).startAtLogin;
+      startAtLogin ??= (await services.settings(paths)).startAtLogin;
       if (startAtLogin !== false) {
-        await controlServiceAction("repair", paths);
+        await services.action("repair", paths);
         return;
       }
-      if (process.platform === "darwin") await setControlServiceStartup(true, paths);
-      try { await controlServiceAction("repair", paths); }
-      finally { await setControlServiceStartup(false, paths); }
+      if (services.platform === "darwin") await services.startup(true, paths);
+      try { await services.action("repair", paths); }
+      finally { await services.startup(false, paths); }
     },
-    healthy: () => checkControlHealth(state),
+    healthy: () => checkControlHealth(state, services),
     reopen: () => {
-      const definition = controlServiceDefinition(paths);
-      const child = spawn(definition.program, [definition.launcher, "--open"], {
+      const definition = services.definition(paths);
+      const child = services.launch(definition.program, [definition.launcher, "--open"], {
         cwd: dirname(context.repo), detached: true, windowsHide: true, stdio: "ignore",
       });
       child.on("error", () => { /* Reopening is optional once health is verified. */ });
@@ -149,23 +167,29 @@ export async function runControlUpdateJob(context: ControlReleaseContext, id: st
   }
 }
 
-if (import.meta.main) {
-  const [repo, state, id, task, ...extra] = process.argv.slice(2);
-  const windows = process.platform === "win32";
-  const directory = dirname(fileURLToPath(import.meta.url));
-  if (!repo || !state || !id || extra.length || (windows ? task !== id : task !== undefined) ||
+const workerEnvironment = ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "VIBE_HOME",
+  "FREEHAND_HOME", "PI_CODING_AGENT_DIR", "LOCALAPPDATA", "KIRO_HOME", "KIRO_AGENT_CONFIG_DIR"];
+
+export async function runControlUpdateWorker(argv: string[], options: {
+  directory?: string; platform?: NodeJS.Platform; run?: typeof runControlUpdateJob; deleteTask?: typeof deleteControlWorkerTask;
+} = {}): Promise<void> {
+  const [repo, state, id, task, ...extra] = argv;
+  const { platform = process.platform, run = runControlUpdateJob, deleteTask = deleteControlWorkerTask } = options;
+  const directory = options.directory ?? dirname(fileURLToPath(import.meta.url));
+  if (!repo || !state || !id || extra.length || (platform === "win32" ? task !== id : task !== undefined) ||
       realpathSync(state) !== state || dirname(directory) !== join(state, "control-update-worker")) {
     throw new Error("Invalid Control update worker arguments.");
   }
   const environment = readControlRecord(join(directory, "environment.json"));
-  for (const key of ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "VIBE_HOME", "FREEHAND_HOME", "PI_CODING_AGENT_DIR",
-    "LOCALAPPDATA", "KIRO_HOME", "KIRO_AGENT_CONFIG_DIR"]) {
+  for (const key of workerEnvironment) {
     const value = environment[key];
     if (typeof value === "string" && isAbsolute(value)) process.env[key] = value;
   }
-  try { await runControlUpdateJob({ repo, state }, id); }
+  try { await run({ repo, state }, id); }
   finally {
-    if (task) try { deleteControlWorkerTask("update", task); } catch { /* Retain an unverifiable foreign task. */ }
+    if (task) try { deleteTask("update", task); } catch { /* Retain an unverifiable foreign task. */ }
     try { rmSync(directory, { recursive: true, force: true }); } catch { /* Windows can still hold an open module file. */ }
   }
 }
+
+if (import.meta.main) await runControlUpdateWorker(process.argv.slice(2));

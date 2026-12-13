@@ -372,8 +372,6 @@ function splitCommand(command, windows = process.platform === "win32") {
   let started = false;
   for (let index = 0; index < command.length; index++) {
     const character = command[index];
-    if (character === void 0)
-      break;
     if (character === "\\" && !windows && quote !== "'") {
       const next = command[++index];
       if (next === void 0)
@@ -502,7 +500,7 @@ function runStatus(command, args2) {
     timeout: 6e5,
     windowsHide: true
   });
-  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  const diagnostic = result.error ? `spawn error ${String(result.error.code)}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 function verifiedGitDirectoryArgs(directory) {
@@ -558,7 +556,7 @@ function describe(checkout2, ...args2) {
   const result = runStatus("git", [...checkout2, "describe", "--tags", ...args2]);
   if (result.status === 0)
     return result.stdout.trim();
-  const diagnostic = result.diagnostic ?? `git exited ${result.status}`;
+  const diagnostic = result.diagnostic || `git exited ${result.status}`;
   if ((args2.includes("--exact-match") || args2.includes("--abbrev=0")) && /no tag exactly matches|no names found/i.test(diagnostic))
     return void 0;
   throw new Error(`Git describe failed (${result.status}): ${diagnostic}`, { cause: result.error });
@@ -578,7 +576,7 @@ function isGitAncestor(git, ancestor, descendant, context) {
     return true;
   if (result.status === 1)
     return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 function publishedReleases(git) {
   const releases2 = /* @__PURE__ */ new Map();
@@ -707,9 +705,9 @@ function checkTar(directory, file2) {
     if (parts[0] !== "agentkit" || parts.some((part) => !/^[a-zA-Z0-9._-][a-zA-Z0-9._ -]*$/.test(part) || /[. ]$/.test(part) || /^(?:\.git|(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?)$/i.test(part)) || seen.has(relative5.toLowerCase())) {
       throw new Error("The Agentkit archive contains an unsafe or duplicate path.");
     }
-    const entry2 = entries[index] ?? "";
+    const entry3 = entries[index];
     const kind = name.endsWith("/") ? "d" : "-";
-    if (entry2[0] !== kind || !entry2.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry2.slice(0, 10)) || relative5 === "agentkit" && kind !== "d") {
+    if (entry3[0] !== kind || !entry3.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry3.slice(0, 10)) || relative5 === "agentkit" && kind !== "d") {
       throw new Error("The Agentkit archive must contain only regular files and directories.");
     }
     seen.add(relative5.toLowerCase());
@@ -968,9 +966,6 @@ var InstallerFiles = class {
     const root = resolve3(hostRoot);
     const target = resolve3(path3);
     const suffix = relative(root, target);
-    if (!within(target, root) || !suffix || isAbsolute(suffix)) {
-      throw new Error(`Native configuration is outside its configured root: ${path3}`);
-    }
     const canonicalRoot = resolvedWithMissing(root);
     const key = createHash2("sha256").update(canonicalRoot).digest("hex");
     return join3("external", key, suffix);
@@ -1283,7 +1278,7 @@ function readJournal(path3) {
     throw new Error(`Invalid Agentkit archive recovery record: ${path3}`);
   const { version: version2, before, after, installer } = value;
   const tools2 = value.tools;
-  if (typeof version2 !== "string" || typeof before !== "string" || typeof after !== "string" || typeof installer !== "string" || ![before, after, installer].every((entry2) => /^[a-f0-9]{64}$/.test(entry2)) || tools2 !== void 0 && !validToolSelection(tools2)) {
+  if (typeof version2 !== "string" || typeof before !== "string" || typeof after !== "string" || typeof installer !== "string" || ![before, after, installer].every((entry3) => /^[a-f0-9]{64}$/.test(entry3)) || tools2 !== void 0 && !validToolSelection(tools2)) {
     throw new Error(`Invalid Agentkit archive recovery record: ${path3}`);
   }
   try {
@@ -1541,20 +1536,20 @@ function validateManifest(value) {
   if (!isRecord(value))
     throw new Error("Plugin manifest must be a JSON object");
   const entries = [];
-  for (const [name, entry2] of Object.entries(value)) {
+  for (const [name, entry3] of Object.entries(value)) {
     if (name === "$schema") {
-      if (typeof entry2 !== "string")
+      if (typeof entry3 !== "string")
         throw new Error("Manifest $schema must be a string");
       continue;
     }
     if (!/^[a-z][a-z0-9-]*$(?![\s\S])/.test(name))
       throw new Error(`Invalid plugin name in manifest: ${name}`);
-    if (!isRecord(entry2))
+    if (!isRecord(entry3))
       throw new Error(`Manifest entry must be an object: ${name}`);
-    const unknown = Object.keys(entry2).filter((field) => !manifestFields.has(field)).sort();
+    const unknown = Object.keys(entry3).filter((field) => !manifestFields.has(field)).sort();
     if (unknown.length)
       throw new Error(`Unknown manifest fields for ${name}: ${unknown.join(", ")}`);
-    const { repository: repository2, ref, marketplace: marketplace3, skills: skills2, opencode, cli, description } = entry2;
+    const { repository: repository2, ref, marketplace: marketplace3, skills: skills2, opencode, cli, description } = entry3;
     if (typeof repository2 !== "string" || !/^https:\/\/[^/\s]+\/[^\s]+\.git$(?![\s\S])/.test(repository2)) {
       throw new Error(`Invalid repository URL for ${name}: ${String(repository2)}`);
     }
@@ -1595,7 +1590,7 @@ function loadManifest(paths) {
   };
 }
 function strings(value) {
-  return Array.isArray(value) && value.every((entry2) => typeof entry2 === "string") ? value : void 0;
+  return Array.isArray(value) && value.every((entry3) => typeof entry3 === "string") ? value : void 0;
 }
 function storedSelection(state, strict = false) {
   const path3 = join7(state, "plugins.json");
@@ -1797,10 +1792,7 @@ import { join as join9 } from "node:path";
 import { join as join8 } from "node:path";
 var standardCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 var preferenceFilename = "subagent-preferences.json";
-function resolveCodexSubagentRecord(saved, requested, models, askForMissing) {
-  if (saved === null || typeof saved !== "object" || Array.isArray(saved))
-    throw new Error("Invalid saved Codex preferences");
-  const savedRecord = saved;
+function resolveCodexSubagentRecord(savedRecord, requested, models, askForMissing) {
   const savedModel = savedRecord.model;
   const savedEffort = savedRecord.reasoningEffort;
   if (savedModel !== void 0 && savedModel !== null && typeof savedModel !== "string") {
@@ -1813,12 +1805,8 @@ function resolveCodexSubagentRecord(saved, requested, models, askForMissing) {
   const effortAnswer = requested?.reasoningEffort ?? (Object.hasOwn(savedRecord, "reasoningEffort") ? savedEffort === null ? "inherit" : savedEffort : void 0);
   if (askForMissing && modelAnswer === void 0)
     return { step: "model" };
-  if (modelAnswer !== void 0 && typeof modelAnswer !== "string")
-    throw new Error("Invalid saved Codex model id");
-  if (effortAnswer !== void 0 && typeof effortAnswer !== "string")
-    throw new Error("Invalid saved Codex reasoning effort");
   const modelId = modelAnswer === void 0 || modelAnswer === "inherit" ? null : modelAnswer;
-  const model = models.find((entry2) => entry2.id === modelId);
+  const model = models.find((entry3) => entry3.id === modelId);
   validateCodexSubagentPreferences({ model: modelId, reasoningEffort: null }, models);
   const savedEffortIsUnsupported = requested?.reasoningEffort === void 0 && effortAnswer !== void 0 && effortAnswer !== "inherit" && model !== void 0 && modelAnswer !== (savedModel ?? "inherit") && (!isCodexReasoningEffort(effortAnswer) || !model.efforts.includes(effortAnswer));
   if (askForMissing && (effortAnswer === void 0 || savedEffortIsUnsupported)) {
@@ -1864,7 +1852,7 @@ function validateCodexEffort(value, model) {
 }
 function validateCodexSubagentPreferences(preferences, models) {
   const modelId = preferences.model == null ? null : validateCodexModelId(preferences.model);
-  const model = modelId === null ? void 0 : models.find((entry2) => entry2.id === modelId);
+  const model = modelId === null ? void 0 : models.find((entry3) => entry3.id === modelId);
   if (modelId !== null && models.length > 0 && model === void 0)
     throw new Error(`Unsupported Codex model: ${modelId}`);
   const reasoningEffort = preferences.reasoningEffort == null ? null : validateCodexEffort(preferences.reasoningEffort, model);
@@ -1877,18 +1865,18 @@ var maxOutputChars = 2 * 1024 * 1024;
 function readModels(value) {
   if (!isRecord(value) || !isRecord(value.result) || !Array.isArray(value.result.data))
     return [];
-  return value.result.data.slice(0, 100).flatMap((entry2) => {
-    if (!isRecord(entry2) || typeof entry2.id !== "string" || typeof entry2.model !== "string" || entry2.id !== entry2.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry2.id) || entry2.hidden !== false || !Array.isArray(entry2.supportedReasoningEfforts))
+  return value.result.data.slice(0, 100).flatMap((entry3) => {
+    if (!isRecord(entry3) || typeof entry3.id !== "string" || typeof entry3.model !== "string" || entry3.id !== entry3.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry3.id) || entry3.hidden !== false || !Array.isArray(entry3.supportedReasoningEfforts))
       return [];
-    const efforts = entry2.supportedReasoningEfforts.flatMap((effort) => {
+    const efforts = entry3.supportedReasoningEfforts.flatMap((effort) => {
       if (!isRecord(effort) || !isCodexReasoningEffort(effort.reasoningEffort))
         return [];
       return [effort.reasoningEffort];
     });
     if (!efforts.length)
       return [];
-    const label = typeof entry2.displayName === "string" && entry2.displayName.length > 0 && entry2.displayName.length <= 200 ? entry2.displayName : entry2.id;
-    return [{ id: entry2.id, label, efforts: [...new Set(efforts)] }];
+    const label = typeof entry3.displayName === "string" && entry3.displayName.length > 0 && entry3.displayName.length <= 200 ? entry3.displayName : entry3.id;
+    return [{ id: entry3.id, label, efforts: [...new Set(efforts)] }];
   });
 }
 async function listCodexModels() {
@@ -2841,12 +2829,12 @@ function ownedGitSource(paths, source) {
 }
 function marketplaceSettings(settings, tool, marketplace3) {
   const entries = tool === "codex" ? settings.marketplaces : settings.extraKnownMarketplaces;
-  const entry2 = isRecord(entries) ? entries[marketplace3] : void 0;
-  return isRecord(entry2) ? entry2 : void 0;
+  const entry3 = isRecord(entries) ? entries[marketplace3] : void 0;
+  return isRecord(entry3) ? entry3 : void 0;
 }
 function pinnedMarketplace(writer, paths, settings, tool) {
-  const entry2 = marketplaceSettings(settings, tool, "agentkit");
-  if (!entry2) {
+  const entry3 = marketplaceSettings(settings, tool, "agentkit");
+  if (!entry3) {
     if (tool === "claude") {
       const cache = join10(paths.tools.claude, "plugins", "known_marketplaces.json");
       writer.validateNativePath(cache, paths.tools.claude);
@@ -2859,7 +2847,7 @@ function pinnedMarketplace(writer, paths, settings, tool) {
     }
     return { kind: "unconfigured" };
   }
-  const source = tool === "codex" ? entry2 : entry2.source;
+  const source = tool === "codex" ? entry3 : entry3.source;
   if (isRecord(source)) {
     const location = tool === "codex" && source.source_type === "local" ? source.source : source.source === "directory" ? source.path : void 0;
     if (typeof location === "string" && isAbsolute3(location) && resolved(location) === resolved(paths.repo)) {
@@ -2878,9 +2866,9 @@ function agentkitMarketplaceOwnership(writer, paths, tool) {
     return "owned";
   return source.kind === "foreign" ? "foreign" : "unconfigured";
 }
-function repointMarketplace(writer, paths, tool, repository2, legacy) {
+function repointMarketplace(writer, paths, tool, repository2, legacy, known) {
   if (tool === "claude") {
-    const before = marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit");
+    const before = marketplaceSettings(known, tool, "agentkit");
     run(tool, ["plugin", "marketplace", "add", repository2, "--scope", "user"]);
     const settings = nativeSettings(writer, paths, tool) ?? {};
     const current = marketplaceSettings(settings, tool, "agentkit");
@@ -2957,12 +2945,12 @@ function reconcileNativePlugin(writer, paths, tool, install2) {
     console.log(`Refresh native ${tool} plugin ${id}`);
     if (!writer.dryRun) {
       if (source.kind === "owned-legacy") {
-        repointMarketplace(writer, paths, tool, location, source.remote);
+        repointMarketplace(writer, paths, tool, location, source.remote, settings);
       } else if (active && tool === "claude" && source.kind === "unconfigured") {
         run(tool, ["plugin", "marketplace", "update", marketplace3]);
       } else if (active && tool === "codex") {
-        const entry2 = marketplaceSettings(settings, tool, marketplace3);
-        const marketplaceSource = isRecord(entry2?.source) ? entry2.source : entry2;
+        const entry3 = marketplaceSettings(settings, tool, marketplace3);
+        const marketplaceSource = isRecord(entry3?.source) ? entry3.source : entry3;
         if (source.kind !== "owned-local" && marketplaceSource?.source_type === "git") {
           run(tool, ["plugin", "marketplace", "upgrade", marketplace3]);
         }
@@ -2982,7 +2970,7 @@ function reconcileNativePlugin(writer, paths, tool, install2) {
       run(tool, ["plugin", "marketplace", "add", location]);
       run(tool, installArgs);
     } catch (error) {
-      console.log(`PENDING: native ${tool} install failed (${error instanceof Error ? error.message : error}); using skills fallback`);
+      console.log(`PENDING: native ${tool} install failed (${recoveryDiagnostic(error)}); using skills fallback`);
       return false;
     }
   }
@@ -3055,17 +3043,17 @@ function syncCursorHooks(writer, paths, enabled) {
   if (settings.hooks !== void 0 && !isRecord(settings.hooks))
     throw new Error("Invalid Cursor hooks configuration");
   const hooks2 = { ...settings.hooks };
-  const entry2 = join11("hooks", "engineering", "engineering-mode.mjs");
+  const entry3 = join11("hooks", "engineering", "engineering-mode.mjs");
   const recorder2 = join11("hooks", "telemetry", "record.mjs");
   const args2 = ["cursor", "--agentkit-managed"];
-  const command = commandLine([process.execPath, join11(paths.repo, entry2), ...args2]);
+  const command = commandLine([process.execPath, join11(paths.repo, entry3), ...args2]);
   const record2 = commandLine([process.execPath, join11(paths.repo, recorder2), ...args2]);
   const suffix = ` ${commandLine(args2)}`;
   const owns = (hook) => {
     if (!isRecord(hook) || typeof hook.command !== "string" || !hook.command.endsWith(suffix))
       return false;
     const executablePath = hook.command.slice(0, -suffix.length).replace(/["']$/, "");
-    return [entry2, recorder2].some((script) => executablePath.endsWith(`${sep3}${script}`));
+    return [entry3, recorder2].some((script) => executablePath.endsWith(`${sep3}${script}`));
   };
   let changed = false;
   for (const event of telemetryEvents) {
@@ -3204,8 +3192,8 @@ function piPackageRegistered(paths) {
   if (!Array.isArray(packages))
     return false;
   const root = resolved(paths.repo);
-  return packages.some((entry2) => {
-    const source = typeof entry2 === "string" ? entry2 : isRecord(entry2) ? entry2.source : void 0;
+  return packages.some((entry3) => {
+    const source = typeof entry3 === "string" ? entry3 : isRecord(entry3) ? entry3.source : void 0;
     if (typeof source !== "string" || /^(npm|git):|^[a-z]+:\/\//i.test(source))
       return false;
     return resolved(resolve6(paths.tools.pi, source)) === root;
@@ -3369,18 +3357,15 @@ function reconcileTool(writer, paths, tool, wanted, savedMode, repository2, refr
     return nativeDeliveryHandled ? "plugin" : "links";
   }
   if (tool === "cursor") {
-    const installed = reconcileCursorPlugin(writer, paths, repository2, existingCursor, refreshNative);
-    if (strictNative && wanted === "native" && !installed)
+    const installed2 = reconcileCursorPlugin(writer, paths, repository2, existingCursor, refreshNative);
+    if (strictNative && wanted === "native" && !installed2)
       throw new Error("Native Agentkit delivery could not be verified for Cursor.");
-    return installed ? "plugin" : savedMode ?? "links";
+    return installed2 ? "plugin" : savedMode ?? "links";
   }
-  if (tool === "pi") {
-    const installed = reconcilePiPackage(writer, paths);
-    if (strictNative && wanted === "native" && !installed)
-      throw new Error("Native Agentkit delivery could not be verified for Pi.");
-    return installed ? "plugin" : "links";
-  }
-  return savedMode ?? "links";
+  const installed = reconcilePiPackage(writer, paths);
+  if (strictNative && wanted === "native" && !installed)
+    throw new Error("Native Agentkit delivery could not be verified for Pi.");
+  return installed ? "plugin" : "links";
 }
 function applyDeliveryPreferences(writer, paths, selected, override, refreshNative = false, scoped = false, strictNative = false) {
   const saved = persisted(paths);
@@ -3398,7 +3383,8 @@ function applyDeliveryPreferences(writer, paths, selected, override, refreshNati
   const repository2 = packageSource(paths.repo);
   const desired = new Map([...deliveryTools].map((tool) => [
     tool,
-    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool] ?? preference
+    // A tool added from the saved state always has a saved preference.
+    selected.has(tool) ? override ?? preferences[tool] ?? preference : preferences[tool]
   ]));
   for (const [tool, wanted] of desired)
     preferences[tool] = wanted;
@@ -3742,8 +3728,8 @@ var codex_mode_default = {
 };
 
 // .typescript-build/src/installer/engineering-wiring.mjs
-function hookPolicy(host) {
-  const root = (host === "claude" ? claude_mode_default : codex_mode_default).hooks;
+function hookPolicy(host, manifest = host === "claude" ? claude_mode_default : codex_mode_default) {
+  const root = isRecord(manifest) ? manifest.hooks : void 0;
   if (!isRecord(root))
     throw new Error(`Invalid ${host} native hook manifest`);
   const policy = /* @__PURE__ */ new Map();
@@ -3784,7 +3770,7 @@ function syncHooks(settings, host, enabled, repo, legacyLauncher) {
   const command = handler(host, launcher, script);
   const record2 = { ...handler(host, launcher, recorder2), timeout: 2 };
   const legacyScript = join15(repo, "scripts", "engineering_mode.py");
-  const managedArgs = [script, recorder2].map((entry2) => [entry2, host]);
+  const managedArgs = [script, recorder2].map((entry3) => [entry3, host]);
   const matches = (hook) => {
     if (!isRecord(hook) || hook.type !== "command" || typeof hook.command !== "string")
       return false;
@@ -3829,7 +3815,7 @@ function syncCodexHooks(writer, paths, enabled, legacyLauncher) {
     return;
   if (Object.keys(settings).length)
     writer.writeJson(path3, settings, paths.tools.codex);
-  else if (existsSync9(path3))
+  else
     writer.removeFile(path3, paths.tools.codex);
 }
 function legacyLauncherReferenced(writer, paths, launcher) {
@@ -4008,7 +3994,7 @@ function syncOpenCode(writer, paths, upstreams, remove = false) {
   const instructions = childList(settings.instructions, "OpenCode instructions");
   if (remove) {
     if (removeProseFile(writer, proseFile, void 0, root) && instructions.includes(proseFile)) {
-      const remaining = instructions.filter((entry2) => entry2 !== proseFile);
+      const remaining = instructions.filter((entry3) => entry3 !== proseFile);
       if (remaining.length)
         settings.instructions = remaining;
       else
@@ -4022,7 +4008,7 @@ function syncOpenCode(writer, paths, upstreams, remove = false) {
   const key = opencodeKey(settings);
   const core = join17(paths.repo, "hooks", "opencode");
   const pluginRoot = join17(paths.data, "plugins");
-  const entries = childList(settings[key], `OpenCode ${key}`).filter((entry2) => typeof entry2 !== "string" || entry2 !== core && !within(entry2, pluginRoot));
+  const entries = childList(settings[key], `OpenCode ${key}`).filter((entry3) => typeof entry3 !== "string" || entry3 !== core && !within(entry3, pluginRoot));
   if (!remove) {
     for (const [name, target] of Object.entries(upstreams)) {
       let source = target;
@@ -4031,8 +4017,8 @@ function syncOpenCode(writer, paths, upstreams, remove = false) {
         if (script)
           source = join17(source, script);
       }
-      if (!entries.some((entry2) => {
-        const reference = typeof entry2 === "string" ? entry2 : isRecord(entry2) ? entry2.package : void 0;
+      if (!entries.some((entry3) => {
+        const reference = typeof entry3 === "string" ? entry3 : isRecord(entry3) ? entry3.package : void 0;
         return typeof reference === "string" && reference.includes(name);
       }))
         entries.push(source);
@@ -4157,7 +4143,9 @@ function syncVibeHooks(writer, paths, enabled) {
     return;
   const existing = present(path3) ? readText(path3) : "";
   const parts = split2(existing);
-  const others = parts ? [parts[0].replace(/\n+$/, ""), parts[1].replace(/^\n+/, "")].filter(Boolean).join("\n\n") + (parts[0].trim() || parts[1].trim() ? "\n" : "") : existing;
+  const kept = parts ? [parts[0].replace(/\n+$/, ""), parts[1].replace(/^\n+/, "").replace(/\n+$/, "")].filter(Boolean).join("\n\n") : "";
+  const others = parts ? kept.trim() ? `${kept}
+` : kept : existing;
   try {
     if (enabled && existing)
       parse3(existing);
@@ -4171,7 +4159,7 @@ function syncVibeHooks(writer, paths, enabled) {
   } catch (error) {
     if (!enabled)
       return;
-    throw new Error(`Invalid Vibe hooks file ${path3}: ${error instanceof Error ? error.message : error}`);
+    throw new Error(`Invalid Vibe hooks file ${path3}: ${error.message}`);
   }
   if (!enabled) {
     if (others.trim())
@@ -4195,22 +4183,22 @@ import { join as join21 } from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 var managedEntry = /^\/\/ Generated by the Agentkit installer\.\nexport \{ default \} from "file:[^"\n]*\/hooks\/kilo\/server\.mjs";\n$/;
 function syncKiloEngineeringHooks(writer, paths, enabled) {
-  const entry2 = join21(paths.config, "kilo", "plugin", "agentkit-engineering-mode.ts");
-  writer.validateNativePath(entry2, paths.config);
+  const entry3 = join21(paths.config, "kilo", "plugin", "agentkit-engineering-mode.ts");
+  writer.validateNativePath(entry3, paths.config);
   const server = pathToFileURL2(join21(paths.repo, "hooks", "kilo", "server.mjs")).href;
   const content = `// Generated by the Agentkit installer.
 export { default } from ${JSON.stringify(server)};
 `;
-  const existing = lstatSync7(entry2, { throwIfNoEntry: false });
-  if (existing && (!existing.isFile() || !managedEntry.test(readText(entry2)))) {
+  const existing = lstatSync7(entry3, { throwIfNoEntry: false });
+  if (existing && (!existing.isFile() || !managedEntry.test(readText(entry3)))) {
     if (enabled)
-      console.log(`PENDING: Kilo engineering mode could not register because ${entry2} already exists`);
+      console.log(`PENDING: Kilo engineering mode could not register because ${entry3} already exists`);
     return;
   }
   if (enabled)
-    writer.writeText(entry2, content, paths.config);
+    writer.writeText(entry3, content, paths.config);
   else if (existing)
-    writer.removeFile(entry2, paths.config);
+    writer.removeFile(entry3, paths.config);
 }
 
 // .typescript-build/hooks/telemetry/inventory.mjs
@@ -4392,7 +4380,7 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
       throw error;
     });
     if (socketInfo) {
-      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid?.())
+      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid())
         throw new Error("Dashboard service endpoint is not owned by this user.");
       await rm(endpoint, { force: true });
     }
@@ -4426,8 +4414,6 @@ function canonicalPath(path3) {
     return realpathSync5(path3);
   } catch {
     const parent = dirname5(path3);
-    if (parent === path3)
-      return resolve8(path3);
     return join23(canonicalPath(parent), basename3(path3));
   }
 }
@@ -4913,7 +4899,7 @@ async function controlServiceAction(action, paths, platform = process.platform, 
   if (action === "stop" || action === "remove") {
     if (platform === "darwin") {
       const record2 = readRecord(definition);
-      await waitForLaunchAgentStop(definition, command, String(record2?.runtime ?? definition.program), lifecycle.assertStopped);
+      await waitForLaunchAgentStop(definition, command, String(record2.runtime), lifecycle.assertStopped);
     } else
       await waitForDashboardStop(lifecycle.assertStopped);
   }
@@ -5098,9 +5084,6 @@ function* iterateEvents(filters = {}, stateDirectory) {
         AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`).iterate(...values);
     for (const row of rows) {
-      if (!isRecord(row)) {
-        throw new Error("Invalid telemetry event row in database");
-      }
       if (!isTelemetryTimestamp(row.at))
         continue;
       if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))
@@ -5150,8 +5133,8 @@ function* iterateEvents(filters = {}, stateDirectory) {
 // .typescript-build/hooks/telemetry/inventory.mjs
 function smallFile(path3) {
   const sizeLimit = 1024 * 1024;
-  const entry2 = lstatSync10(path3);
-  if (!entry2.isFile() || entry2.size > sizeLimit)
+  const entry3 = lstatSync10(path3);
+  if (!entry3.isFile() || entry3.size > sizeLimit)
     throw new RangeError("Unsafe inventory evidence");
   const file2 = openSync2(path3, constants3.O_RDONLY | constants3.O_NONBLOCK);
   try {
@@ -5273,8 +5256,8 @@ function piEvidence(path3) {
   const packages = readRecord2(join25(path3, "settings.json")).packages;
   if (!Array.isArray(packages))
     return void 0;
-  for (const entry2 of packages) {
-    const source = typeof entry2 === "string" ? entry2 : isRecord(entry2) ? entry2.source : void 0;
+  for (const entry3 of packages) {
+    const source = typeof entry3 === "string" ? entry3 : isRecord(entry3) ? entry3.source : void 0;
     if (typeof source !== "string" || /^(npm|git):|^[a-z]+:\/\//i.test(source))
       continue;
     const manifest = readRecord2(join25(resolve9(path3, source), ".codex-plugin", "plugin.json"));
@@ -5410,7 +5393,7 @@ function readInstallationInventory(options2 = {}) {
         if (!path3)
           status = "missing";
         else if (feature === "desloppify")
-          status = selected.includes(feature) ? "enabled" : "missing";
+          status = "enabled";
         else if (feature === "obsidian" && id === "crew") {
           const expected = join25(repo, "features", "obsidian");
           status = crewRoots(path3).includes(expected) && existsSync13(join25(expected, "vault", "SKILL.md")) ? "enabled" : "missing";
@@ -5570,7 +5553,7 @@ function directories(paths) {
   };
 }
 function owned(path3) {
-  return !isLink(path3) && (statSync10(path3, { throwIfNoEntry: false })?.isFile() ?? false) && readText(path3).includes(marker4);
+  return !isLink(path3) && statSync10(path3, { throwIfNoEntry: false })?.isFile() === true && readText(path3).includes(marker4);
 }
 function ownedVibeAgent(path3) {
   if (isLink(path3) || !statSync10(path3, { throwIfNoEntry: false })?.isFile())
@@ -5759,7 +5742,7 @@ function syncKiroHooks(writer, paths, enabled) {
     if (present(file2)) {
       let saved;
       try {
-        saved = isLink(file2) ? void 0 : readJson(file2);
+        saved = readJson(file2);
       } catch (error) {
         if (enabled)
           throw error;
@@ -6169,16 +6152,16 @@ function updateJob(paths) {
   };
 }
 function archiveLauncher(repo, state) {
-  const entry2 = (root) => join33(root, "hooks", "runtime", "install.mjs");
+  const entry3 = (root) => join33(root, "hooks", "runtime", "install.mjs");
   return [
     'const { existsSync, lstatSync, readFileSync, realpathSync } = require("node:fs");',
     'const { spawnSync } = require("node:child_process");',
     'const { createHash } = require("node:crypto");',
-    `const installed = ${JSON.stringify(entry2(repo))};`,
+    `const installed = ${JSON.stringify(entry3(repo))};`,
     'const args = [installed, "--run-auto-update"];',
     "if (!existsSync(installed)) {",
     `  const journal = ${JSON.stringify(archiveJournal(state, repo))};`,
-    `  const previous = ${JSON.stringify(entry2(archiveBackup(repo)))};`,
+    `  const previous = ${JSON.stringify(entry3(archiveBackup(repo)))};`,
     "  const record = lstatSync(journal, { throwIfNoEntry: false });",
     "  const installer = lstatSync(previous, { throwIfNoEntry: false });",
     "  if (!record?.isFile() || record.size > 1024 || !installer?.isFile() || installer.size > 4 * 1024 * 1024 ||",
@@ -6212,7 +6195,7 @@ function syncUpdateSchedule(files2, paths, enabled, platform = process.platform,
   const job = updateJob(paths);
   const preload = join33(paths.state, "update-environment.cjs");
   const launcher = join33(paths.state, "update-launcher.cjs");
-  const entry2 = join33(repo, "hooks", "runtime", "install.mjs");
+  const entry3 = join33(repo, "hooks", "runtime", "install.mjs");
   const archive2 = enabled && isArchiveInstall(repo);
   if (archive2 && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
@@ -6230,7 +6213,7 @@ function syncUpdateSchedule(files2, paths, enabled, platform = process.platform,
     ...paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {},
     ...kiroAgents !== void 0 ? { KIRO_AGENT_CONFIG_DIR: resolve11(kiroAgents) } : {}
   };
-  const target = archive2 ? [launcher] : [entry2, "--run-auto-update"];
+  const target = archive2 ? [launcher] : [entry3, "--run-auto-update"];
   const program = platform === "win32" ? [node, "--require", preload, ...target] : [node, ...target];
   const wanted = { repo, enabled: true, platform, time: "04:00", config: {}, environment, program };
   if (enabled && isDeepStrictEqual4(previous, wanted)) {
@@ -6520,15 +6503,15 @@ async function releasePage(response) {
   let size = 0;
   try {
     for (; ; ) {
-      const entry2 = await stream.read();
-      if (entry2.done)
+      const entry3 = await stream.read();
+      if (entry3.done)
         break;
-      size += entry2.value.length;
+      size += entry3.value.length;
       if (size > maxResponse) {
         await stream.cancel();
         throw new Error("Release information exceeded its size limit.");
       }
-      output.push(entry2.value);
+      output.push(entry3.value);
     }
   } finally {
     stream.releaseLock();
@@ -7055,7 +7038,7 @@ async function update(repo, options2 = {}) {
     return status;
   };
   try {
-    const selectedTools = automaticContext ? options2.loadTools() ?? tools2 ?? [] : tools2 ?? [];
+    const selectedTools = automaticContext ? options2.loadTools() : tools2 ?? [];
     if (options2.archive || isArchiveInstall(repo)) {
       if (!state || !lock)
         throw new Error("Agentkit archive updates require installer state");
@@ -7083,9 +7066,6 @@ async function update(repo, options2 = {}) {
           const refreshTools2 = savedTools ?? selectedTools;
           if (options2.reviewed && refreshTools2.length === 0)
             return 0;
-          if (automaticContext && !validToolSelection(refreshTools2)) {
-            throw new Error("Automatic updates require valid saved Agentkit host selections");
-          }
           const args2 = ["--import", lock.preload, join38(repo, entry), "--refresh-native"];
           if (refreshTools2.length)
             args2.push("--tools", refreshTools2.join(","));
@@ -7128,7 +7108,7 @@ async function update(repo, options2 = {}) {
     try {
       lock?.release();
     } catch (cleanupError) {
-      const message = `Could not release Agentkit update lock at ${lock?.path ?? "the update lock"}`;
+      const message = `Could not release Agentkit update lock at ${lock?.path}`;
       if (updateFailure !== void 0)
         throw new AggregateError([updateFailure, cleanupError], message);
       throw new Error(message, { cause: cleanupError });
@@ -7144,8 +7124,8 @@ function removeVaultHooks(files2, paths) {
   const legacy = join39(paths.data, "hooks");
   const scripts = ["features", "plugins"].map((root) => join39(paths.repo, root, "obsidian", "scripts", "vault_hook.py"));
   const markers = [legacy, ...scripts].map((path3) => JSON.stringify(path3).slice(1, -1));
-  const isOurs = (entry2) => {
-    const value = JSON.stringify(entry2);
+  const isOurs = (entry3) => {
+    const value = JSON.stringify(entry3);
     return markers.some((marker5) => value.includes(marker5));
   };
   const legacyFiles = /* @__PURE__ */ new Set();
@@ -7182,7 +7162,7 @@ function removeVaultHooks(files2, paths) {
         collectLegacyFiles(hook, legacyFiles);
         return true;
       };
-      const kept = entries.flatMap((entry2) => isRecord(entry2) && Array.isArray(entry2.hooks) ? filterHookGroups([entry2], remove) : remove(entry2) ? [] : [entry2]);
+      const kept = entries.flatMap((entry3) => isRecord(entry3) && Array.isArray(entry3.hooks) ? filterHookGroups([entry3], remove) : remove(entry3) ? [] : [entry3]);
       return kept.length || !entries.length ? [[event, kept]] : [];
     }));
     collectLegacyFiles(filtered, retainedFiles);
@@ -7269,14 +7249,14 @@ function fileContents(path3) {
 }
 function vaultProjectionSignature(path3) {
   const hash = createHash9("sha256");
-  function visit(entry2) {
-    const stat3 = lstatSync16(entry2, { throwIfNoEntry: false });
+  function visit(entry3) {
+    const stat3 = lstatSync16(entry3, { throwIfNoEntry: false });
     if (!stat3)
       return false;
-    hash.update(JSON.stringify([entry2, stat3.dev, stat3.ino, stat3.mode, stat3.size, stat3.mtimeMs, stat3.ctimeMs]));
+    hash.update(JSON.stringify([entry3, stat3.dev, stat3.ino, stat3.mode, stat3.size, stat3.mtimeMs, stat3.ctimeMs]));
     if (stat3.isDirectory())
-      for (const name of readdirSync10(entry2).sort())
-        visit(join40(entry2, name));
+      for (const name of readdirSync10(entry3).sort())
+        visit(join40(entry3, name));
     return true;
   }
   return visit(path3) ? hash.digest("hex") : void 0;
@@ -7473,7 +7453,7 @@ function reportable(check) {
   try {
     return check();
   } catch (error) {
-    throw error instanceof Error ? new ReportableError(error.message) : error;
+    throw new ReportableError(error.message);
   }
 }
 function withVaultInstruction(instructions, paths, profiles) {
@@ -7493,6 +7473,17 @@ function withVaultInstruction(instructions, paths, profiles) {
 ${directive}`);
   }
   return result;
+}
+function previousDream(paths, saved, runner, available) {
+  const schedule = readJson(join41(paths.state, "dream-schedule.json"));
+  const config = schedule.config !== null && typeof schedule.config === "object" ? schedule.config : {};
+  return validateDream({
+    ...saved,
+    runner,
+    time: typeof schedule.time === "string" ? schedule.time : saved.time,
+    model: typeof config.model === "string" || config.model === null ? config.model : saved.model,
+    command: typeof config.command === "string" ? config.command : saved.command
+  }, available);
 }
 function applyAdditionalVaultChoice(paths, choice) {
   const delivery = readJson(join41(paths.state, "delivery.json")).resolved;
@@ -7547,7 +7538,7 @@ function applyAdditionalVaultChoice(paths, choice) {
   const kept = readJson(join41(paths.state, "instructions.json")).keep;
   const instructionKept = Array.isArray(kept) && instructions !== void 0 && kept.includes(instructions);
   const savedDream2 = readJson(join41(paths.state, "dream.json"));
-  const validatedDream = stopDream ? validateDream({ ...savedDream2, runner: "none" }, availableRunners(paths)) : void 0;
+  const validatedDream = stopDream ? validateDream({ runner: "none" }, availableRunners(paths)) : void 0;
   const enabled = choice.enabled;
   return withVaultRollback((rollback) => {
     if (crew) {
@@ -7555,12 +7546,7 @@ function applyAdditionalVaultChoice(paths, choice) {
 `;
       rollback.write(configPath, expected, () => writer.writeJson(configPath, config, paths.tools.crew));
     } else {
-      rollback.projection(target, enabled, () => {
-        if (enabled)
-          writer.syncManagedTarget(target, source);
-        else
-          writer.removeOwned(target);
-      });
+      rollback.projection(target, enabled, () => writer.syncManagedTarget(target, source));
     }
     if (instructions && instructionBase && !instructionKept) {
       const existing = existsSync19(instructions) ? readText(instructions) : void 0;
@@ -7574,13 +7560,14 @@ ${vaultInstruction}` : instructionBase;
     rollback.write(profilePath, `${JSON.stringify({ version: 1, tools: next }, null, 2)}
 `, () => saveVaultProfiles(writer, paths.state, next));
     if (stopDream && validatedDream) {
+      const previous = previousDream(paths, savedDream2, currentRunner, availableRunners(paths));
       const expectedSchedule = syncVaultSchedule(writer, paths, validatedDream);
       if (expectedSchedule)
-        registerScheduleRecovery(paths, rollback, expectedSchedule, () => syncVaultSchedule(writer, paths, { runner: currentRunner }));
+        registerScheduleRecovery(paths, rollback, expectedSchedule, () => syncVaultSchedule(writer, paths, previous));
       rollback.write(join41(paths.state, "dream.json"), `${JSON.stringify(validatedDream, null, 2)}
 `, () => persistDream(writer, validatedDream));
     }
-    const verified = crew ? enabled ? vaultEvidence(paths, ["crew"]).crew === true : vaultEvidence(paths, ["crew"]).crew !== true : enabled ? resolved(readTargetSource(target) ?? "") === resolved(source) : !present(target);
+    const verified = crew ? enabled ? vaultEvidence(paths, ["crew"]).crew === true : vaultEvidence(paths, ["crew"]).crew !== true : enabled ? readTargetSource(target) === resolved(source) : !present(target);
     if (!verified)
       throw new ReportableError("The Vault projection could not be verified.");
     return { tool: choice.tool, enabled, verified, changed: profiles[choice.tool] !== enabled || (crew ? false : currentSource !== (enabled ? resolved(source) : void 0)) };
@@ -7614,8 +7601,8 @@ function registerScheduleRecovery(paths, rollback, expected, restore) {
 function applyVaultChoice(paths, choice) {
   if (choice.tool !== "codex" && choice.tool !== "claude")
     return applyAdditionalVaultChoice(paths, choice);
-  const resolved3 = readJson(join41(paths.state, "delivery.json")).resolved;
-  const enrolled = resolved3 !== null && typeof resolved3 === "object" ? Object.keys(resolved3).filter(isTool) : [];
+  const delivered = readJson(join41(paths.state, "delivery.json")).resolved;
+  const enrolled = delivered !== null && typeof delivered === "object" ? Object.keys(delivered).filter(isTool) : [];
   const savedPlugins = readJson(join41(paths.state, "plugins.json")).selected;
   const legacyPlugins = Array.isArray(savedPlugins) ? savedPlugins.filter((value) => typeof value === "string") : [];
   const profiles = readVaultProfiles(paths.state, enrolled, legacyPlugins, vaultEvidence(paths, enrolled));
@@ -7634,8 +7621,10 @@ function applyVaultChoice(paths, choice) {
     dream = { ...dream, runner: choice.dream };
   } else if (choice.dream)
     dream = { ...dream, runner: choice.dream };
+  if (dream.runner === "none")
+    dream = { runner: "none" };
   const available = availableRunners(paths);
-  const runner = dream.runner ?? "none";
+  const runner = dream.runner;
   if ((runner === "codex" || runner === "claude") && next[runner] === false)
     throw new ReportableError("The selected dream runner cannot use a tool with Vault explicitly disabled.");
   if (runner !== "none" && runner !== "command" && !available[runner])
@@ -7647,7 +7636,7 @@ function applyVaultChoice(paths, choice) {
   const source = join41(paths.repo, "features/obsidian/vault");
   writer.validateNativeParent(target, paths.tools[choice.tool]);
   const previous = readTargetSource(target);
-  if (present(target) && previous !== source)
+  if (present(target) && previous !== resolved(source))
     throw new ReportableError("The Vault skill target is not an owned Agentkit projection.");
   const profilePath = join41(paths.state, "vault-profiles.json");
   const profileStat = lstatSync17(profilePath, { throwIfNoEntry: false });
@@ -7663,7 +7652,7 @@ function applyVaultChoice(paths, choice) {
   const claudeSettings = safeJson(claudeSettingsPath);
   const claudeOverrides = claudeSettings.skillOverrides;
   const hasClaudeVaultOverride = claudeOverrides !== null && typeof claudeOverrides === "object" && !Array.isArray(claudeOverrides) && claudeOverrides.vault === "off";
-  const changed = profiles[choice.tool] !== choice.enabled || (choice.enabled ? previous !== source : previous !== void 0);
+  const changed = profiles[choice.tool] !== choice.enabled || (choice.enabled ? previous !== resolved(source) : previous !== void 0);
   const kept = readJson(join41(paths.state, "instructions.json")).keep;
   const instructionKept = Array.isArray(kept) && kept.includes(instructionPath);
   const reschedule = Boolean(choice.dream || lastVaultDisabled && currentRunner !== "none" || runnerDisabled);
@@ -7672,15 +7661,7 @@ function applyVaultChoice(paths, choice) {
     const saveDream = () => rollback.write(dreamPath, `${JSON.stringify(validatedDream, null, 2)}
 `, () => persistDream(writer, validatedDream));
     const changeSchedule = () => {
-      const schedule = readJson(join41(paths.state, "dream-schedule.json"));
-      const config = schedule.config !== null && typeof schedule.config === "object" ? schedule.config : {};
-      const previous2 = validateDream({
-        ...savedDream2,
-        runner: currentRunner,
-        time: typeof schedule.time === "string" ? schedule.time : savedDream2.time,
-        model: typeof config.model === "string" || config.model === null ? config.model : savedDream2.model,
-        command: typeof config.command === "string" ? config.command : savedDream2.command
-      }, available);
+      const previous2 = previousDream(paths, savedDream2, currentRunner, available);
       const expected = syncVaultSchedule(writer, paths, validatedDream);
       if (expected)
         registerScheduleRecovery(paths, rollback, expected, () => syncVaultSchedule(writer, paths, previous2));
@@ -7691,12 +7672,7 @@ function applyVaultChoice(paths, choice) {
       changeSchedule();
       scheduleChanged = true;
     }
-    rollback.projection(target, choice.enabled, () => {
-      if (choice.enabled)
-        writer.syncManagedTarget(target, source);
-      else
-        writer.removeOwned(target);
-    });
+    rollback.projection(target, choice.enabled, () => writer.syncManagedTarget(target, source));
     const profileExpected = `${JSON.stringify({ version: 1, tools: next }, null, 2)}
 `;
     rollback.write(profilePath, profileExpected, () => saveVaultProfiles(writer, paths.state, next));
@@ -7724,7 +7700,7 @@ ${vaultInstruction}` : base;
     const verifiedSource = readTargetSource(target);
     const updatedOverrides = safeJson(claudeSettingsPath).skillOverrides;
     const claudeDisabled = updatedOverrides !== null && typeof updatedOverrides === "object" && !Array.isArray(updatedOverrides) && updatedOverrides.vault === "off";
-    const verified = (choice.enabled ? verifiedSource === source : !present(target)) && !(choice.tool === "claude" && choice.enabled && claudeDisabled);
+    const verified = (choice.enabled ? verifiedSource === resolved(source) : !present(target)) && !(choice.tool === "claude" && choice.enabled && claudeDisabled);
     if (!verified)
       throw new ReportableError("The Vault projection could not be verified.");
     return { tool: choice.tool, enabled: choice.enabled, verified, changed };
@@ -7738,11 +7714,13 @@ function option(value, label) {
 function ask(step, question, options2, flag, free_text = false, multiple = false) {
   return { step, question, options: options2, flag, free_text, multiple };
 }
+function dreamToolQuestion(available) {
+  return ask("dream_tool", "Which agent should run the nightly vault dream?", [...Object.keys(available).sort().map((name) => option(name, `the ${name} CLI`)), option("none", "no nightly dream")], "--dream");
+}
 function dreamSteps(dream, available) {
   const { runner, model, time, command } = dream;
-  if (runner == null) {
-    return ask("dream_tool", "Which agent should run the nightly vault dream?", [...Object.keys(available).sort().map((name) => option(name, `the ${name} CLI`)), option("none", "no nightly dream")], "--dream");
-  }
+  if (runner == null)
+    return dreamToolQuestion(available);
   const flags = ["--dream", runner];
   if (runner !== "none") {
     if (runner === "command") {
@@ -7815,12 +7793,8 @@ async function nextStep(paths, manifest, answers, foreign, available, detected =
       if (!Array.isArray(step))
         return step;
       flags.push(...step);
-    } else if (!savedDream(paths.state, available)) {
-      const step = dreamSteps({}, available);
-      if (!Array.isArray(step))
-        return step;
-      flags.push(...step);
-    }
+    } else if (!savedDream(paths.state, available))
+      return dreamToolQuestion(available);
   }
   if (answers.instructions)
     flags.push("--instructions", answers.instructions);
@@ -8013,10 +7987,11 @@ function readVaultJob(context, id) {
 }
 var heldOpen = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
 function replaceJobFile(pending, path3, rename2 = renameSync10, waitMs = 2e3) {
-  for (const deadline = Date.now() + waitMs; ; ) {
+  const deadline = Date.now() + waitMs;
+  for (let renamed = false; !renamed; ) {
     try {
       rename2(pending, path3);
-      return;
+      renamed = true;
     } catch (error) {
       if (!heldOpen.has(String(error.code)) || Date.now() >= deadline) {
         rmSync13(pending, { force: true });
@@ -8088,6 +8063,7 @@ var options = {
   "dream-time": { type: "string" },
   "dream-command": { type: "string" }
 };
+var entry2 = (value, key) => isRecord(value) ? value[key] : void 0;
 function rejectActionFlags(action, flags) {
   const invalid = flags.find(([, value]) => value !== void 0 && value !== false);
   if (invalid)
@@ -8127,7 +8103,7 @@ async function install(paths, writer, selected, answers) {
   const manifest = loadManifest(paths);
   let instructions = instructionFiles(paths, selected);
   const tty = process.stdin.isTTY && !writer.dryRun ? createInterface({ input: process.stdin, output: process.stdout }) : void 0;
-  const prompt = tty ? (question) => tty.question(question) : void 0;
+  const prompt = tty?.question.bind(tty);
   const choices = await (async () => {
     try {
       const defaults = answers.scoped ? "core" : answers.refreshNative && !prompt ? "saved" : void 0;
@@ -8179,13 +8155,13 @@ async function install(paths, writer, selected, answers) {
   for (const [name, item] of active) {
     if (item.feature) {
       Object.assign(features, skills(join43(paths.repo, item.feature)));
-      if (name !== "obsidian" || vaultProfiles.crew)
+      if (vaultProfiles.crew)
         crewRoots2.push(join43(paths.repo, item.feature));
     }
-    if (item.skills || item.opencode || item.cli && !answers.scoped) {
+    if (item.repository && (item.skills || item.opencode || item.cli && !answers.scoped)) {
       const source = checkout(writer, {
         name,
-        repository: item.repository ?? "",
+        repository: item.repository,
         ref: item.ref ?? "HEAD",
         target: join43(paths.data, "plugins", name),
         replaceStaleCache: true,
@@ -8324,9 +8300,8 @@ function uninstall(paths, writer) {
 }
 function removeTool(paths, writer, tool) {
   assertVaultToolRemovalSafe(paths, tool);
-  const savedDelivery = readJson(join43(paths.state, "delivery.json")).resolved;
-  const delivery = savedDelivery !== null && typeof savedDelivery === "object" && !Array.isArray(savedDelivery) ? savedDelivery : {};
-  if (tool === "kiro-cli" && delivery["kiro-ide"] || tool === "kiro-ide" && delivery["kiro-cli"]) {
+  const delivery = readJson(join43(paths.state, "delivery.json")).resolved;
+  if (tool === "kiro-cli" && entry2(delivery, "kiro-ide") || tool === "kiro-ide" && entry2(delivery, "kiro-cli")) {
     throw new Error("Kiro CLI and Kiro IDE share Agentkit's skill root. Remove both together through setup.");
   }
   const savedProfiles = readJson(join43(paths.state, "vault-profiles.json")).tools;
@@ -8373,7 +8348,7 @@ function removeTool(paths, writer, tool) {
   }
   removeDeliveryTool(writer, paths, tool);
   const remaining = installedDeliveryTools(paths);
-  if (!remaining.some((entry2) => sharedReaders.has(entry2))) {
+  if (!remaining.some((entry3) => sharedReaders.has(entry3))) {
     const shared = legacySharedSkills(paths);
     if (statSync11(shared, { throwIfNoEntry: false })?.isDirectory()) {
       for (const name of readdirSync11(shared).sort())
@@ -8386,14 +8361,14 @@ async function applyInstallerChoice(paths, choice) {
     const writer2 = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
     removeTool(paths, writer2, choice.tool);
     const enrolled = installedDeliveryTools(paths).includes(choice.tool);
-    const crewRoots2 = readJson(join43(paths.tools.crew, "config.json")).skills;
-    const crewPaths = crewRoots2 && typeof crewRoots2 === "object" && !Array.isArray(crewRoots2) && Array.isArray(crewRoots2.extra_paths) ? crewRoots2.extra_paths : [];
+    const extraPaths = entry2(readJson(join43(paths.tools.crew, "config.json")).skills, "extra_paths");
+    const crewPaths = Array.isArray(extraPaths) ? extraPaths : [];
     const crewStillManaged = crewPaths.some((path3) => typeof path3 === "string" && [paths.repo, join43(paths.data, "plugins")].some((root) => within(resolved(path3), resolved(root))));
     return { verified: !enrolled && (choice.tool !== "crew" || !crewStillManaged), changed: true };
   }
   const writer = new InstallerFiles(paths.home, paths.repo, paths.state, paths.data);
   const previousDelivery = readJson(join43(paths.state, "delivery.json"));
-  const currentResolved = previousDelivery.resolved && typeof previousDelivery.resolved === "object" ? previousDelivery.resolved[choice.tool] : void 0;
+  const currentResolved = entry2(previousDelivery.resolved, choice.tool);
   const strictNative = choice.action === "delivery" && choice.value === "native" || choice.action === "repair" && currentResolved === "plugin";
   await install(paths, writer, /* @__PURE__ */ new Set([choice.tool]), {
     refreshNative: true,
@@ -8405,7 +8380,7 @@ async function applyInstallerChoice(paths, choice) {
   });
   writer.writeStateJson("installation.json", { repo: resolved(paths.repo) });
   const receipt = readJson(join43(paths.state, "delivery.json"));
-  const resolvedDelivery = receipt.resolved && typeof receipt.resolved === "object" ? receipt.resolved[choice.tool] : void 0;
+  const resolvedDelivery = entry2(receipt.resolved, choice.tool);
   const verified = receipt.complete !== false && ["plugin", "links"].includes(String(resolvedDelivery)) && (!choice.value || (choice.value === "links" ? resolvedDelivery === "links" : resolvedDelivery === "plugin"));
   return { verified, changed: true };
 }

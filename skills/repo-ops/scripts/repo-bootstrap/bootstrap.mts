@@ -9,8 +9,16 @@ const pointer = "@AGENTS.md";
 const worktreeSecrets = ".env.local";
 type Finding = { message: string; fix?: () => void };
 
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 function readText(path: string): string {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+}
+
+/** Windows needs a junction to an absolute folder; elsewhere a relative link keeps the repository movable. */
+export function makeLink(shared: string, path: string, platform: string = process.platform): void {
+  if (platform === "win32") symlinkSync(shared, path, "junction");
+  else symlinkSync(relative(dirname(path), shared), path, "dir");
 }
 
 function findings(root: string, links: string[]): Finding[] {
@@ -55,8 +63,7 @@ function findings(root: string, links: string[]): Finding[] {
     } else {
       found.push({ message: `${link} is missing`, fix: () => {
         mkdirSync(dirname(path), { recursive: true });
-        if (process.platform === "win32") symlinkSync(shared, path, "junction");
-        else symlinkSync(relative(dirname(path), shared), path, "dir");
+        makeLink(shared, path);
       } });
     }
   }
@@ -83,7 +90,7 @@ function main(args: string[]): number {
       link: { type: "string", multiple: true, default: [] },
       help: { type: "boolean", short: "h" },
     } });
-  } catch (error) { console.error(error instanceof Error ? error.message : String(error)); return 2; }
+  } catch (error) { console.error(messageOf(error)); return 2; }
   const { root, link, help } = parsed.values;
   if (help) { console.log(usage); return 0; }
 
@@ -102,7 +109,7 @@ function main(args: string[]): number {
     console.log("layout OK");
     return 0;
   } catch (error) {
-    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`error: ${messageOf(error)}`);
     return 1;
   }
 }

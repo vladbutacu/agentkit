@@ -50,7 +50,7 @@ function toolRow(tool, selected, hooksNeedTrust) {
   row.type = "button";
   row.dataset.id = tool.id;
   row.dataset.sheetOpener = "";
-  if (selected) row.setAttribute("aria-selected", "true");
+  if (selected) row.setAttribute("aria-current", "true");
   const name = node("span", "", "nm");
   const label = node("span", toolLabel(tool.id), "clamp2");
   label.title = toolLabel(tool.id);
@@ -124,7 +124,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
       await confirm();
       if (review.open) review.close();
     } catch (error) {
-      show("control-review-status", error instanceof Error ? error.message : "The change failed.");
+      show("control-review-status", error.message);
     } finally { submit.disabled = false; }
   });
 
@@ -192,7 +192,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
       drawBrowserAccess(true);
       show("control-settings-status", "This browser is remembered. Bookmark this page to open Control again.");
     } catch (error) {
-      show("control-settings-status", error instanceof Error ? error.message : "Could not change browser access.");
+      show("control-settings-status", error.message);
     } finally {
       browserUpdating = false;
       rememberButton.disabled = reopen;
@@ -389,7 +389,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     } else {
       config.push(row("Installed as", el("span", deliveryLabels[tool.delivery] ?? "—", "t-detail")));
     }
-    for (const feature of tool.features ?? []) {
+    for (const feature of tool.features) {
       const label = feature.id === "obsidian" ? "Vault" : feature.id === "desloppify" ? "Desloppify" : feature.id;
       if (feature.id === "obsidian" && canToggleVault(tool)) {
         const toggle = el("input", "", "switch");
@@ -441,8 +441,12 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     show("control-overview-notice", `${need ? `${need} ${need === 1 ? "tool needs" : "tools need"} attention · ` : ""}${enrolled} of ${inventory.tools.length} set up`);
     byId("control-tool-table").hidden = !inventory.tools.length;
     const selected = currentView === "overview" ? inventory.tools.find(tool => tool.id === currentTool) : undefined;
-    byId("control-inventory-rows").replaceChildren(...inventory.tools.map(tool =>
+    const rows = byId("control-inventory-rows");
+    // Rebuilding the rows must not drop the keyboard focus from the row the person is on.
+    const focusedRow = rows.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
+    rows.replaceChildren(...inventory.tools.map(tool =>
       toolRow(tool, tool === selected, tool.id === "codex" && hookTrust?.status === "needs-review")));
+    if (focusedRow) [...rows.children].find(item => item.dataset.id === focusedRow)?.focus({ preventScroll: true });
     if (selected) {
       const focused = details.contains(document.activeElement) ? document.activeElement.id : "";
       drawToolSheet(selected);

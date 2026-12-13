@@ -32,8 +32,6 @@ export async function controlRoute(request, path, origin, readBody, state) {
         }
         if (choice)
             return { status: 200, body: "action" in choice ? createInstallerPlan(context, choice) : createVaultPlan(context, choice) };
-        if (!apply)
-            return;
         const job = acceptVaultPlan(context, apply.id, apply.revision);
         const child = spawn(process.execPath, [join(repo, "hooks", "runtime", "install.mjs"), "--run-control-job", job.id], { cwd: repo, detached: true, windowsHide: true, stdio: "ignore" });
         const failIfUnstarted = () => {

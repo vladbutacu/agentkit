@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { commandLine } from "../../installer-commands.mts";
-import { isLink, present, readJson, type InstallerFiles } from "../../files.mts";
+import { present, readJson, type InstallerFiles } from "../../files.mts";
 import { isRecord } from "../../../../hooks/runtime/value.mts";
 import type { InstallPaths } from "../../paths.mts";
 
@@ -40,8 +40,9 @@ export function syncKiroHooks(writer: InstallerFiles, paths: InstallPaths, enabl
     writer.validateNativePath(file, hostRoot);
     if (present(file)) {
       let saved;
+      // validateNativePath above already refused a symlinked hook file.
       try {
-        saved = isLink(file) ? undefined : readJson(file);
+        saved = readJson(file);
       } catch (error) {
         if (enabled) throw error;
         continue;

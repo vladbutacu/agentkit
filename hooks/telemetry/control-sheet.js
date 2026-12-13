@@ -5,13 +5,14 @@ let doc;
 let current;
 let opener;
 
-const page = () => doc ?? globalThis.document;
+const page = () => doc;
 const sheet = () => page().getElementById("sheet");
 
 /** @param {string} pane Id of the pane to show. @param {(() => void)} [onClose] Called when the person closes the panel. */
 export function openSheet(pane, onClose) {
   const d = page();
-  if (!current) opener = d.activeElement;
+  // Switching rows moves the opener to the row now shown, so closing returns focus there.
+  if (!current || d.activeElement?.closest?.("[data-sheet-opener]")) opener = d.activeElement;
   current = { pane, onClose };
   for (const item of sheet().children) item.hidden = item.id !== pane;
   sheet().hidden = false;
@@ -35,8 +36,12 @@ export function closeSheet({ notify = true, restoreFocus = true } = {}) {
   sheet().hidden = true;
   d.getElementById("app").classList.toggle("sheet-open", false);
   d.getElementById("scrim").hidden = true;
+  // A tool row marks itself current; the rows are redrawn while the panel is open, so the opener can be stale.
+  const selectedRow = d.querySelector?.("[aria-current=true]");
   for (const row of d.querySelectorAll?.("[aria-selected]") ?? []) row.removeAttribute("aria-selected");
-  if (restoreFocus && opener?.isConnected) opener.focus();
+  selectedRow?.removeAttribute("aria-current");
+  const back = opener?.isConnected && opener !== d.body ? opener : selectedRow;
+  if (restoreFocus && back?.isConnected) back.focus();
   opener = undefined;
   if (notify) onClose?.();
 }

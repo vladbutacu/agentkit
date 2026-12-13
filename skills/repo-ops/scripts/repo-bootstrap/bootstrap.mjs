@@ -6,8 +6,16 @@ const sharedSkills = ".agents/skills";
 const localOverrides = "AGENTS.local.md";
 const pointer = "@AGENTS.md";
 const worktreeSecrets = ".env.local";
+export const messageOf = (error) => error instanceof Error ? error.message : String(error);
 function readText(path) {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+}
+/** Windows needs a junction to an absolute folder; elsewhere a relative link keeps the repository movable. */
+export function makeLink(shared, path, platform = process.platform) {
+    if (platform === "win32")
+        symlinkSync(shared, path, "junction");
+    else
+        symlinkSync(relative(dirname(path), shared), path, "dir");
 }
 function findings(root, links) {
     const found = [];
@@ -51,10 +59,7 @@ function findings(root, links) {
         else {
             found.push({ message: `${link} is missing`, fix: () => {
                     mkdirSync(dirname(path), { recursive: true });
-                    if (process.platform === "win32")
-                        symlinkSync(shared, path, "junction");
-                    else
-                        symlinkSync(relative(dirname(path), shared), path, "dir");
+                    makeLink(shared, path);
                 } });
         }
     }
@@ -86,7 +91,7 @@ function main(args) {
             } });
     }
     catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
+        console.error(messageOf(error));
         return 2;
     }
     const { root, link, help } = parsed.values;
@@ -113,7 +118,7 @@ function main(args) {
         return 0;
     }
     catch (error) {
-        console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`error: ${messageOf(error)}`);
         return 1;
     }
 }

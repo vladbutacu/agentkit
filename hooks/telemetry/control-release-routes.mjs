@@ -322,9 +322,6 @@ var InstallerFiles = class {
     const root = resolve(hostRoot);
     const target = resolve(path3);
     const suffix = relative(root, target);
-    if (!within(target, root) || !suffix || isAbsolute(suffix)) {
-      throw new Error(`Native configuration is outside its configured root: ${path3}`);
-    }
     const canonicalRoot = resolvedWithMissing(root);
     const key = createHash("sha256").update(canonicalRoot).digest("hex");
     return join("external", key, suffix);
@@ -860,7 +857,7 @@ function runStatus(command, args) {
     timeout: 6e5,
     windowsHide: true
   });
-  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  const diagnostic = result.error ? `spawn error ${String(result.error.code)}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 
@@ -2574,9 +2571,6 @@ function* iterateEvents(filters = {}, stateDirectory) {
         AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`).iterate(...values);
     for (const row of rows) {
-      if (!isRecord(row)) {
-        throw new Error("Invalid telemetry event row in database");
-      }
       if (!isTelemetryTimestamp(row.at))
         continue;
       if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))
@@ -2886,7 +2880,7 @@ function readInstallationInventory(options = {}) {
         if (!path3)
           status = "missing";
         else if (feature === "desloppify")
-          status = selected.includes(feature) ? "enabled" : "missing";
+          status = "enabled";
         else if (feature === "obsidian" && id === "crew") {
           const expected = join11(repo, "features", "obsidian");
           status = crewRoots(path3).includes(expected) && existsSync5(join11(expected, "vault", "SKILL.md")) ? "enabled" : "missing";

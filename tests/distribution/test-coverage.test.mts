@@ -40,16 +40,25 @@ test("make test runs the coverage gate, and CI checks the ratchet", () => {
   assert.match(manifest.scripts.test ?? "", /node src\/distribution\/test-coverage\.mts$/);
   const workflow = readFileSync(new URL(".github/workflows/ci.yml", repo), "utf8");
   assert.match(workflow, /node src\/distribution\/test-coverage\.mts --ratchet "origin\/\$\{GITHUB_BASE_REF\}"/);
+  // Every runner and the browser tests save coverage, and one job judges the merge.
+  assert.match(workflow, /AGENTKIT_COVERAGE_OUT: \$\{\{ runner\.temp \}\}\/coverage/);
+  assert.match(workflow, /AGENTKIT_BROWSER_COVERAGE: \$\{\{ runner\.temp \}\}\/coverage/);
+  assert.match(workflow, /needs: \[test, e2e\]/);
+  assert.match(workflow, /node src\/distribution\/test-coverage\.mts --merge "\$RUNNER_TEMP\/coverage"/);
+  assert.doesNotMatch(workflow, /repeat/, "tests run once");
+  assert.match(readFileSync(new URL(".gitattributes", repo), "utf8"), /^\* text=auto eol=lf$/m,
+    "Windows checkouts keep LF, so byte offsets match across runners");
 });
 
 test("coverage counts authored source and leaves out tests and bundles", () => {
   const args = coverageArgs({ lines: 1, branches: 2, functions: 3 }, ["a.test.mts"]);
   assert.deepEqual(args.slice(0, 2), ["--test", "--experimental-test-coverage"]);
   assert.ok(args.includes("--test-coverage-include=src/**/*.mts"));
-  assert.ok(args.includes("--test-coverage-include=.typescript-build/src/**/*.mjs"));
+  assert.ok(!args.some((arg) => arg.startsWith("--test-coverage-include=") && arg.includes(".typescript-build")),
+    "compiled copies are not counted");
   assert.ok(args.includes("--test-coverage-exclude=tests/**"));
-  assert.ok(args.includes("--test-coverage-exclude=.typescript-build/tests/**"));
-  assert.ok(!args.some((arg) => arg.startsWith("--test-coverage-include=") && /hooks\/\*\*\/\*\.mjs$/.test(arg) && !arg.includes(".typescript-build")),
+  assert.ok(args.includes("--test-coverage-exclude=.typescript-build/**"));
+  assert.ok(!args.some((arg) => arg.startsWith("--test-coverage-include=") && /\.mjs$/.test(arg)),
     "generated hook bundles are not counted");
   assert.deepEqual(args.slice(-4), ["--test-coverage-lines=1", "--test-coverage-branches=2", "--test-coverage-functions=3", "a.test.mts"]);
   assert.ok(!coverageArgs(undefined).some((arg) => arg.startsWith("--test-coverage-lines")));

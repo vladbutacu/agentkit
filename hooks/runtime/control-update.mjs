@@ -144,6 +144,7 @@ function unseal(key, challenge, value) {
     return;
   }
 }
+var unavailable = () => new Error("Dashboard service is unavailable.");
 function readLine(socket, receive, reject) {
   let data = "";
   socket.setEncoding("utf8");
@@ -168,13 +169,13 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
   const directory = resolve(stateDirectory);
   const key = await readRegularFile(join(directory, keyName), 32);
   if (key.length !== 32)
-    throw new Error("Dashboard service is unavailable.");
+    throw unavailable();
   const record = JSON.parse((await readRegularFile(join(directory, recordName))).toString("utf8"));
   if (!record || !Number.isSafeInteger(record.pid) || !Number.isSafeInteger(record.port) || typeof record.endpoint !== "string" || typeof record.instance !== "string" || record.endpoint !== endpointFor(directory)) {
-    throw new Error("Dashboard service is unavailable.");
+    throw unavailable();
   }
   const socket = createConnection(record.endpoint);
-  socket.setTimeout(timeoutMs, () => socket.destroy(new Error("Dashboard service is unavailable.")));
+  socket.setTimeout(timeoutMs, () => socket.destroy(unavailable()));
   return await new Promise((resolveUrl, reject) => {
     let stage = "challenge";
     let challenge = "";
@@ -184,13 +185,13 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
         message = JSON.parse(line);
       } catch {
         socket.destroy();
-        reject(new Error("Dashboard service is unavailable."));
+        reject(unavailable());
         return;
       }
       if (stage === "challenge") {
         if (typeof message.challenge !== "string" || !/^[a-f0-9]{64}$/.test(message.challenge)) {
           socket.destroy();
-          reject(new Error("Dashboard service is unavailable."));
+          reject(unavailable());
           return;
         }
         challenge = message.challenge;
@@ -203,7 +204,7 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
             reply = JSON.parse(line2);
           } catch {
             socket.destroy();
-            reject(new Error("Dashboard service is unavailable."));
+            reject(unavailable());
             return;
           }
           const url2 = unseal(key, challenge, reply);
@@ -213,15 +214,12 @@ async function requestServiceOpen(stateDirectory = dashboardServiceDirectory()) 
             return;
           }
           resolveUrl(url2);
-        }, (error) => reject(error));
+        }, () => reject(unavailable()));
         return;
       }
-    }, (error) => reject(error));
-    socket.once("error", () => reject(new Error("Dashboard service is unavailable.")));
-    socket.once("close", () => {
-      if (stage !== "challenge")
-        reject(new Error("Dashboard service is unavailable."));
-    });
+    }, () => reject(unavailable()));
+    socket.once("error", () => reject(unavailable()));
+    socket.once("close", () => reject(unavailable()));
   });
 }
 async function assertDashboardServiceStopped(stateDirectory = dashboardServiceDirectory()) {
@@ -302,7 +300,7 @@ async function removeDashboardServiceState(stateDirectory = dashboardServiceDire
       throw error;
     });
     if (socketInfo) {
-      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid?.())
+      if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid())
         throw new Error("Dashboard service endpoint is not owned by this user.");
       await rm(endpoint, { force: true });
     }
@@ -654,7 +652,7 @@ function runStatus(command, args) {
     timeout: 6e5,
     windowsHide: true
   });
-  const diagnostic = result.error ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
+  const diagnostic = result.error ? `spawn error ${String(result.error.code)}` : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@").replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };
 }
 function verifiedGitDirectoryArgs(directory) {
@@ -839,8 +837,6 @@ function canonicalPath(path3) {
     return realpathSync4(path3);
   } catch {
     const parent = dirname2(path3);
-    if (parent === path3)
-      return resolve5(path3);
     return join5(canonicalPath(parent), basename2(path3));
   }
 }
@@ -1383,7 +1379,7 @@ async function controlServiceAction(action, paths, platform = process.platform, 
   if (action === "stop" || action === "remove") {
     if (platform === "darwin") {
       const record = readRecord(definition);
-      await waitForLaunchAgentStop(definition, command, String(record?.runtime ?? definition.program), lifecycle.assertStopped);
+      await waitForLaunchAgentStop(definition, command, String(record.runtime), lifecycle.assertStopped);
     } else
       await waitForDashboardStop(lifecycle.assertStopped);
   }
@@ -1454,7 +1450,7 @@ function isGitAncestor(git, ancestor, descendant, context) {
     return true;
   if (result.status === 1)
     return false;
-  throw new Error(`${context} (${result.status}): ${result.diagnostic ?? "unknown error"}`, { cause: result.error });
+  throw new Error(`${context} (${result.status}): ${result.diagnostic || "unknown error"}`, { cause: result.error });
 }
 function publishedReleases(git) {
   const releases2 = /* @__PURE__ */ new Map();
@@ -1592,7 +1588,7 @@ function checkTar(directory, file) {
     if (parts[0] !== "agentkit" || parts.some((part) => !/^[a-zA-Z0-9._-][a-zA-Z0-9._ -]*$/.test(part) || /[. ]$/.test(part) || /^(?:\.git|(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?)$/i.test(part)) || seen.has(relative4.toLowerCase())) {
       throw new Error("The Agentkit archive contains an unsafe or duplicate path.");
     }
-    const entry2 = entries[index] ?? "";
+    const entry2 = entries[index];
     const kind = name.endsWith("/") ? "d" : "-";
     if (entry2[0] !== kind || !entry2.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry2.slice(0, 10)) || relative4 === "agentkit" && kind !== "d") {
       throw new Error("The Agentkit archive must contain only regular files and directories.");
@@ -2939,9 +2935,6 @@ function* iterateEvents(filters = {}, stateDirectory) {
         AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
     ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`).iterate(...values);
     for (const row of rows) {
-      if (!isRecord(row)) {
-        throw new Error("Invalid telemetry event row in database");
-      }
       if (!isTelemetryTimestamp(row.at))
         continue;
       if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind))
@@ -3251,7 +3244,7 @@ function readInstallationInventory(options = {}) {
         if (!path3)
           status = "missing";
         else if (feature === "desloppify")
-          status = selected.includes(feature) ? "enabled" : "missing";
+          status = "enabled";
         else if (feature === "obsidian" && id === "crew") {
           const expected = join12(repo, "features", "obsidian");
           status = crewRoots(path3).includes(expected) && existsSync6(join12(expected, "vault", "SKILL.md")) ? "enabled" : "missing";
@@ -3592,7 +3585,7 @@ async function update(repo, options = {}) {
     return status;
   };
   try {
-    const selectedTools = automaticContext ? options.loadTools() ?? tools2 ?? [] : tools2 ?? [];
+    const selectedTools = automaticContext ? options.loadTools() : tools2 ?? [];
     if (options.archive || isArchiveInstall(repo)) {
       if (!state || !lock)
         throw new Error("Agentkit archive updates require installer state");
@@ -3620,9 +3613,6 @@ async function update(repo, options = {}) {
           const refreshTools2 = savedTools ?? selectedTools;
           if (options.reviewed && refreshTools2.length === 0)
             return 0;
-          if (automaticContext && !validToolSelection(refreshTools2)) {
-            throw new Error("Automatic updates require valid saved Agentkit host selections");
-          }
           const args = ["--import", lock.preload, join14(repo, entry), "--refresh-native"];
           if (refreshTools2.length)
             args.push("--tools", refreshTools2.join(","));
@@ -3665,7 +3655,7 @@ async function update(repo, options = {}) {
     try {
       lock?.release();
     } catch (cleanupError) {
-      const message = `Could not release Agentkit update lock at ${lock?.path ?? "the update lock"}`;
+      const message = `Could not release Agentkit update lock at ${lock?.path}`;
       if (updateFailure !== void 0)
         throw new AggregateError([updateFailure, cleanupError], message);
       throw new Error(message, { cause: cleanupError });
@@ -3674,16 +3664,27 @@ async function update(repo, options = {}) {
 }
 
 // .typescript-build/src/installer/updates/control-update-entry.mjs
-async function checkControlHealth(serviceState) {
-  const deadline = Date.now() + 15e3;
+var defaultServices = {
+  action: controlServiceAction,
+  settings: readControlServiceSettings,
+  startup: setControlServiceStartup,
+  definition: controlServiceDefinition,
+  requestOpen: requestServiceOpen,
+  fetcher: fetch,
+  launch: spawn,
+  platform: process.platform,
+  healthTimeout: 15e3
+};
+async function checkControlHealth(serviceState, services = defaultServices) {
+  const deadline = Date.now() + services.healthTimeout;
   while (Date.now() < deadline) {
     try {
-      const url2 = new URL(await requestServiceOpen(serviceState));
+      const url2 = new URL(await services.requestOpen(serviceState));
       const credential = /^#launch-([a-f0-9]{64})$/.exec(url2.hash)?.[1];
       if (!credential)
         throw new Error("Missing Control launch credential.");
       const options = { signal: AbortSignal.timeout(2e3), redirect: "error" };
-      const handshake = await fetch(new URL("/api/session/exchange", url2.origin), {
+      const handshake = await services.fetcher(new URL("/api/session/exchange", url2.origin), {
         ...options,
         method: "POST",
         headers: { "content-type": "application/json", origin: url2.origin },
@@ -3693,7 +3694,7 @@ async function checkControlHealth(serviceState) {
       if (!isRecord(session) || typeof session.token !== "string" || !/^[a-f0-9]{64}$/.test(session.token)) {
         throw new Error("Control did not accept a new session.");
       }
-      const inventory = await fetch(new URL("/api/inventory", url2.origin), {
+      const inventory = await services.fetcher(new URL("/api/inventory", url2.origin), {
         ...options,
         headers: { authorization: `Bearer ${session.token}` }
       });
@@ -3706,34 +3707,34 @@ async function checkControlHealth(serviceState) {
   }
   throw new Error("Agentkit Control did not accept an authenticated connection after restart.");
 }
-function realRuntime(context) {
+function realRuntime(context, services = defaultServices) {
   const paths = { ...installPaths(context.repo), state: context.state };
-  const state = process.platform === "win32" ? dashboardServiceDirectory() : join15(paths.state, "dashboard-service");
+  const state = services.platform === "win32" ? dashboardServiceDirectory() : join15(paths.state, "dashboard-service");
   let startAtLogin;
   return {
-    status: async () => Boolean((await controlServiceAction("status", paths))?.installed),
+    status: async () => Boolean((await services.action("status", paths))?.installed),
     stop: async () => {
-      startAtLogin = (await readControlServiceSettings(paths)).startAtLogin;
-      await controlServiceAction("stop", paths);
+      startAtLogin = (await services.settings(paths)).startAtLogin;
+      await services.action("stop", paths);
     },
     start: async () => {
-      startAtLogin ??= (await readControlServiceSettings(paths)).startAtLogin;
+      startAtLogin ??= (await services.settings(paths)).startAtLogin;
       if (startAtLogin !== false) {
-        await controlServiceAction("repair", paths);
+        await services.action("repair", paths);
         return;
       }
-      if (process.platform === "darwin")
-        await setControlServiceStartup(true, paths);
+      if (services.platform === "darwin")
+        await services.startup(true, paths);
       try {
-        await controlServiceAction("repair", paths);
+        await services.action("repair", paths);
       } finally {
-        await setControlServiceStartup(false, paths);
+        await services.startup(false, paths);
       }
     },
-    healthy: () => checkControlHealth(state),
+    healthy: () => checkControlHealth(state, services),
     reopen: () => {
-      const definition = controlServiceDefinition(paths);
-      const child = spawn(definition.program, [definition.launcher, "--open"], {
+      const definition = services.definition(paths);
+      const child = services.launch(definition.program, [definition.launcher, "--open"], {
         cwd: dirname8(context.repo),
         detached: true,
         windowsHide: true,
@@ -3827,37 +3828,38 @@ async function runControlUpdateJob(context, id, runtime = realRuntime(context), 
       runtime.reopen();
   }
 }
-if (import.meta.main) {
-  const [repo, state, id, task, ...extra] = process.argv.slice(2);
-  const windows = process.platform === "win32";
-  const directory = dirname8(fileURLToPath2(import.meta.url));
-  if (!repo || !state || !id || extra.length || (windows ? task !== id : task !== void 0) || realpathSync8(state) !== state || dirname8(directory) !== join15(state, "control-update-worker")) {
+var workerEnvironment = [
+  "XDG_STATE_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "CODEX_HOME",
+  "CLAUDE_CONFIG_DIR",
+  "VIBE_HOME",
+  "FREEHAND_HOME",
+  "PI_CODING_AGENT_DIR",
+  "LOCALAPPDATA",
+  "KIRO_HOME",
+  "KIRO_AGENT_CONFIG_DIR"
+];
+async function runControlUpdateWorker(argv, options = {}) {
+  const [repo, state, id, task, ...extra] = argv;
+  const { platform = process.platform, run: run2 = runControlUpdateJob, deleteTask = deleteControlWorkerTask } = options;
+  const directory = options.directory ?? dirname8(fileURLToPath2(import.meta.url));
+  if (!repo || !state || !id || extra.length || (platform === "win32" ? task !== id : task !== void 0) || realpathSync8(state) !== state || dirname8(directory) !== join15(state, "control-update-worker")) {
     throw new Error("Invalid Control update worker arguments.");
   }
   const environment = readControlRecord(join15(directory, "environment.json"));
-  for (const key of [
-    "XDG_STATE_HOME",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "CODEX_HOME",
-    "CLAUDE_CONFIG_DIR",
-    "VIBE_HOME",
-    "FREEHAND_HOME",
-    "PI_CODING_AGENT_DIR",
-    "LOCALAPPDATA",
-    "KIRO_HOME",
-    "KIRO_AGENT_CONFIG_DIR"
-  ]) {
+  for (const key of workerEnvironment) {
     const value = environment[key];
     if (typeof value === "string" && isAbsolute6(value))
       process.env[key] = value;
   }
   try {
-    await runControlUpdateJob({ repo, state }, id);
+    await run2({ repo, state }, id);
   } finally {
     if (task)
       try {
-        deleteControlWorkerTask("update", task);
+        deleteTask("update", task);
       } catch {
       }
     try {
@@ -3866,8 +3868,13 @@ if (import.meta.main) {
     }
   }
 }
+if (import.meta.main)
+  await runControlUpdateWorker(process.argv.slice(2));
 export {
-  runControlUpdateJob
+  checkControlHealth,
+  realRuntime,
+  runControlUpdateJob,
+  runControlUpdateWorker
 };
 /*! Bundled license information:
 

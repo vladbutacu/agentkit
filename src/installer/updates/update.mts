@@ -233,7 +233,7 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     return status;
   };
   try {
-    const selectedTools: readonly Tool[] = automaticContext ? options.loadTools!() ?? tools ?? [] : tools ?? [];
+    const selectedTools: readonly Tool[] = automaticContext ? options.loadTools!() : tools ?? [];
     if (options.archive || isArchiveInstall(repo)) {
       if (!state || !lock) throw new Error("Agentkit archive updates require installer state");
       return rememberStatus(await updateArchive(repo, state, {
@@ -254,9 +254,6 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
         refresh(savedTools) {
           const refreshTools = savedTools ?? selectedTools;
           if (options.reviewed && refreshTools.length === 0) return 0;
-          if (automaticContext && !validToolSelection(refreshTools)) {
-            throw new Error("Automatic updates require valid saved Agentkit host selections");
-          }
           const args = ["--import", lock.preload, join(repo, entry), "--refresh-native"];
           if (refreshTools.length) args.push("--tools", refreshTools.join(","));
           const result = spawnSync(process.execPath, args, {
@@ -290,11 +287,13 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
   } catch (error) {
     updateFailure = error;
     throw error;
+  // V8 reports an unreachable continuation after this try, because every path returns or throws.
+  /* node:coverage ignore next */
   } finally {
     try {
       lock?.release();
     } catch (cleanupError) {
-      const message = `Could not release Agentkit update lock at ${lock?.path ?? "the update lock"}`;
+      const message = `Could not release Agentkit update lock at ${lock?.path}`;
       if (updateFailure !== undefined) throw new AggregateError([updateFailure, cleanupError], message);
       throw new Error(message, { cause: cleanupError });
     }

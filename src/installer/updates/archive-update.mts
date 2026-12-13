@@ -243,6 +243,8 @@ export async function updateArchive(repo: string, state: string, options: Archiv
   } catch (error) {
     publicationFailure = error;
     throw error;
+  // V8 reports an unreachable continuation after this try, because every path returns or throws.
+  /* node:coverage ignore next */
   } finally {
     try {
       rmSync(scratch, { recursive: true, force: true });

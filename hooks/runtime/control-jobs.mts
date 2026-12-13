@@ -240,10 +240,11 @@ const heldOpen = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 /** Renames `pending` over `path`, retrying for up to `waitMs` while a reader holds the target open. */
 export function replaceJobFile(pending: string, path: string, rename: (from: string, to: string) => void = renameSync, waitMs = 2_000): void {
-  for (const deadline = Date.now() + waitMs; ;) {
+  const deadline = Date.now() + waitMs;
+  for (let renamed = false; !renamed;) {
     try {
       rename(pending, path);
-      return;
+      renamed = true;
     } catch (error) {
       if (!heldOpen.has(String((error as NodeJS.ErrnoException).code)) || Date.now() >= deadline) {
         rmSync(pending, { force: true });

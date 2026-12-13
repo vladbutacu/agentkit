@@ -1,13 +1,14 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { EOL } from "node:os";
 import { inspect, parseArgs } from "node:util";
-import { isRecord } from "../../../hooks/runtime/value.mjs";
+import { isRecord } from "../../../hooks/runtime/value.mts";
 
 const templates = new URL("../templates/", import.meta.url);
 const placeholder = /\{\{([A-Z_]+)\}\}/g;
 const hostKeys = new Set(["GIT_HOST_NAME", "GIT_TOKEN_VAR", "GIT_TOKEN_HINT", "ISSUES_SUFFIX"]);
 const otherHost = "other";
 class SettingsError extends Error {}
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const usage = `Usage:
   render-template.mjs <makefile|pyproject> list NAME
   render-template.mjs <makefile|pyproject> render NAME --set KEY=VALUE ... --out PATH`;
@@ -42,11 +43,12 @@ function parseSettings(pairs: string[]): Map<string, string> {
   return settings;
 }
 
-function fillGitHost(keys: Set<string>, settings: Map<string, string>): void {
+export function fillGitHost(keys: Set<string>, settings: Map<string, string>,
+  source = () => readText(new URL("git-hosts.json", templates))): void {
   const host = settings.get("GIT_HOST");
   if (host === undefined || host === otherHost) return;
 
-  const hosts: unknown = JSON.parse(readText(new URL("git-hosts.json", templates)));
+  const hosts: unknown = JSON.parse(source());
   if (!isRecord(hosts)) throw new Error("expected an object in git-hosts.json");
   if (!Object.hasOwn(hosts, host)) {
     throw new SettingsError(`unknown GIT_HOST: ${host}. Expected one of ${[...Object.keys(hosts), otherHost].join(", ")}`);
@@ -89,7 +91,7 @@ export function main(argv: string[]): number {
       options: { set: { type: "string", multiple: true }, out: { type: "string" }, help: { type: "boolean", short: "h" } },
     });
   } catch (error) {
-    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`error: ${messageOf(error)}`);
     return 2;
   }
   const { positionals: [name], values } = parsed;
@@ -108,7 +110,7 @@ export function main(argv: string[]): number {
     try {
       settings = parseSettings(values.set ?? []);
     } catch (error) {
-      console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`error: ${messageOf(error)}`);
       return 2;
     }
   }
@@ -123,7 +125,7 @@ export function main(argv: string[]): number {
       writeFileSync(values.out, render(text, keys, settings!).replaceAll("\n", EOL), "utf8");
     }
   } catch (error) {
-    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`error: ${messageOf(error)}`);
     return error instanceof SettingsError ? 2 : 1;
   }
   return 0;

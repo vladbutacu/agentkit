@@ -124,7 +124,7 @@ function checkTar(directory: string, file: string): void {
     ) || seen.has(relative.toLowerCase())) {
       throw new Error("The Agentkit archive contains an unsafe or duplicate path.");
     }
-    const entry = entries[index] ?? "";
+    const entry = entries[index]!;
     const kind = name.endsWith("/") ? "d" : "-";
     if (entry[0] !== kind || !entry.endsWith(` ${name}`) || !/^[drwx-]+$/.test(entry.slice(0, 10)) ||
         (relative === "agentkit" && kind !== "d")) {
@@ -165,6 +165,8 @@ export async function stageArchive(release: ArchiveRelease, directory: string, f
   } catch (error) {
     stagingError = error;
     throw error;
+  // V8 reports an unreachable continuation after this try, because every path returns or throws.
+  /* node:coverage ignore next */
   } finally {
     try {
       rmSync(file, { force: true });

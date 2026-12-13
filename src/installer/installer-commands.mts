@@ -28,7 +28,7 @@ export function runStatus(command: string, args: readonly string[]): { status: n
     windowsHide: true,
   });
   const diagnostic = result.error
-      ? `spawn error ${"code" in result.error ? String(result.error.code) : "unknown"}`
+      ? `spawn error ${String((result.error as NodeJS.ErrnoException).code)}`
       : result.stderr.trim().replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/g, "[redacted]@")
         .replace(/((?:token|password|secret|authorization)=)[^\s&]+/gi, "$1[redacted]").slice(0, 240);
   return { status: result.status ?? -1, stdout: result.stdout ?? "", diagnostic, error: result.error };

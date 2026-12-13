@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { spawnOnHost, splitCommand } from "../../../hooks/runtime/process.mjs";
 import binaries from "./runner-binaries.json" with { type: "json" };
-import { INBOX, NOTES, isProperty, localDate, locate, matchingFiles, properties, stateDir } from "./vault.mjs";
+import { INBOX, NOTES, errorMessage, isProperty, localDate, locate, matchingFiles, properties, stateDir } from "./vault.mjs";
 import { applyApproved as approveArchive, candidates } from "./vault-prune.mjs";
 import { MARKER, digest, sessions } from "./vault-sessions.mjs";
 import { hasApprovedInbox, publish, safeVaultPath, takeSnapshot, withVaultLock } from "./vault-publication.mjs";
@@ -18,7 +18,6 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
 const now = () => Date.now() / 1000;
 const digestPath = () => join(stateDir(), "dream", "digest.md");
 const statePath = () => join(stateDir(), "dream-state.json");
-const fail = (error) => error instanceof Error ? error.message : String(error);
 export const RUNNERS = {
     claude: { binary: binaries.claude, before: ["-p"], after: ["--permission-mode", "acceptEdits",
             "--allowedTools", "Read,Write,Edit,Glob,Grep,Bash(rg *)", "--setting-sources", "project",
@@ -108,8 +107,8 @@ function applyApproved(path) {
             writeFileSync(target, text, { encoding: "utf8", flag: "wx" });
         }
         catch (error) {
-            if (error instanceof Error && "code" in error && error.code === "EEXIST")
-                continue;
+            if (error.code === "EEXIST")
+                continue; // writeFileSync only throws system errors
             throw error;
         }
         unlinkSync(note);
@@ -174,8 +173,8 @@ export function finish(failed = false) {
         rmSync(workspace(), { recursive: true, force: true });
     }
     catch (error) {
-        log(`publication pending: ${fail(error)}`);
-        console.error(fail(error));
+        log(`publication pending: ${errorMessage(error)}`);
+        console.error(errorMessage(error));
         return false;
     }
     if (pending.digest)
@@ -201,7 +200,9 @@ function runner(config) {
 }
 export function runnerCommand(config, info) {
     if (config.runner === "command") {
-        const args = splitCommand(config.command ?? "");
+        if (!config.command)
+            throw new Error("The command runner needs a command.");
+        const args = splitCommand(config.command);
         const text = prompt(info);
         return args.includes("{prompt}") ? args.map((part) => part === "{prompt}" ? text : part) : [...args, text];
     }
@@ -250,10 +251,10 @@ function run(config) {
         if (child.error)
             throw child.error;
         ok = child.status === 0;
-        output = (child.stdout ?? "").slice(-4000) + (child.stderr ?? "").slice(-4000);
+        output = child.stdout.slice(-4000) + child.stderr.slice(-4000);
     }
     catch (error) {
-        output = fail(error);
+        output = errorMessage(error);
     }
     ok = finish(!ok) && ok;
     log(`${config.runner} ${ok ? "finished" : "failed"}: ${output.trim()}`);
@@ -267,7 +268,7 @@ function main() {
                 failed: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
     }
     catch (error) {
-        console.error(fail(error));
+        console.error(errorMessage(error));
         return 2;
     }
     const { positionals: [command, ...extra], values } = parsed;
@@ -299,7 +300,7 @@ if (import.meta.main) {
         process.exitCode = main();
     }
     catch (error) {
-        console.error(fail(error));
+        console.error(errorMessage(error));
         process.exitCode = 1;
     }
 }

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readTicketMarkdown, validateTickets, type Snapshot } from "../../../../src/engineering/ticket-schema.mjs";
+import { readTicketMarkdown, validateTickets, type Snapshot } from "../../../../src/engineering/ticket-schema.mts";
 
 function isSnapshot(value: unknown): value is Snapshot {
   return value !== null && typeof value === "object" && !Array.isArray(value) &&

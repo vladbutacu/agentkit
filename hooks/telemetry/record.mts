@@ -72,8 +72,7 @@ function namedSkill(host: Host, value: unknown, allowLinked: boolean): string | 
     : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex")
     : host === "opencode" ? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode")
     : host === "kilo" ? join(homedir(), ".kilo")
-    : host === "vibe" ? process.env.VIBE_HOME || join(homedir(), ".vibe")
-    : host === "freehand" ? process.env.FREEHAND_HOME || join(homedir(), ".freehand") : join(homedir(), ".cursor");
+    : host === "vibe" ? process.env.VIBE_HOME || join(homedir(), ".vibe") : join(homedir(), ".cursor"); // Freehand events never name a skill, so it never gets here.
   return ownSkillFile(join(hostDirectory, "skills", value, "SKILL.md")) === value ? value : undefined;
 }
 
@@ -148,7 +147,7 @@ function shellWords(segment: string): (string | undefined)[] {
       words.push(single);
       continue;
     }
-    const word = (double ?? bare ?? "").replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
+    const word = (double ?? bare)!.replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
     for (const item of bare === undefined ? [word] : expandBraces(word)) {
       words.push(/[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
     }
@@ -368,10 +367,12 @@ export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDir
   writeEvents(activity.map(event => ({ at, host, session, ...event })), stateDirectory);
 }
 
-async function main(): Promise<void> {
-  const host = process.argv[2];
+type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
+
+export async function main(args: readonly string[] = process.argv, source: Source = stdin): Promise<void> {
+  const host = args[2];
   if (host === "--activate") {
-    const [, , , turnKey, name] = process.argv;
+    const [, , , turnKey, name] = args;
     if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name)) throw new Error("Expected a Codex turn key and an Agentkit skill name.");
     const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
     process.stdout.write(readFileSync(join(root, path), "utf8"));
@@ -387,8 +388,8 @@ async function main(): Promise<void> {
     const at = Date.now();
     let input = "";
     let oversized = false;
-    stdin.setEncoding("utf8");
-    for await (const chunk of stdin) {
+    source.setEncoding("utf8");
+    for await (const chunk of source) {
       if (!oversized) input += chunk;
       if (input.length > 8 * 1024 * 1024) {
         input = "";
@@ -414,4 +415,6 @@ async function main(): Promise<void> {
   }
 }
 
+// Runs only when this file is started as a script; `main` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
 if (import.meta.main) await main();

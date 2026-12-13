@@ -24,6 +24,6 @@ export function status(kind, text, wrap = false) {
   if (!wrap) label.className = "ell";
   label.textContent = text;
   label.title = wrap ? "" : text;
-  root.append(icon(statusIcons[kind] ?? "dash"), label);
+  root.append(icon(statusIcons[kind]), label);
   return root;
 }

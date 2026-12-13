@@ -3,12 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { InstallPaths } from "../../src/installer/paths.mjs";
-const compiled = new URL("../../.typescript-build/src/installer/", import.meta.url);
-const { controlServiceAction, controlServiceDefinition } = await import(new URL("control-service.mjs", compiled).href) as
-  typeof import("../../src/installer/control-service.mjs");
-const { runControlServiceCli } = await import(new URL("control-service-entry.mjs", compiled).href) as
-  typeof import("../../src/installer/control-service-entry.mjs");
+import { controlServiceAction, controlServiceDefinition } from "../../src/installer/control-service.mts";
+import { runControlServiceCli } from "../../src/installer/control-service-entry.mts";
+import type { InstallPaths } from "../../src/installer/paths.mts";
 
 function fixture(t: TestContext) {
   const username = process.env.USERNAME;

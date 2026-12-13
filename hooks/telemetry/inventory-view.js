@@ -57,8 +57,9 @@ export function toolMark(document, id) {
   const files = Object.hasOwn(toolLogos, id) ? toolLogos[/** @type {keyof typeof toolLogos} */ (id)] : undefined;
   if (!files) {
     tile.className = "mark";
-    const words = toolLabel(id).split(/[\s-]/);
-    tile.textContent = words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase() : (words[0] ?? "").slice(0, 2);
+    const label = toolLabel(id);
+    const initials = label.split(/[\s-]/).map((word) => word.charAt(0));
+    tile.textContent = initials.length > 1 ? initials.slice(0, 2).join("").toUpperCase() : label.slice(0, 2);
     return tile;
   }
   tile.className = "mark logo";

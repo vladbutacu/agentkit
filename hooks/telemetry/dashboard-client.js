@@ -196,14 +196,13 @@ function showNotice(id, message = "", error = false) {
 /** @param {Pick<OverviewResponse, "actions" | "reportsAgentSelections">} data */
 function drawActions({ actions, reportsAgentSelections }) {
   const filter = select("action-kind");
-  const agentOption = filter.querySelector('[value="agent"]');
-  if (!agentOption) throw new Error("Dashboard is missing the agent action filter.");
-  /** @type {HTMLOptionElement} */ (agentOption).disabled = !reportsAgentSelections;
+  const agentOption = /** @type {HTMLOptionElement} */ (filter.querySelector('[value="agent"]'));
+  agentOption.disabled = !reportsAgentSelections;
   if (!reportsAgentSelections && filter.value === "agent") filter.value = "skill";
   const kind = filter.value;
   const origin = kind === "manual" || kind === "agent" ? kind : "";
   const matches = actions.filter((action) => !kind || action.kind === kind || (origin && action.origins?.[origin]))
-    .map((action) => ({ ...action, shownCount: origin ? action.origins?.[origin] ?? 0 : action.count }))
+    .map((action) => ({ ...action, shownCount: origin ? /** @type {number} */ (action.origins?.[origin]) : action.count }))
     .sort((left, right) => right.shownCount - left.shownCount || left.name.localeCompare(right.name));
   const max = matches[0]?.shownCount || 1;
   const total = matches.reduce((sum, action) => sum + action.shownCount, 0);
@@ -290,7 +289,7 @@ function updateClientOptions(clients) {
 }
 
 function syncFilters() {
-  for (const choice of byId("range").querySelectorAll?.("button[data-range]") ?? []) {
+  for (const choice of byId("range").querySelectorAll("button[data-range]")) {
     choice.setAttribute("aria-pressed", String(!dateWindow && /** @type {HTMLElement} */ (choice).dataset.range === range));
   }
   byId("range-custom").setAttribute("aria-pressed", String(Boolean(dateWindow)));
@@ -412,7 +411,7 @@ async function refresh(requestedPage = page) {
     drawAdoptionTrend(document, data, select("host").value, chooseDates);
     write("tool-count", formatNumber.format(data.performance.tools));
     const tokensAvailable = data.performance.tokens !== null && data.performance.tokenSamples > 0;
-    write("token-count", tokensAvailable ? formatNumber.format(data.performance.tokens ?? 0) : "Unavailable");
+    write("token-count", tokensAvailable ? formatNumber.format(/** @type {number} */ (data.performance.tokens)) : "Unavailable");
     write("token-coverage", tokensAvailable ? plural(data.performance.tokenSamples, "sampled turn") : "");
     drawActions(data);
     drawSessions(data);
@@ -430,9 +429,9 @@ function eventLabel(event) {
   if (event.kind === "session") return `Session ${event.phase === "end" ? "ended" : "started"}`;
   if (event.kind === "turn") return "Turn ended";
   if (event.kind === "tool") return `${tools[event.name ?? "other"] ?? "Other"} tool`;
-  let kind = kinds[event.kind];
+  let kind = /** @type {string} */ (kinds[event.kind]);
   if (event.kind === "subagent" && event.phase === "end") kind = "Subagent stop";
-  return event.name && event.name !== "other" ? `${kind ?? "Activity"} · ${event.name}` : kind ?? "Activity";
+  return event.name && event.name !== "other" ? `${kind} · ${event.name}` : kind;
 }
 
 /** @param {DashboardEvent} event */
@@ -458,7 +457,7 @@ function drawEvent(event) {
   return row;
 }
 
-async function loadSession(requestedPage = eventPage ?? 0) {
+async function loadSession(requestedPage = 0) {
   if (!currentSession) return;
   detailRequest?.abort();
   detailRequest = new AbortController();
@@ -627,7 +626,7 @@ listen(button("range-apply"), "click", () => chooseDates(Date.parse(input("range
 for (const [id, delta] of /** @type {const} */ ([["back",-1],["forward",1],["zoom",0]])) {
   listen(button(`range-${id}`), "click", () => {
     const right = dateWindow?.to ?? recentDay();
-    const left = dateWindow?.from ?? right - (Number(range === "all" ? 30 : range) - 1) * day;
+    const left = dateWindow?.from ?? right - (Number(range) - 1) * day;
     const width = right - left + day;
     if (delta === 0) chooseDates(Math.max(0, right - Math.min(3660 * day, width * 2) + day), right);
     else {

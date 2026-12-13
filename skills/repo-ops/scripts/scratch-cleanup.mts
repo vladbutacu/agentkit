@@ -8,6 +8,7 @@ const featureSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const pullRequestUrl = /^https:\/\/[a-z0-9.-]+\/[a-z0-9_.-]+\/[a-z0-9_.-]+\/pull\/[1-9]\d*$/i;
 const oid = /^[a-f0-9]{40}$/;
 class UsageError extends Error {}
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Receipt = { version: 1; feature: string; url: string; head: string; digest: string };
 type Query = (url: string) => unknown;
@@ -122,19 +123,21 @@ function clean(root: string, feature: string, query: Query, env: NodeJS.ProcessE
   const quarantine = mkdtempSync(join(root, ".scratch", ".agentkit-cleanup-"));
   const moved = join(quarantine, feature);
   try {
+    // shortcut: a failed rename needs a permission or device race that a test cannot arrange.
+    /* node:coverage ignore next 5 */
     renameSync(folder, moved);
   } catch (error) {
     rmdirSync(quarantine);
     throw error;
   }
   try {
-  if (snapshot(root, feature, env, moved) !== receipt.digest || !sameReceipt(join(moved, receiptName), feature, receipt)) {
+    if (snapshot(root, feature, env, moved) !== receipt.digest || !sameReceipt(join(moved, receiptName), feature, receipt)) {
       throw new Error("Scratch record changed before removal");
     }
     rmSync(moved, { recursive: true });
     rmdirSync(quarantine);
   } catch (error) {
-    throw new Error(`Check ${quarantine} for the isolated scratch record (${error instanceof Error ? error.message : String(error)})`);
+    throw new Error(`Check ${quarantine} for the isolated scratch record (${messageOf(error)})`);
   }
   return `${feature}: removed after merge (${receipt.url})`;
 }
@@ -173,20 +176,30 @@ export function runScratchCleanup(args: string[], cwd = process.cwd(), query?: Q
       const result = clean(root, candidate.name, lookup, env);
       if (result) output.push(result);
     } catch (error) {
-      failures.push(`${candidate.name}: ${error instanceof Error ? error.message : String(error)}`);
+      failures.push(`${candidate.name}: ${messageOf(error)}`);
     }
   }
   return { output, failures };
 }
 
-if (import.meta.main) {
+/** The command line: prints the result and returns the exit status (2 for bad usage). */
+export function cli(
+  args: string[],
+  log: (line: string) => void = console.log,
+  error: (line: string) => void = console.error,
+  run: (args: string[]) => CleanupResult = runScratchCleanup,
+): number {
   try {
-    const result = runScratchCleanup(process.argv.slice(2));
-    for (const line of result.output) console.log(line);
-    for (const failure of result.failures) console.error(failure);
-    if (result.failures.length) process.exitCode = 1;
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = error instanceof UsageError ? 2 : 1;
+    const result = run(args);
+    for (const line of result.output) log(line);
+    for (const failure of result.failures) error(failure);
+    return result.failures.length ? 1 : 0;
+  } catch (failure) {
+    error(messageOf(failure));
+    return failure instanceof UsageError ? 2 : 1;
   }
 }
+
+// Node merges a child process's coverage of this line unreliably; `cli` holds the behaviour and is tested directly.
+/* node:coverage ignore next */
+if (import.meta.main) process.exitCode = cli(process.argv.slice(2));
