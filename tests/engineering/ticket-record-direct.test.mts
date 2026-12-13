@@ -3,7 +3,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { mock, test, type TestContext } from "node:test";
 import {
   ExecutionRecord, lockOwnerLiveness, pendingDelete, reclaimDeadOwner, settle,
 } from "../../src/engineering/ticket-execution-record.mts";
@@ -155,3 +157,47 @@ test("cleanup failures are reported with the failure that caused them", { skip: 
     error instanceof AggregateError && /write and cleanup failed at/.test(error.message) && error.errors[0].message === "encode");
 });
 
+
+/** Replaces a node:fs function for the rest of the test, in both the CommonJS object and the ES module bindings. */
+function patchFs<K extends "linkSync" | "closeSync">(t: TestContext, name: K, replacement: (typeof fs)[K]): void {
+  const original = fs[name];
+  (fs as Record<string, unknown>)[name] = replacement;
+  syncBuiltinESMExports();
+  t.after(() => { (fs as Record<string, unknown>)[name] = original; syncBuiltinESMExports(); });
+}
+
+test("a lock that cannot be linked for another reason reports it and leaves nothing behind", (t) => {
+  const root = folder(t);
+  const record = new ExecutionRecord<unknown>(join(root, "record.json"), () => undefined);
+  patchFs(t, "linkSync", () => { throw failure("EXDEV"); });
+  assert.throws(() => record.locked(() => 1), /EXDEV/);
+  assert.deepEqual(listing(root), []);
+});
+
+test("a lock held by a live owner stops waiting after the deadline", (t) => {
+  const root = folder(t);
+  const path = join(root, "record.json");
+  const record = new ExecutionRecord<unknown>(path, () => undefined);
+  writeFileSync(`${path}.node-lock`, `${process.pid} beef-1234`);
+  const start = Date.now();
+  let calls = 0;
+  mock.method(Date, "now", () => start + (calls++ === 0 ? 0 : 31_000));
+  t.after(() => mock.restoreAll());
+  assert.throws(() => record.locked(() => 1), /Ticket execution record is locked/);
+  mock.restoreAll();
+  assert.deepEqual(listing(root), ["record.json.node-lock"]);
+});
+
+test("a file that will not close after a failed write is reported with that failure", (t) => {
+  const root = folder(t);
+  const record = new ExecutionRecord<unknown>(join(root, "record.json"), () => undefined);
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  const real = fs.closeSync;
+  const open: number[] = [];
+  patchFs(t, "closeSync", (descriptor: number) => { open.push(descriptor); throw failure("EIO"); });
+  assert.throws(() => record.save(circular), (error: AggregateError) =>
+    error instanceof AggregateError && /write and cleanup failed at/.test(error.message) && error.errors.length === 2);
+  for (const descriptor of open) real(descriptor);
+  assert.deepEqual(listing(root), []);
+});

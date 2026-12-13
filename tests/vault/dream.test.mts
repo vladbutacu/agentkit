@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -424,4 +424,16 @@ test("vault dream rejects flags that belong to another subcommand", (t) => {
     assert.equal(result.status, 2, result.stderr + result.stdout);
     assert.match(result.stderr, /^usage: vault-dream\.mjs /);
   }
+});
+
+test("an approval that cannot be written reports the failure", { skip: process.platform === "win32" || process.getuid?.() === 0 }, (t) => {
+  const { root, put, invoke } = fixture(t);
+  put("00 Inbox/Blocked.md", "---\napproved: true\n---\nReady\n");
+  const notes = join(root, "10 Notes");
+  mkdirSync(notes, { recursive: true });
+  t.after(() => { try { chmodSync(notes, 0o700); } catch { /* the folder is already gone */ } });
+  chmodSync(notes, 0o500);
+  const result = invoke("prepare");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /EACCES|EPERM/);
 });

@@ -107,8 +107,8 @@ function applyApproved(path) {
             writeFileSync(target, text, { encoding: "utf8", flag: "wx" });
         }
         catch (error) {
-            if (error instanceof Error && "code" in error && error.code === "EEXIST")
-                continue;
+            if (error.code === "EEXIST")
+                continue; // writeFileSync only throws system errors
             throw error;
         }
         unlinkSync(note);
