@@ -308,7 +308,9 @@ test("the stat cards carry change badges against the period before", async ({ pa
 /** The plot of a chart and the x of a bucket inside it. */
 async function plotPoint(plot: Locator, index: number, count: number): Promise<{ x: number; y: number }> {
   const box = (await plot.boundingBox())!;
-  return { x: box.x + index / (count - 1) * box.width, y: box.y + box.height / 2 };
+  // The last point sits on the plot's right edge; one pixel in keeps the pointer inside the plot
+  // whatever the runner rounds its width to.
+  return { x: Math.min(box.x + index / (count - 1) * box.width, box.x + box.width - 1), y: box.y + box.height / 2 };
 }
 
 const perDay = (since: number, days: number) => Array.from({ length: days }, (_, index) => {
