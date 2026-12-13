@@ -146,3 +146,11 @@ test("tool marks use the official logo, a light and dark pair, or initials for a
   assert.equal(toolLabel("zed"), "zed");
   assert.equal(toolLabel("kiro-cli"), "Kiro CLI");
 });
+
+test("tools without an official logo get a letter tile from their name", () => {
+  const document = { createElement: () => new Node() } as unknown as Document;
+  const tile = (id: string) => toolMark(document, id) as unknown as Node;
+  assert.equal(tile("my-tool").textContent, "MT");
+  assert.equal(tile("zed").textContent, "ze");
+  assert.equal(tile("my-tool").className, "mark");
+});

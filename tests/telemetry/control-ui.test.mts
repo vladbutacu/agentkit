@@ -168,6 +168,26 @@ test("release Markdown preserves structure and active HTML stays text", async ()
   assert.doesNotMatch(rendered, /"tag":"script"|"href":"javascript:/);
 });
 
+test("release Markdown renders inline code, emphasis and numbered lists", async () => {
+  const { renderReleaseMarkdown } = await import("../../hooks/telemetry/release-markdown.js");
+  class Node {
+    readonly children: Array<Node | string> = [];
+    readonly tag: string;
+    constructor(tag: string) { this.tag = tag; }
+    get localName() { return this.tag; }
+    append(...children: Array<Node | string>) { this.children.push(...children); }
+    replaceChildren(...children: Node[]) { this.children.splice(0, this.children.length, ...children); }
+  }
+  const document = { createElement: (tag: string) => new Node(tag) } as unknown as Document;
+  const root = new Node("div");
+  renderReleaseMarkdown(document, root as unknown as HTMLElement, "1. Run `agentkit` now\n2) Be *careful*");
+  const [list] = root.children as Node[];
+  assert.equal(list?.tag, "ol");
+  const [first, second] = list!.children as Node[];
+  assert.deepEqual(first!.children.map((child) => typeof child === "string" ? child : `${child.tag}:${child.children}`), ["Run ", "code:agentkit", " now"]);
+  assert.deepEqual(second!.children.map((child) => typeof child === "string" ? child : `${child.tag}:${child.children}`), ["Be ", "em:careful", ""]);
+});
+
 // A small DOM: enough tree, attributes and selector matching for control-sheet.js.
 class FakeElement {
   readonly children: FakeElement[] = [];
