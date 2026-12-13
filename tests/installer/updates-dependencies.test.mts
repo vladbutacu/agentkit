@@ -137,6 +137,17 @@ test("a folder without Git is replaced only when it is a stale cache", posix, (t
   assert.equal(lines.filter((line) => line.startsWith("Replace stale cache")).length, 2);
 });
 
+test("an existing checkout from another origin or with local edits is left alone", posix, (t) => {
+  const kit = environment(t);
+  const { url } = vendor(kit);
+  silence(t);
+  const target = checkout(kit.writer, request(kit, url));
+  assert.throws(() => checkout(kit.writer, request(kit, "https://dependencies.invalid/other.git")), /Checkout origin differs from manifest/);
+  writeFileSync(join(target, "file.txt"), "edited\n");
+  assert.throws(() => checkout(kit.writer, request(kit, url)), /Local dependency edits must be resolved first/);
+  assert.equal(readFileSync(join(target, "file.txt"), "utf8"), "edited\n");
+});
+
 test("a new checkout fetches the pinned ref, records its commit and a rerun updates in place", posix, (t) => {
   const kit = environment(t);
   const { url, origin, head } = vendor(kit);

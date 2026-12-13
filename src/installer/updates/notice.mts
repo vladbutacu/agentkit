@@ -6,18 +6,19 @@ import { exactCheckoutTag, isGitAncestor, latestPublishedRelease, shellQuote } f
 
 const checkPeriod = 24 * 3600;
 
-type Marker = { checked?: number; message?: string };
+type Marker = { checked: number; message: string };
 
 function readMarker(path: string): Marker {
-  if (!existsSync(path)) return {};
+  const none: Marker = { checked: 0, message: "" };
+  if (!existsSync(path)) return none;
   let data: unknown;
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    if (error instanceof SyntaxError) return {};
+    if (error instanceof SyntaxError) return none;
     throw error;
   }
-  if (!data || typeof data !== "object") return {};
+  if (!data || typeof data !== "object") return none;
   const record = data as Record<string, unknown>;
   return {
     checked: typeof record.checked === "number" ? record.checked : 0,
@@ -28,7 +29,7 @@ function readMarker(path: string): Marker {
 export function checkForCachedUpdate(repo: string, marker: string, now = Date.now() / 1000): string {
   try {
     const cached = readMarker(marker);
-    if (now - (cached.checked ?? 0) < checkPeriod) return cached.message ?? "";
+    if (now - cached.checked < checkPeriod) return cached.message;
     const message = checkForUpdate(repo);
     try {
       mkdirSync(join(marker, ".."), { recursive: true });

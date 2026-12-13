@@ -159,18 +159,19 @@ function latestPublishedRelease(git, releases = publishedReleases(git)) {
 // .typescript-build/src/installer/updates/notice.mjs
 var checkPeriod = 24 * 3600;
 function readMarker(path) {
+  const none = { checked: 0, message: "" };
   if (!existsSync2(path))
-    return {};
+    return none;
   let data;
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     if (error instanceof SyntaxError)
-      return {};
+      return none;
     throw error;
   }
   if (!data || typeof data !== "object")
-    return {};
+    return none;
   const record = data;
   return {
     checked: typeof record.checked === "number" ? record.checked : 0,
@@ -180,8 +181,8 @@ function readMarker(path) {
 function checkForCachedUpdate(repo, marker, now = Date.now() / 1e3) {
   try {
     const cached = readMarker(marker);
-    if (now - (cached.checked ?? 0) < checkPeriod)
-      return cached.message ?? "";
+    if (now - cached.checked < checkPeriod)
+      return cached.message;
     const message = checkForUpdate(repo);
     try {
       mkdirSync(join2(marker, ".."), { recursive: true });

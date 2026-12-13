@@ -4414,8 +4414,6 @@ function canonicalPath(path3) {
     return realpathSync5(path3);
   } catch {
     const parent = dirname5(path3);
-    if (parent === path3)
-      return resolve8(path3);
     return join23(canonicalPath(parent), basename3(path3));
   }
 }
@@ -4901,7 +4899,7 @@ async function controlServiceAction(action, paths, platform = process.platform, 
   if (action === "stop" || action === "remove") {
     if (platform === "darwin") {
       const record2 = readRecord(definition);
-      await waitForLaunchAgentStop(definition, command, String(record2?.runtime ?? definition.program), lifecycle.assertStopped);
+      await waitForLaunchAgentStop(definition, command, String(record2.runtime), lifecycle.assertStopped);
     } else
       await waitForDashboardStop(lifecycle.assertStopped);
   }
@@ -7110,7 +7108,7 @@ async function update(repo, options2 = {}) {
     try {
       lock?.release();
     } catch (cleanupError) {
-      const message = `Could not release Agentkit update lock at ${lock?.path ?? "the update lock"}`;
+      const message = `Could not release Agentkit update lock at ${lock?.path}`;
       if (updateFailure !== void 0)
         throw new AggregateError([updateFailure, cleanupError], message);
       throw new Error(message, { cause: cleanupError });

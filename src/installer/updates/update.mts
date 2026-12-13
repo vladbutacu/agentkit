@@ -293,7 +293,7 @@ export async function update(repo: string, options: UpdateOptions = {}): Promise
     try {
       lock?.release();
     } catch (cleanupError) {
-      const message = `Could not release Agentkit update lock at ${lock?.path ?? "the update lock"}`;
+      const message = `Could not release Agentkit update lock at ${lock?.path}`;
       if (updateFailure !== undefined) throw new AggregateError([updateFailure, cleanupError], message);
       throw new Error(message, { cause: cleanupError });
     }
