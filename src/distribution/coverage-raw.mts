@@ -8,6 +8,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { mergeScriptCoverage, type MergeableScript } from "./coverage-merge.mts";
 
 export const PORTABLE_SCHEME = "agentkit:";
 const NODE_COVERAGE_FILE = /^coverage-\d+-\d{13}-\d+\.json$/;
@@ -83,20 +84,31 @@ export function savePortable(raw: string, root: string, out: string, label: stri
   return written;
 }
 
-/** Writes every portable file found under `inputs` into `target` with names Node's runner reads. */
+/**
+ * Merges every portable file found under `inputs` into one Node coverage file in `target`,
+ * with each script merged across processes. Returns how many input files held counted scripts.
+ */
 export function mergePortable(inputs: readonly string[], root: string, target: string): number {
   mkdirSync(target, { recursive: true });
-  let written = 0;
+  const byUrl = new Map<string, MergeableScript[]>();
+  let files = 0;
   for (const input of inputs) {
     for (const path of coverageFiles(input)) {
       const result = fromPortable(readResult(path), root);
       if (result.length === 0) continue;
-      // Node only reads files named like its own; the pid field keeps them apart.
-      writeFileSync(join(target, `coverage-${written + 1}-1000000000000-0.json`), JSON.stringify({ result }));
-      written++;
+      files++;
+      for (const script of result) {
+        const list = byUrl.get(script.url) ?? [];
+        list.push(script as MergeableScript);
+        byUrl.set(script.url, list);
+      }
     }
   }
-  return written;
+  if (files === 0) return 0;
+  const result = [...byUrl.values()].map((scripts, index) => ({ ...mergeScriptCoverage(scripts), scriptId: String(index + 1) }));
+  // Node only reads files named like its own.
+  writeFileSync(join(target, "coverage-1-1000000000000-0.json"), JSON.stringify({ result }));
+  return files;
 }
 
 export interface BrowserScriptCoverage {
