@@ -67,8 +67,7 @@ function namedSkill(host, value, allowLinked) {
         : host === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex")
             : host === "opencode" ? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode")
                 : host === "kilo" ? join(homedir(), ".kilo")
-                    : host === "vibe" ? process.env.VIBE_HOME || join(homedir(), ".vibe")
-                        : host === "freehand" ? process.env.FREEHAND_HOME || join(homedir(), ".freehand") : join(homedir(), ".cursor");
+                    : host === "vibe" ? process.env.VIBE_HOME || join(homedir(), ".vibe") : join(homedir(), ".cursor"); // Freehand events never name a skill, so it never gets here.
     return ownSkillFile(join(hostDirectory, "skills", value, "SKILL.md")) === value ? value : undefined;
 }
 function slashSelection(host, event) {

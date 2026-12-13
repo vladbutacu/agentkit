@@ -255,3 +255,34 @@ test("a table rebuilt with loose column types is read defensively", (t) => {
   assert.equal(turn?.durationMs, undefined);
   assert.equal(turn?.tokens, undefined);
 });
+
+test("a state folder that cannot be inspected is an error, not an empty store", { skip: skipWindows }, (t) => {
+  const file = join(folder(t), "not-a-folder");
+  writeFileSync(file, "");
+  assert.throws(() => readEvents({}, join(file, "telemetry")), /ENOTDIR/);
+});
+
+test("a failed write rolls back, whether or not SQLite already ended the transaction", (t) => {
+  const directory = seeded(t);
+  const event = { host: "codex", session, kind: "session", at: now } as const;
+  const count = () => [...iterateEvents({}, directory)].length;
+  for (const action of ["ABORT", "ROLLBACK"]) {
+    raw(directory, (db) => db.exec(`CREATE TRIGGER refuse_${action} BEFORE INSERT ON events BEGIN SELECT RAISE(${action}, 'refused'); END`));
+    assert.throws(() => writeEvents([event], directory), /refused/);
+    assert.equal(count(), 1);
+    raw(directory, (db) => db.exec(`DROP TRIGGER refuse_${action}`));
+  }
+  writeEvents([event], directory);
+  assert.equal(count(), 2);
+});
+
+test("opening a new store gives up with the busy error once another writer holds it past the budget", { skip: process.platform === "win32" && "Windows refuses to remove a folder while SQLite holds its file" }, (t) => {
+  const directory = join(folder(t), "telemetry");
+  mkdirSync(directory, { mode: 0o700 });
+  const path = join(directory, "telemetry.sqlite");
+  writeFileSync(path, "", { mode: 0o600 });
+  const blocker = new DatabaseSync(path);
+  t.after(() => blocker.close());
+  blocker.exec("BEGIN EXCLUSIVE");
+  assert.throws(() => writeEvents([{ host: "codex", session, kind: "session", at: now }], directory), /locked|busy/i);
+});

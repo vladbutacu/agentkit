@@ -777,6 +777,8 @@ export async function main(args = process.argv.slice(2), hasIpc = process.send !
         const stop = () => { void service.close().finally(() => process.exit()); };
         process.once("SIGINT", stop);
         process.once("SIGTERM", stop);
+        // Service mode runs until a signal stops it; this promise never settles by design.
+        /* node:coverage ignore next 2 */
         await new Promise(() => { });
     }
     else {

@@ -380,7 +380,7 @@ export async function removeDashboardServiceState(stateDirectory = dashboardServ
             throw error;
         });
         if (socketInfo) {
-            if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid?.())
+            if (!socketInfo.isSocket() || socketInfo.uid !== process.getuid())
                 throw new Error("Dashboard service endpoint is not owned by this user.");
             await rm(endpoint, { force: true });
         }

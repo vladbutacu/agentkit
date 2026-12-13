@@ -263,7 +263,7 @@ export function readInstallationInventory(options: InventoryOptions = {}) {
       const features = [...new Set(["obsidian", ...selected])].map((feature) => {
         let status = "unknown";
         if (!path) status = "missing";
-        else if (feature === "desloppify") status = selected.includes(feature) ? "enabled" : "missing";
+        else if (feature === "desloppify") status = "enabled"; // Only selected features are listed, so this one is selected.
         else if (feature === "obsidian" && id === "crew") {
           const expected = join(repo, "features", "obsidian");
           status = crewRoots(path).includes(expected) && existsSync(join(expected, "vault", "SKILL.md"))

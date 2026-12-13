@@ -395,3 +395,41 @@ test("an activation that cannot be recorded still prints the router", { skip: !p
   await main(["node", "record", "--activate", "b".repeat(64), "design"], Readable.from([]));
   assert.deepEqual(errors, [["Could not record the Codex skill activation."]]);
 });
+
+test("without environment overrides each host reads skills from its folder in the home directory", (t) => {
+  const home = fakeHome(t);
+  for (const folder of [".vibe", ".freehand", ".cursor", ".kilo"]) {
+    mkdirSync(join(home, folder, "skills"), { recursive: true });
+    symlinkSync(join(root, "skills", "design"), join(home, folder, "skills", "design"), "junction");
+  }
+  const vibe = recorder(t, "vibe");
+  vibe.send({ hook_event_name: "pre_agent", turn_id: "t" });
+  vibe.send({ hook_event_name: "post_tool", tool_name: "skill.read", tool_call_id: "c", tool_input: { name: "design" }, tool_status: "success" });
+  assert.ok(vibe.events().some((event) => event.kind === "skill" && event.name === "design"));
+  const freehand = recorder(t, "freehand");
+  freehand.send({ event: "on_session_start", session: "s" });
+  assert.ok(freehand.events().length > 0);
+  const cursor = recorder(t, "cursor");
+  cursor.send({ hook_event_name: "beforeSubmitPrompt", prompt: "/design now", generation_id: "g" });
+  assert.ok(cursor.events().some((event) => event.kind === "skill" && event.name === "design"));
+});
+
+test("a skill tool call may name its skill by skill, name or id", (t) => {
+  const home = fakeHome(t);
+  const folder = join(home, ".config", "opencode", "skills");
+  mkdirSync(folder, { recursive: true });
+  for (const skill of ["design", "audit", "engineering"]) symlinkSync(join(root, "skills", skill), join(folder, skill), "junction");
+  const { send, events } = recorder(t, "opencode");
+  send({ hook_event_name: "UserPromptSubmit", turn_id: "t1" });
+  send({ hook_event_name: "PostToolUse", tool_name: "skill", tool_use_id: "a", turn_id: "t1", tool_input: { skill: "design" } });
+  send({ hook_event_name: "PostToolUse", tool_name: "skill", tool_use_id: "b", turn_id: "t1", tool_input: { id: "audit" } });
+  send({ hook_event_name: "PostToolUse", tool_name: "skill", tool_use_id: "c", turn_id: "t1", tool_input: { name: "engineering" } });
+  assert.deepEqual(events().filter((event) => event.kind === "skill").map((event) => event.name).sort(), ["audit", "design", "engineering"]);
+});
+
+test("Cursor groups a conversation by its parent, then its own id, then the session id", (t) => {
+  const { send, events } = recorder(t, "cursor");
+  send({ hook_event_name: "sessionStart", parent_conversation_id: "parent", conversation_id: "child" });
+  send({ hook_event_name: "sessionStart", conversation_id: undefined, session_id: "only-session" });
+  assert.equal(new Set(events().map((event) => event.session)).size, 2);
+});
