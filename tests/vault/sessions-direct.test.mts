@@ -161,3 +161,19 @@ test("the digest keeps each session within its cap and stops at the total cap", 
   assert.equal(digest(many).count, 12);
   assert.deepEqual(digest([]), { text: digest([]).text, count: 0 });
 });
+
+test("a forked Codex session keeps the first session_meta and ignores the replayed one", (t) => {
+  const { jsonl } = fixture(t);
+  const message = (role: string, text: string) =>
+    ({ type: "response_item", timestamp: hour(-1), payload: { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] } });
+  jsonl(".codex/sessions/2026/rollout-fork.jsonl", [
+    { type: "session_meta", payload: { id: "first-id", cwd: "/first" } },
+    { type: "session_meta", payload: { id: "replayed-id", cwd: "/second" } },
+    message("user", "Ask"),
+    message("assistant", "Reply"),
+  ]);
+  const [session] = sessions(since());
+  assert.equal(session?.ident, "first-id");
+  assert.equal(session?.cwd, "/first");
+  assert.deepEqual(session?.turns, [["User", "Ask"], ["Agent", "Reply"]]);
+});
