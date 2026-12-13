@@ -102,7 +102,7 @@ test("update applies hand their launch to the response, and Control settings com
   const { state } = managedInstall(t);
   const original = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-    if (String(input).startsWith("https://api.github.com")) {
+    if (new URL(String(input)).host === "api.github.com") {
       return Response.json([
         { tag_name: "v0.27.0", immutable: true, draft: false, prerelease: false, body: "Fixes" },
         { tag_name: "v0.26.0", immutable: true, draft: false, prerelease: false, body: "Installed" },

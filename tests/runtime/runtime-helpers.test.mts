@@ -99,7 +99,7 @@ for (const [kind, base] of copies) {
     writeFileSync(join(bin, "winexe.EXE"), "x", { mode: 0o755 });
     writeFileSync(join(bin, "script.BAT"), "x", { mode: 0o755 });
     withEnv(t, { PATHEXT: undefined });
-    assert.equal(executable("winexe", bin), join(bin, "winexe.EXE").replace(/\.EXE$/, ".EXE"));
+    assert.equal(executable("winexe", bin), join(bin, "winexe.EXE"));
     withEnv(t, { PATHEXT: ".COM;.CMD" });
     assert.equal(executable("script", bin), undefined);
     withEnv(t, { PATHEXT: ".BAT" });
