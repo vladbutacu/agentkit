@@ -575,3 +575,25 @@ test("Windows stop ignores a task that is not running and reports other failures
   await controlServiceAction("stop", service.paths, "win32", ending("The task is not currently running"), service.runtime);
   await assert.rejects(controlServiceAction("stop", service.paths, "win32", ending("Access is denied"), service.runtime), /Access is denied/);
 });
+
+test("a LaunchAgent stop that fails for an unrelated reason is reported as it is", async (t) => {
+  const service = await installed(t, "darwin");
+  service.runtime.assertStopped = async () => { throw new Error("disk failure"); };
+  service.state.loaded = false;
+  await assert.rejects(service.act("stop"), /disk failure/);
+});
+
+test("a failing boot-out other than a missing service is reported", async (t) => {
+  const service = await installed(t, "darwin");
+  service.state.loaded = true;
+  service.state.hook = (_program, args) => { if (args[0] === "bootout") throw new Error("permission denied"); };
+  await assert.rejects(service.act("stop"), /permission denied/);
+});
+
+test("removal keeps a shortcut folder that still holds other files", async (t) => {
+  const service = await installed(t, "darwin");
+  const keep = join(service.definition.shortcut, "Contents", "MacOS", "keep.txt");
+  writeFileSync(keep, "mine");
+  await service.act("remove");
+  assert.equal(readFileSync(keep, "utf8"), "mine");
+});

@@ -191,6 +191,14 @@ test("automatic updates need installer state, a valid reviewed release and a fre
   assert.deepEqual(kit.receipts(), []);
 });
 
+test("a reviewed automatic update for a release that is not published is refused", posix, async (t) => {
+  const kit = world(t);
+  kit.release("v1.0.0");
+  kit.install("v1.0.0");
+  const reviewed = { version: "1.2.0", beforeApply: async () => undefined, afterRefresh: async () => undefined };
+  await assert.rejects(kit.automatic({ reviewed }), /The reviewed release is no longer published/);
+});
+
 test("an automatic update installs the newest release for the saved hosts and then does nothing", posix, async (t) => {
   const kit = world(t);
   kit.release("v1.0.0");
@@ -239,6 +247,17 @@ test("requireAutomaticCheckout accepts only a clean detached checkout at a stabl
   kit.git(kit.repo, "checkout", "-q", "-b", "work");
   assert.throws(() => requireAutomaticCheckout(kit.repo), /detached/);
   assert.throws(() => requireAutomaticCheckout(join(kit.root, "missing")), /ENOENT/);
+});
+
+test("an installed release that origin/main no longer contains is not offered as the latest", posix, async (t) => {
+  const kit = world(t);
+  kit.git(kit.origin, "commit", "-q", "--allow-empty", "-m", "base");
+  kit.git(kit.origin, "checkout", "-q", "-b", "side");
+  kit.release("v1.0.0");
+  kit.install("v1.0.0");
+  kit.git(kit.origin, "checkout", "-q", "main");
+  kit.git(kit.origin, "branch", "-q", "-D", "side");
+  await assert.rejects(kit.automatic(), /No published Agentkit release found on origin\/main/);
 });
 
 test("a release that is not on origin/main is never offered", posix, async (t) => {

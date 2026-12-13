@@ -727,8 +727,6 @@ function canonicalPath(path3) {
     return realpathSync3(path3);
   } catch {
     const parent = dirname2(path3);
-    if (parent === path3)
-      return resolve5(path3);
     return join4(canonicalPath(parent), basename2(path3));
   }
 }
@@ -1251,7 +1249,7 @@ async function controlServiceAction(action, paths, platform = process.platform, 
   if (action === "stop" || action === "remove") {
     if (platform === "darwin") {
       const record = readRecord(definition);
-      await waitForLaunchAgentStop(definition, command, String(record?.runtime ?? definition.program), lifecycle.assertStopped);
+      await waitForLaunchAgentStop(definition, command, String(record.runtime), lifecycle.assertStopped);
     } else
       await waitForDashboardStop(lifecycle.assertStopped);
   }
