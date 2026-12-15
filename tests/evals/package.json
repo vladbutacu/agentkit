@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openai/codex-sdk": "0.174.0",
+    "@openai/codex-sdk": "0.177.3",
     "parse5": "8.1.1",
     "promptfoo": "0.127.0"
   },
