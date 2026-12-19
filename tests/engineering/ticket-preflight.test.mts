@@ -343,8 +343,8 @@ test("source and bundled readers agree on a sparse forward integration edge and 
     for (const [path, ...args] of [
       ["skills/design/scripts/to-tickets/validate-tickets.mts", issues],
       ["dist/skills/design/scripts/to-tickets/validate-tickets.mjs", issues],
-      ["src/engineering/ticket-preflight.mts", "preflight", folder, ...(snapshot ? ["--snapshot"] : [])],
-      ["dist/hooks/runtime/ticket-execution.mjs", "preflight", folder, ...(snapshot ? ["--snapshot"] : [])],
+      ["src/engineering/ticket-preflight.mts", "preflight", ".scratch/feature", ...(snapshot ? ["--snapshot"] : [])],
+      ["dist/hooks/runtime/ticket-execution.mjs", "preflight", ".scratch/feature", ...(snapshot ? ["--snapshot"] : [])],
     ] as const) {
       const file = fileURLToPath(new URL("../../" + path, import.meta.url));
       const result = runCommand([process.execPath, file, ...args], { cwd: repo });
