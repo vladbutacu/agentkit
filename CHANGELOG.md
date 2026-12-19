@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/vladbutacu/agentkit/compare/v0.29.3...v1.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* require npm installation and expand skill and session support ([#143](https://github.com/vladbutacu/agentkit/issues/143))
+
+### Features
+
+* require npm installation and expand skill and session support ([#143](https://github.com/vladbutacu/agentkit/issues/143)) ([ee9eb63](https://github.com/vladbutacu/agentkit/commit/ee9eb637f98627bf36fc021eeeb504fc036246da))
+
 ## [0.29.3](https://github.com/vladbutacu/agentkit/compare/v0.29.2...v0.29.3) (2026-12-13)
 
 
