@@ -32,7 +32,6 @@ test("accepts completed blockers, skips other Markdown, and distinguishes and/or
     [first]: ticket("01", none, "- [x] Handles create and/or update").replace("ready-for-agent", "done"),
     [second]: ticket("02", "01"),
     "README.md": "# Feature notes\n",
-    "1-example.md": "Not a ticket",
   }).problems, []);
 });
 
@@ -52,20 +51,19 @@ test("rejects a mismatch, missing sections, code fences and file paths", () => {
 });
 
 test("requires an acceptance criterion before the Done marker and returns that approved body", () => {
-  const text = `${ticket("01")}\n**Done:** implemented.\n\n- [ ] Post-completion criterion\n`;
+  const text = `${ticket("01")}\n**Done:** implemented.\n\nTested in the fixture.\n`;
   const result = validateTickets({ [first]: text });
   assert.deepEqual(result.problems, []);
-  assert.deepEqual(result.tickets, [{ name: first, body: ticket("01"), blockers: [] }]);
+  assert.deepEqual(result.tickets, [{ id: "01", name: first, body: ticket("01"), blockers: [], integrateAfter: [], priority: undefined }]);
+  assert.match(validateTickets({ [first]: text + "- [ ] Added scope" }).problems.join(" "), /precede/);
   const missing = validateTickets({ [first]: text.replace("- [ ] Criterion one\n", "") });
   assert.match(missing.problems.join("\n"), /needs at least one acceptance criterion/);
 });
 
-test("rejects empty lists, numbering gaps and invalid, missing or out-of-order blockers", () => {
+test("rejects empty lists, invalid, missing blockers", () => {
   assert.deepEqual(validateTickets({}).problems, ["no tickets found"]);
   assert.deepEqual(validateTickets({ [first]: ticket("01", "03"), "03-api.md": ticket("03", "Schema work") }).problems, [
-    "ticket numbers must be consecutive from 01",
-    "01-schema.md: blocker 03 must come before ticket 01",
-    "03-api.md: blocker 'Schema work' must be a two-digit ticket number",
+    "03-api.md: blocker 'Schema work' must be a canonical ticket number",
   ]);
   for (const separator of [", ", " and ", "; "]) {
     assert.deepEqual(validateTickets({ [first]: ticket("01"), [second]: ticket("02", `01${separator}05`) }).problems, [
@@ -106,14 +104,14 @@ test("JSON snapshot mode validates the supplied text and rejects a malformed sna
   assert.deepEqual(JSON.parse(valid.stdout), {
     problems: [],
     tickets: [
-      { name: first, body: ticket("01"), blockers: [] },
-      { name: second, body: ticket("02", "01"), blockers: ["01"] },
+      { id: "01", name: first, body: ticket("01"), blockers: [], integrateAfter: [] },
+      { id: "02", name: second, body: ticket("02", "01"), blockers: ["01"], integrateAfter: [] },
     ],
   });
   const separator = run(JSON.stringify({ [first]: ticket("01", `${none}\u202899`) }));
   assert.equal(separator.status, 0);
   assert.deepEqual(JSON.parse(separator.stdout), {
-    problems: ["01-schema.md: blocker 'None (can start immediately)\u202899' must be a two-digit ticket number"],
+    problems: ["01-schema.md: blocker 'None (can start immediately)\u202899' must be a canonical ticket number"],
     tickets: [],
   });
   const unreadable = run(JSON.stringify({ [first]: null }));
@@ -149,7 +147,7 @@ test("the command line prints its usage, rejects bad arguments and accepts -- be
 
 test("snapshot mode rejects text that is not a JSON object of strings or nulls", () => {
   const run = (input: string) => spawnSync(process.execPath, [validator, "--snapshot"], { input, encoding: "utf8" });
-  for (const input of ["{broken", ""]) {
+  for (const input of ["{broken", "", '{"01-a.md":null,"01-a.md":null}']) {
     const result = run(input);
     assert.deepEqual([result.status, result.stderr.trim()], [2, "snapshot must be valid JSON"]);
   }
@@ -191,4 +189,17 @@ test("a folder that cannot be listed for another reason is an error", (t) => {
     chmodSync(folder, 0o700);
     t.after(() => rmSync(folder, { recursive: true, force: true }));
   }
+});
+
+test("ready queues use reconciled evidence and reject unknown IDs or states", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "agentkit-ready-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, first), ticket("01").replace("ready-for-agent", "done"));
+  writeFileSync(join(folder, second), ticket("02", "01"));
+  const run = (input: string) => spawnSync(process.execPath, [validator, "--ready", folder], { input, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run("{}").stdout), { implement: ["01"], integrate: [] });
+  assert.deepEqual(JSON.parse(run('{"01":"completed"}').stdout), { implement: ["02"], integrate: ["01"] });
+  for (const input of ["[]", "{", "null", '{"01":"done"}', '{"03":"integrated"}']) assert.equal(run(input).status, 2);
+  writeFileSync(join(folder, first), ticket("01", "02"));
+  assert.equal(run("{}").status, 1);
 });

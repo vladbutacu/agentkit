@@ -38,7 +38,7 @@ export function buildInventory(root: string) {
       const key = relative(directory, resolved).split(sep).join('/');
       if (visited.has(key) || !key.startsWith('references/') || !existsSync(resolved)) continue;
       visited.add(key);
-      const direct = routed.has(key.slice('references/'.length));
+      const direct = dirname(key) === 'references' && routed.has(key.slice('references/'.length));
       inventory.push({ id: `${name}/${key.slice('references/'.length, -3)}`, kind: direct ? 'reference' : 'resource' });
       for (const target of markdownTargets(readFileSync(resolved, 'utf8'))) {
         queue.push(join(dirname(resolved), target));
@@ -129,4 +129,68 @@ export function validateCoverageMapping(catalog: Catalog, manifests: CaseManifes
     }
   }
   return errors;
+}
+
+export function routingInventory(root: string, catalog: Catalog, shipped: readonly string[], vault = true,
+  rules = readFileSync(join(root, 'instructions/skill-composition.md'), 'utf8')) {
+  const roles = new Map<string, string>();
+  for (const [, role, entries] of rules.matchAll(/^\| (Coordinator|Workflow|Discipline|Mode|Tool) \|[^|]*\|[^|]*\| (.*)\|$/gm)) {
+    for (const [, id] of entries!.matchAll(/`([^`]+)`/g)) {
+      if (roles.has(id!)) throw new Error(`Conflicting roles for ${id}`);
+      roles.set(id!, role!);
+    }
+  }
+  const policies = new Map([...rules.matchAll(/^\| ([a-z-]+) \| ([^|]+) \| ([^|]+) \|$/gm)]
+    .map(([, name, exclude, fallback]) => [name, { exclude: exclude!, fallback: fallback! }]));
+  const files = new Set(shipped.filter(path => /^(skills|features\/obsidian)\/[^/]+\/(SKILL|references\/.+)\.md$/.test(path)));
+  const routes = new Map<string, { role: string; exclude: string; companions: string[]; fallback: string; trigger: string; manual: boolean; path: string; coverage: CoverageRow }>();
+  for (const [name, directory] of routerRoots(root)) {
+    const policy = policies.get(name);
+    if (!policy) throw new Error(`Missing scope and fallback: ${name}`);
+    const prefix = relative(root, directory).split(sep).join('/');
+    const skill = readFileSync(join(directory, 'SKILL.md'), 'utf8');
+    if (!files.delete(prefix + '/SKILL.md')) throw new Error(`Missing shipped router: ${name}`);
+    const manual = /^disable-model-invocation: true$/m.test(skill);
+    for (const file of markdownFiles(join(directory, 'references'))) {
+      const path = relative(root, file).split(sep).join('/');
+      const leaf = relative(directory, file).split(sep).join('/');
+      const id = name + '/' + leaf.slice('references/'.length, -3);
+      if (!files.delete(path)) throw new Error(`Missing shipped reference: ${id}`);
+      if (dirname(leaf) !== 'references') continue;
+      const role = roles.get(id);
+      if (!role) throw new Error(`Unclassified route: ${id}`);
+      roles.delete(id);
+      const trigger = skill.split('\n').find(line => line.startsWith('|') && line.includes('`' + leaf + '`'))?.split('|')[1]?.trim();
+      const coverage = catalog.coverage.find(row => row.id === id && row.kind === 'reference');
+      if (!trigger || !coverage) throw new Error(`Missing trigger or coverage: ${id}`);
+      if (vault || name !== 'vault') routes.set(id, { role, trigger, manual, path, coverage, ...policy, companions: [] });
+    }
+  }
+  if (files.size || roles.size) throw new Error(`Orphaned files or roles: ${[...files, ...roles.keys()].join(', ')}`);
+  for (const [id, route] of routes) {
+    for (const [other, candidate] of routes) {
+      if (id === other || (route.role === candidate.role && ['Workflow', 'Coordinator'].includes(route.role))) continue;
+      route.companions.push(other);
+    }
+  }
+  for (const [, id, exclusions] of rules.matchAll(/^\| `([^`]+)` \| (`[^|]+) \|$/gm)) {
+    for (const [, other] of exclusions!.matchAll(/`([^`]+)`/g)) {
+      for (const [a, b] of [[id!, other!], [other!, id!]] as const) {
+        const route = routes.get(a);
+        if (!route) throw new Error(`Unknown companion: ${a}`);
+        route.companions = route.companions.filter(name => name !== b);
+      }
+    }
+  }
+  return routes;
+}
+
+export function validateSelection(routes: ReturnType<typeof routingInventory>, selection: string[]) {
+  for (const [index, id] of selection.entries()) {
+    const route = routes.get(id);
+    if (!route) throw new Error(`Unavailable route: ${id}`);
+    for (const previous of selection.slice(0, index)) {
+      if (!route.companions.includes(previous)) throw new Error(`Incompatible routes: ${previous}, ${id}`);
+    }
+  }
 }

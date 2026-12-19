@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { isEngineeringMode, modeContext } from '../engineering/mode-policy.mjs';
-import { errorText } from '../runtime/value.mjs';
+import { isEngineeringMode, modeContext } from '../engineering/mode-policy.mts';
+import { errorText } from '../runtime/value.mts';
 
 const keyFor = (sessionID: string) => `engineering-mode/${sessionID}`;
 
@@ -45,7 +45,7 @@ function analytics(subscribe: ((signal: AbortSignal) => AsyncIterable<unknown>) 
   let recordHook: Record_ | undefined;
   // A missing recorder cannot be simulated in-process: the import resolves relative to this file.
   /* node:coverage ignore next */
-  const ready = import('../telemetry/record.mjs').then(module => { recordHook = module.recordHook as Record_; }, () => undefined);
+  const ready = import('../telemetry/record.mts').then(module => { recordHook = module.recordHook as Record_; }, () => undefined);
   const sessions = new Map<string, Session>();
   const tools = new Map<string, { name?: string; input?: unknown; at?: number }>();
   const rootOf = (id: string) => {

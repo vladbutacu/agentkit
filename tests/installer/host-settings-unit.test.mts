@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { InstallerFiles } from "../../src/installer/files.mts";
 import {
   childList, ensureChildObject, formerRules, instructionFiles, legacyPythonLauncher, localNotes, removeProseFile, rulesPath,
-  syncProseFile, syncUpdateHook,
+  syncProseFile, removeUpdateHook,
 } from "../../src/installer/host-settings.mts";
 import {
   block, foreignInstructions, removeInstructions, renderInstructions, stripInstructions, syncInstructions,
@@ -63,28 +63,23 @@ test("config helpers create missing objects and reject the wrong shape", () => {
   assert.throws(() => childList("no", "list"), /Expected a list for list/);
 });
 
-test("the update hook is added, replaced in place, preserved around the user's hooks and removed", (t) => {
+test("removing the old update hook preserves user hooks", (t) => {
   const w = world(t);
   const mine = { matcher: "mine", hooks: [{ type: "command", command: "echo mine" }] };
   const settings: Record<string, any> = {};
-  syncUpdateHook(settings, w.paths, false);
+  removeUpdateHook(settings, w.paths);
   assert.deepEqual(settings, {});
-  syncUpdateHook(settings, w.paths, true);
-  assert.equal(settings.hooks.SessionStart.length, 1);
-  assert.equal(settings.hooks.SessionStart[0].matcher, "startup");
-  syncUpdateHook(settings, w.paths, true);
-  assert.equal(settings.hooks.SessionStart.length, 1);
-  settings.hooks.SessionStart.unshift(mine);
+  settings.hooks = { SessionStart: [mine] };
   settings.hooks.Other = [mine];
-  syncUpdateHook(settings, w.paths, false);
+  removeUpdateHook(settings, w.paths);
   assert.deepEqual(settings.hooks, { SessionStart: [mine], Other: [mine] });
   const legacy = { hooks: { SessionStart: [{ hooks: [{ type: "command", command: "py", args: [join(w.repo, "scripts", "install.py"), "--check-update"] }, "odd", { command: 4 }] }] } };
-  syncUpdateHook(legacy, w.paths, false);
+  removeUpdateHook(legacy, w.paths);
   assert.deepEqual(legacy.hooks.SessionStart, [{ hooks: ["odd", { command: 4 }] }]);
   const only = { hooks: { SessionStart: [{ hooks: [{ command: "x", args: [join(w.repo, "hooks", "runtime", "release.mjs")] }] }] } };
-  syncUpdateHook(only, w.paths, false);
+  removeUpdateHook(only, w.paths);
   assert.deepEqual(only, {});
-  assert.throws(() => syncUpdateHook({ hooks: { SessionStart: "x" } }, w.paths, true), /Expected a list for SessionStart/);
+  assert.throws(() => removeUpdateHook({ hooks: { SessionStart: "x" } }, w.paths), /Expected a list for SessionStart/);
 });
 
 test("the prose rule is written once, kept when the user owns the file and removed again", (t) => {

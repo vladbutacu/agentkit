@@ -16,6 +16,8 @@ Requires [Node.js 26.13.1 or later in the 26.x series](.node-version).
 npx @vladbutacu/agentkit-control
 ```
 
+Install through npm only. Setup verifies the official release archive and extracts it to `~/.agentkit`. If that directory contains a Git checkout, setup leaves it untouched. Choose an unused permanent directory with `npx @vladbutacu/agentkit-control --install-dir <directory>`. Remove any old client wiring before setting up the same tools again.
+
 1. Approve startup during setup.
 2. Open **Agentkit Control** from your operating system shortcut.
 3. In **Integrations**, choose **Set up tools**.
@@ -35,10 +37,10 @@ Integrations shows which tools Control detects and which have Agentkit set up.
 
 | Skill | Use it for |
 | --- | --- |
-| [Engineering](skills/engineering/SKILL.md) | Implement, debug, review, and verify changes |
+| [Engineering](skills/engineering/SKILL.md) | Implement, debug, review and verify changes, with targeted checks for AI behavior, data integrity and code structure |
 | [Design](skills/design/SKILL.md) | Define requirements, architecture, and plans |
 | [Frontend](skills/frontend/SKILL.md) | Build and review user interfaces |
-| [Audit](skills/audit/SKILL.md) | Find bugs, risks, and unnecessary code in a read-only review |
+| [Audit](skills/audit/SKILL.md) | Review a repository from product behavior and architecture through security, AI, packaging and operations, with evidence and prevention checks |
 | [Inquiry](skills/inquiry/SKILL.md) | Investigate questions across sources |
 | [Writing](skills/writing/SKILL.md) | Write and edit documentation, copy, and release notes |
 | [Capabilities](skills/capabilities/SKILL.md) | Find and reuse tested commands |
@@ -63,12 +65,12 @@ For shared Kiro settings or the nightly Vault job, ask your coding agent to run 
 
 ## Update and uninstall
 
-- **Update** in Control’s **Settings**. If your installation predates Control, run its `hooks/runtime/install.mjs` with Node and `--update`, then run the npm command above.
+- **Update** in Control’s **Settings**. Updates use verified release archives. Git checkouts cannot update through Control.
 - **Remove Control** with **Remove Control service** in **Settings**. This removes the dashboard service and shortcut.
 - **Remove Agentkit from coding tools** by running `node hooks/runtime/install.mjs --uninstall` from the Agentkit installation directory.
 
 ## Local configuration and development
 
-Machine settings live in `~/.config/agentkit/AGENTS.local.md`. See [CONTRIBUTING.md](CONTRIBUTING.md) to develop or test Agentkit.
+Machine settings live in `~/.config/agentkit/AGENTS.local.md`. Contributors can [build and test the plugin](CONTRIBUTING.md#build-the-plugin) in `dist/`. GitHub source archives omit the runnable scripts.
 
 [MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)

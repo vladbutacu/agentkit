@@ -119,7 +119,7 @@ export const STOPWORDS = new Set([
 
 export const REGEX_RULES: [string, RegExp][] = [
   ["contrast-not-just", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))not\s+just(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_])).{0,120}(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))but(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
-  ["from-to", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))from\s+[^\n.!?]{1,45}\s+to\s+[^\n.!?]{1,45}/giu],
+  ["from-to", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))from\s+(?=[^\d\s])[^\n.!?]{1,45}\s+to\s+[^\n.!?]{1,45}/giu],
   ["whether-you-are", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))whether\s+you(?:'re| are)\s+(?:a|an)\s+[^.!?\n]{1,60}?\s+or\s+(?:a|an)(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
   ["where-meets", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))where\s+[^\n.!?]{1,50}\s+meets\s+[^\n.!?]{1,50}/giu],
   ["x-redefined", /^[^\n.!?]{1,60},\s*redefined\.?$/gimu],
@@ -136,7 +136,7 @@ export const REGEX_RULES: [string, RegExp][] = [
   ["two-beat-inflation", /(?:^|(?<=[.!?]\s))It\s+(?:(?:is|was|does|did|can|will)\s+)?also(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/gmu],
   ["rule-of-three", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))([A-Za-z][\p{L}\p{N}_'-]{1,24})\s*,\s*([A-Za-z][\p{L}\p{N}_'-]{1,24})\s*,\s*(?:and|or)\s+([A-Za-z][\p{L}\p{N}_'-]{1,24})(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
   ["meta-signposting", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))(?:it(?:'s| is) worth being specific about why|the real problem was|before we continue,? it helps to understand|the next section (?:shows|explains|covers)|in practice,? this meant)(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
-  ["vague-attribution", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))(?:industry observers|experts|many teams|many companies|some argue|it is widely accepted|it is widely believed)\s+(?:say|note|agree|believe|argue|suggest|that)(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
+  ["vague-attribution", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))(?:(?:industry observers|experts|many teams|many companies)\s+(?:say|note|agree|believe|argue|suggest)|some argue|it is widely (?:accepted|believed) that|research (?:shows|suggests)|studies (?:show|suggest))(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
   ["absolute-claim", /(?:(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))(?:always|never|guaranteed|guarantee)(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))|(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))100%)/giu],
   ["generic-emotion", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))(?:peace of mind|feel confident|complete confidence|total control)(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
   ["fake-pain", /(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))(?:nightmare|chaos|drowning in|painful process|frustrating process)(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))/giu],
@@ -144,7 +144,7 @@ export const REGEX_RULES: [string, RegExp][] = [
   ["spaced-en-dash", /(?<=\s)\u2013(?=\s)/gu],
   ["curly-quote", /[‘’“”]/gu],
   ["bold-in-prose", /\*\*[^*\n]{1,80}\*\*/gu],
-  ["inline-header-list", /^\s*[-*+]\s+\*\*[^*\n]{1,60}:\*\*/gmu],
+  ["inline-header-list", /^[ \t]*[-*+][ \t]+\*\*[^*\n]{1,60}:\*\*/gmu],
 ];
 
 export const WORD_RE = /[\p{L}\p{N}_][\p{L}\p{N}_'-]*(?<=[\p{L}\p{N}_])/gu;

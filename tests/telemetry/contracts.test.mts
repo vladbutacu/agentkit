@@ -5,7 +5,7 @@ import {
   isTelemetryHost, isTelemetryTimestamp, skillNames,
 } from "../../hooks/telemetry/contracts.mts";
 
-const hostCounts = { codex: 1, claude: 0, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
+const hostCounts = { codex: 1, claude: 0, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
 const valid = (): Record<string, any> => ({
   assessments: { reviewed: 1, expected: { design: 1 }, unnecessary: 0, unobservable: 0, uncertain: 0 },
   availableClients: ["claude"], sessionHosts: hostCounts,
@@ -24,6 +24,7 @@ const valid = (): Record<string, any> => ({
 
 test("a complete overview is accepted in every optional shape", () => {
   assert.equal(isOverviewResponse(valid()), true);
+  assert.equal(isOverviewResponse({ ...valid(), partialHistory: "yes" }), false);
   const bare = valid();
   bare.sessions[0].medianTurnMs = null;
   delete bare.sessions[0].review;

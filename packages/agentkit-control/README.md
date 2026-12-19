@@ -8,6 +8,6 @@ Install a supported Node.js version and run:
 npx @vladbutacu/agentkit-control
 ```
 
-Setup verifies the official GitHub release and asks before registering the login service. Open **Agentkit Control** from your operating system shortcut afterward.
+Setup downloads and verifies the official `agentkit.tar.gz` release on first install, installs it in `~/.agentkit` by default, and asks before registering the login service. Open **Agentkit Control** from your operating system shortcut afterward.
 
-For existing installations, [update Agentkit](https://github.com/VladButacu/agentkit#update-and-uninstall) to a release that includes Control before running setup. See [the installation guide](https://github.com/VladButacu/agentkit#install) for supported tools and assisted setup.
+Use npm for installation and [Control for updates](https://github.com/VladButacu/agentkit#update-and-uninstall). Setup leaves Git checkouts untouched. Use `--install-dir <directory>` to choose an unused permanent directory. See [the installation guide](https://github.com/VladButacu/agentkit#install) for supported tools and assisted setup.

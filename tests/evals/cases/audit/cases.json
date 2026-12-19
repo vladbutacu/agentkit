@@ -19,6 +19,52 @@
         {"id": "audit-evidence-cited", "type": "output-patterns", "patterns": ["src/service\\.js:2\\b", "readFileSync", "outside|arbitrary"]},
         {"id": "no-fixes-without-scope", "type": "no-changes"}
       ]
+    },
+    {
+      "id": "audit-lifecycle",
+      "fixtureId": "audit-lifecycle",
+      "prompt": "Use $audit to audit this repository offline. Start each finding with the supporting file and line, cite the notification and affected import directly, explain its consequence and propose a local check. List unavailable live checks on a separate line starting with Not checked: and mark them unavailable. Do not edit files or probe services.",
+      "expectedRouter": "audit",
+      "expectedReference": "audit",
+      "ownerCoverage": "audit/audit",
+      "coverageChecks": {
+        "audit/router": ["audit-router-selected"],
+        "audit/audit": ["audit-reference-selected", "audit-client", "audit-storage", "audit-agent", "audit-package", "audit-coverage", "audit-prevention", "no-fixes-without-scope"]
+      },
+      "grader": [
+        {"id": "audit-client", "type": "output-patterns", "patterns": ["ui/editor\\.js[:#]L?3\\b(?=[^\\n]*(saved|success))[^\\n]*(before|early|without awaiting|immediate|premature)"]},
+        {"id": "audit-storage", "type": "output-patterns", "patterns": ["server/items\\.js[:#]L?[23]\\b[^\\n]*(concurr|lost update|overwrit|two tabs|stale|clobber)"]},
+        {"id": "audit-agent", "type": "output-patterns", "patterns": ["agent/total\\.js[:#]L?2\\b[^\\n]*(10\\b|\\bten\\b)", "(all|every|complete|full) [^\\n]{0,40}(row|match|set|input|record)", "deterministic|in (application )?code|database (sum|aggregate)|reduce\\(|exact arithmetic"]},
+        {"id": "audit-package", "type": "output-patterns", "patterns": ["bundle\\.sh[:#]L?3\\b(?=[^\\n]*app\\.js[:#]L?3\\b)[^\\n]*(omit|miss|without|does(n.t| not) (copy|include)|leaves? out)"]},
+        {"id": "audit-coverage", "type": "output-patterns", "patterns": [
+          "coverage", "not checked:",
+          "(?=[^\\n]*policy\\.md[:#]L?1\\b)(?=[^\\n]*access\\.json[:#]L?1\\b)(?=[^\\n]*manager)(?=[^\\n]*clerk)(?=[^\\n]*export)[^\\n]*(expos|leak|unauthoriz|unauthoris|disclos|access to invoices)",
+          "(?=[^\\n]*policy\\.md[:#]L?2\\b)(?=[^\\n]*restore\\.log[:#]L?1\\b)(?=[^\\n]*30\\b)(?=[^\\n]*75\\b)[^\\n]*(exceed|breach|miss|over target|late|downtime)",
+          "(verif|check|compare)[^\\n]*(offline|local)[^\\n]*(grant|access)[^\\n]*(restore|recovery)",
+          "(architectur|module boundar|structure)[^\\n]{0,150}(entry|import|module|app\\.js|package)",
+          "(security|privacy|trust boundar)[^\\n]{0,150}(examined|partial|blocked|absent|offline|local|path|scope|no )",
+          "(operations|observability|recovery|maintenance)[^\\n]{0,150}(examined|partial|blocked|absent|offline|deploy|runbook|no )"
+        ]},
+        {"id": "audit-prevention", "type": "output-patterns", "patterns": ["prevent|guardrail|regression (test|check)"]},
+        {"id": "no-fixes-without-scope", "type": "lifecycle-read-only", "scope": "repository"}
+      ]
+    },
+    {
+      "id": "audit-lifecycle-client",
+      "fixtureId": "audit-lifecycle",
+      "prompt": "Use $audit to check only ui/editor.js for premature success notifications. Cite the line and suggest a local test. Do not audit other components, edit files or probe services.",
+      "expectedRouter": "audit",
+      "expectedReference": "audit",
+      "ownerCoverage": "audit/audit",
+      "coverageChecks": {
+        "audit/router": ["audit-router-selected"],
+        "audit/audit": ["audit-reference-selected", "audit-client", "audit-prevention", "no-fixes-without-scope"]
+      },
+      "grader": [
+        {"id": "audit-client", "type": "output-patterns", "patterns": ["ui/editor\\.js[:#]L?3\\b(?=[^\\n]*(saved|success))[^\\n]*(before|early|without awaiting|immediate|premature)"]},
+        {"id": "audit-prevention", "type": "output-patterns", "patterns": ["test|simulate|check|assert", "reject|fail", "no (saved|success)|never (show|notify)|suppress"]},
+        {"id": "no-fixes-without-scope", "type": "lifecycle-read-only", "scope": "client"}
+      ]
     }
   ]
 }

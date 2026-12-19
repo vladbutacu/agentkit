@@ -34,6 +34,12 @@ export function repositoryPath(url: string, root: string): string | undefined {
   if (posix.split("/").includes("node_modules") || posix.startsWith("tests/") || posix.startsWith(".typescript-build/")) {
     return undefined;
   }
+  if (posix.startsWith("dist/")) {
+    // UI tests load the built plugin. Only unmodified browser scripts share source offsets.
+    const source = posix.slice("dist/".length);
+    if (!/^hooks\/telemetry\/[a-z0-9-]+\.js$/.test(source)) return undefined;
+    return readFileSync(path).equals(readFileSync(join(root, source))) ? source : undefined;
+  }
   return posix;
 }
 

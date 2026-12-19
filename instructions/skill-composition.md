@@ -2,17 +2,39 @@
 
 Several skills can apply to one task. Their kind decides how many run at once.
 
-Agentkit's own skills are domain routers: `design`, `engineering`, `writing`, `inquiry`, `capabilities`, `repo-ops`, `frontend` and `vault`. Each router's `references/` holds the leaves, and the kinds below name leaves, not routers. A router never counts as a workflow. The leaf it routes to does.
+Each router owns its triggers and exclusions. Select only matching leaves. A coordinator can switch workflows between stages. Compatible disciplines, modes and tools can accompany either. Use repo-ops only on explicit request and vault only when installed. Nested resources inherit the calling leaf's scope.
 
 | Kind | Active at once | Governs | References |
 | --- | --- | --- | --- |
-| Coordinator | One | Owns the feature record and selects the workflow for the current stage | `feature-work` |
-| Workflow | One | Which steps run, and in what order | `brainstorming`, `writing-plans`, `executing-plans`, `frontend/workflow`, `desloppify`, `research`, `retro`, `ship`, `vault-dream` |
-| Discipline | Any | A rule a step must satisfy before it ends | `tdd`, `debugging`, `verification`, `receiving-review` |
-| Mode | Any | The size and form of each output | [Engineering mode](../skills/engineering/references/engineering-mode.md) for code, `prose` for text a person reads, `writing-for-agents` for text an agent reads |
-| Tool | Any | One bounded job inside a step | `codebase-design`, `domain-modeling`, `to-tickets`, `release-notes`, `branch-hygiene`, `repo-bootstrap`, `makefile-generator`, `pyproject-generator`, `reuse`, `extraction`, `registry`, the vault references, including `vault-prune` |
+| Coordinator | One | Selects the current stage | `design/feature-work` |
+| Workflow | One | Orders steps | `audit/audit`, `design/brainstorming`, `design/writing-plans`, `engineering/executing-plans`, `frontend/workflow`, `inquiry/research`, `inquiry/retro`, `repo-ops/desloppify`, `repo-ops/ship`, `vault/vault-dream` |
+| Discipline | Any | Constrains steps | `engineering/ai-engineering`, `engineering/architecture-hygiene`, `engineering/data-integrity`, `engineering/debugging`, `engineering/receiving-review`, `engineering/tdd`, `engineering/verification`, `frontend/qa-gates` |
+| Mode | Any | Shapes output | `engineering/engineering-mode`, `writing/prose`, `writing/writing-for-agents` |
+| Tool | Any | Handles one job | `capabilities/extraction`, `capabilities/registry`, `capabilities/reuse`, `design/codebase-design`, `design/domain-modeling`, `design/product-discovery`, `design/to-tickets`, `engineering/branch-hygiene`, `engineering/code-review`, `engineering/incident-response`, `engineering/infrastructure-change`, `engineering/release-readiness`, `engineering/session-stats`, `frontend/search-discovery`, `frontend/specialist-map`, `inquiry/data-analysis`, `repo-ops/install-agentkit`, `repo-ops/makefile-generator`, `repo-ops/pyproject-generator`, `repo-ops/repo-bootstrap`, `vault/vault-capture`, `vault/vault-lint`, `vault/vault-prune`, `vault/vault-recall`, `vault/vault-setup`, `writing/release-notes`, `writing/support-triage` |
 
 The user's instructions and `AGENTS.md` come first. Below them, a workflow decides which steps run, a discipline decides when a step may end, and a mode decides how large each step's output is. A mode guides judgment and presentation within the requirements of the workflow and disciplines.
+
+## Scope and fallback
+
+Use the leaf's specific fallback where provided. Never describe a self-check as independent.
+
+| Router | Exclude | If a specialist is unavailable |
+| --- | --- | --- |
+| audit | Unrequested edits and unrelated scopes | Inspect locally and report access gaps |
+| capabilities | One-off commands | Check existing scripts directly |
+| design | Routine changes with settled constraints | Compare alternatives locally and disclose missing review |
+| engineering | Harmless mentions of technical subjects | Work inline and report missing independent checks |
+| frontend | Backend work without visible impact | Use local guidance and mark missing visual evidence |
+| inquiry | Questions the current code answers directly | Read accessible sources and cite gaps |
+| repo-ops | Implicit requests | Keep manual approval and stop before unavailable privileged steps |
+| vault | Tasks without the optional vault | Report missing access and use available project evidence |
+| writing | Routine acknowledgements and code comments | Review against the brief and disclose missing independence |
+
+A read-only audit can use prevention checks to assess risk. Keep changes and setup in a separately authorized task.
+
+| Route | Incompatible companions |
+| --- | --- |
+| `audit/audit` | `engineering/tdd`, `engineering/branch-hygiene`, `repo-ops/install-agentkit`, `repo-ops/repo-bootstrap` |
 
 ## Engineering mode inside the workflow
 

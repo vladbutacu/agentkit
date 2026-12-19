@@ -1,7 +1,7 @@
 import { parse } from "smol-toml";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { gitOrigin, run, runStatus, verifiedGitDirectoryArgs } from "./installer-commands.mts";
+import { run, runStatus, verifiedGitDirectoryArgs } from "./installer-commands.mts";
 import { type InstallerFiles, isLink, readTargetSource, present, readJson, readText, resolved } from "./files.mts";
 import { executable } from "../../hooks/runtime/process.mts";
 import { isRecord, withCleanup } from "../../hooks/runtime/value.mts";
@@ -106,13 +106,6 @@ export function enabledNativePlugins(writer: InstallerFiles, paths: InstallPaths
 }
 
 type NativeHost = "claude" | "codex";
-const codexMigration = "codex-marketplace-migration.json";
-const agentkitOrigin = /^https:\/\/github\.com\/VladButacu\/agentkit(?:\.git)?\/?$/i;
-
-function ownedGitSource(paths: InstallPaths, source: string): boolean {
-  if (agentkitOrigin.test(source)) return true;
-  return gitOrigin(paths.repo) === source;
-}
 
 function marketplaceSettings(settings: Record<string, unknown>, tool: NativeHost, marketplace: string): Record<string, unknown> | undefined {
   const entries = tool === "codex" ? settings.marketplaces : settings.extraKnownMarketplaces;
@@ -123,7 +116,6 @@ function marketplaceSettings(settings: Record<string, unknown>, tool: NativeHost
 type MarketplaceOwnership =
   | { kind: "unconfigured" }
   | { kind: "owned-local" }
-  | { kind: "owned-legacy"; remote: string }
   | { kind: "foreign" };
 
 function pinnedMarketplace(writer: InstallerFiles, paths: InstallPaths, settings: Record<string, unknown>, tool: NativeHost): MarketplaceOwnership {
@@ -135,10 +127,6 @@ function pinnedMarketplace(writer: InstallerFiles, paths: InstallPaths, settings
       const cached = readJson(cache);
       return Object.hasOwn(cached, "agentkit") ? { kind: "foreign" } : { kind: "unconfigured" };
     }
-    const pending = readJson(join(paths.state, codexMigration));
-    if (pending.repo === resolved(paths.repo) && typeof pending.remote === "string" && ownedGitSource(paths, pending.remote)) {
-      return { kind: "owned-legacy", remote: pending.remote };
-    }
     return { kind: "unconfigured" };
   }
   const source = tool === "codex" ? entry : entry.source;
@@ -148,60 +136,14 @@ function pinnedMarketplace(writer: InstallerFiles, paths: InstallPaths, settings
     if (typeof location === "string" && isAbsolute(location) && resolved(location) === resolved(paths.repo)) {
       return { kind: "owned-local" };
     }
-    const remote = tool === "codex" && source.source_type === "git" ? source.source
-      : source.source === "git" ? source.url : undefined;
-    if (typeof remote === "string" && !source.ref && !source.sparse_paths && !source.sparsePaths && ownedGitSource(paths, remote)) {
-      return { kind: "owned-legacy", remote };
-    }
   }
   return { kind: "foreign" };
 }
 
 export function agentkitMarketplaceOwnership(writer: InstallerFiles, paths: InstallPaths, tool: NativeHost): "owned" | "foreign" | "unconfigured" {
   const source = pinnedMarketplace(writer, paths, nativeSettings(writer, paths, tool) ?? {}, tool);
-  if (source.kind === "owned-legacy" || source.kind === "owned-local") return "owned";
+  if (source.kind === "owned-local") return "owned";
   return source.kind === "foreign" ? "foreign" : "unconfigured";
-}
-
-function repointMarketplace(
-  writer: InstallerFiles, paths: InstallPaths, tool: NativeHost, repository: string, legacy: string, known: Record<string, unknown>,
-): void {
-  if (tool === "claude") {
-    const before = marketplaceSettings(known, tool, "agentkit");
-    run(tool, ["plugin", "marketplace", "add", repository, "--scope", "user"]);
-    const settings = nativeSettings(writer, paths, tool) ?? {};
-    const current = marketplaceSettings(settings, tool, "agentkit");
-    if (before && current && isRecord(settings.extraKnownMarketplaces)) {
-      writer.writeJson(join(paths.tools.claude, "settings.json"), {
-        ...settings,
-        extraKnownMarketplaces: {
-          ...settings.extraKnownMarketplaces,
-          agentkit: { ...current, ...before, source: current.source },
-        },
-      }, paths.tools.claude);
-    }
-    return;
-  }
-  const marker = join(paths.state, codexMigration);
-  writer.writeStateJson(codexMigration, { repo: resolved(paths.repo), remote: legacy });
-  if (marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit")) {
-    run(tool, ["plugin", "marketplace", "remove", "agentkit"]);
-  }
-  try {
-    run(tool, ["plugin", "marketplace", "add", repository]);
-  } catch (error) {
-    try {
-      if (!marketplaceSettings(nativeSettings(writer, paths, tool) ?? {}, tool, "agentkit")) {
-        run(tool, ["plugin", "marketplace", "add", legacy]);
-      }
-      if (existsSync(marker)) writer.removeFile(marker);
-    } catch (recoveryError) {
-      throw new Error(`Could not register the pinned Codex marketplace (${recoveryDiagnostic(error)}); recovery failed while trying to restore its previous source or clear migration state (${recoveryDiagnostic(recoveryError)}). Retry the install.`,
-        { cause: new AggregateError([error, recoveryError]) });
-    }
-    throw new Error(`Could not register the pinned Codex marketplace (${recoveryDiagnostic(error)}); the previous marketplace state was restored. Retry the install.`, { cause: error });
-  }
-  if (existsSync(marker)) writer.removeFile(marker);
 }
 
 export type NativePluginInstall = {
@@ -233,13 +175,12 @@ export function reconcileNativePlugin(
     console.log(`Keep the existing ${tool} marketplace named ${marketplace}`);
     return !!active;
   }
-  const owned = source.kind === "owned-legacy" || source.kind === "owned-local";
+  const owned = source.kind === "owned-local";
   if (active && (active !== id || (!owned && (pinned || !refresh)))) {
     console.log(`Keep native ${tool} plugin ${active}; its marketplace owns updates`);
     return true;
   }
   if (!executable(tool)) {
-    if (active && source.kind === "owned-legacy") throw new Error("Restore the host CLI to finish moving the Agentkit marketplace.");
     if (active) return !refresh;
     console.log(`PENDING: ${tool} CLI unavailable; installing ${name} as skills only`);
     return false;
@@ -249,9 +190,7 @@ export function reconcileNativePlugin(
   if (owned || active) {
     console.log(`Refresh native ${tool} plugin ${id}`);
     if (!writer.dryRun) {
-      if (source.kind === "owned-legacy") {
-        repointMarketplace(writer, paths, tool, location, source.remote, settings);
-      } else if (active && tool === "claude" && source.kind === "unconfigured") {
+      if (active && tool === "claude" && source.kind === "unconfigured") {
         run(tool, ["plugin", "marketplace", "update", marketplace]);
       } else if (active && tool === "codex") {
         const entry = marketplaceSettings(settings, tool, marketplace);

@@ -1,5 +1,5 @@
-import { engineeringContext } from "../engineering/context.mjs";
-import { errorText } from "../runtime/value.mjs";
+import { engineeringContext } from "../engineering/context.mts";
+import { errorText } from "../runtime/value.mts";
 
 type Session = { sessionID: string };
 type Part = { type: string; text?: string; synthetic?: boolean; ignored?: boolean };
@@ -23,7 +23,7 @@ function analytics(directory: string | undefined) {
   let recordHook: ((host: "kilo", payload: Payload) => void) | undefined;
   // A missing recorder cannot be simulated in-process: the import resolves relative to this file.
   /* node:coverage ignore next */
-  const ready = import("../telemetry/record.mjs").then((module) => { recordHook = module.recordHook as typeof recordHook; }, () => undefined);
+  const ready = import("../telemetry/record.mts").then((module) => { recordHook = module.recordHook as typeof recordHook; }, () => undefined);
   const sessions = new Map<string, Info>();
   const tools = new Map<string, { input?: unknown; at: number }>();
   const rootOf = (id: string) => {

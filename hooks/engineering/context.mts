@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { proseInstruction } from "../runtime/prose-instruction.mjs";
-import { errorText, isRecord } from "../runtime/value.mjs";
-import { isEngineeringMode, modeContext, type EngineeringMode } from "./mode-policy.mjs";
+import { proseInstruction } from "../runtime/prose-instruction.mts";
+import { errorText, isRecord } from "../runtime/value.mts";
+import { isEngineeringMode, modeContext, type EngineeringMode } from "./mode-policy.mts";
 
 const rules = new URL("../../skills/engineering/references/engineering-mode.md", import.meta.url);
 const sharedInstructions = new URL("../../instructions/global.md", import.meta.url);

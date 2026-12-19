@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, w
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { refuseOutside } from "./guard.mts";
-import { startDashboard } from "../../hooks/telemetry/dashboard.mts";
+const { startDashboard } = await import(new URL("../../dist/hooks/telemetry/dashboard.mjs", import.meta.url).href) as typeof import("../../hooks/telemetry/dashboard.mts");
 import { writeEvents } from "../../hooks/telemetry/store.mts";
 import { hosts, skillNames, type Host, type TelemetryEvent } from "../../hooks/telemetry/contracts.mts";
 import { installPaths, tools } from "../../hooks/runtime/tool-paths.mts";
@@ -55,6 +55,7 @@ function seedTelemetry(directory: string, now: number): void {
 }
 
 function seedRelease(release: string): void {
+  write(join(release, ".agentkit-package"), "agentkit\n");
   json(join(release, ".codex-plugin", "plugin.json"), { name: "agentkit", version });
   write(join(release, "hooks", "runtime", "install.mjs"), "// Fake installer: the end-to-end harness never runs it.\nprocess.exit(1);\n");
   for (const name of skillNames.filter((skill) => skill !== "vault")) write(join(release, "skills", name, "SKILL.md"), `---\nname: ${name}\n---\n`);

@@ -11,7 +11,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ locale: "en-US", timezoneId: "UTC", viewport: { width: 1440, height: 900 } });
 
 const day = 86_400_000;
-const hostNames: Record<Host, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
+const hostNames: Record<Host, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", crew: "Kiro Crew", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
 const hostIds = Object.keys(hostNames) as Host[];
 const noEvidence = { host: "codex", session: "aa00000000000001", at: 0 } as const;
 const readsOnly = { host: "kiro", session: "bb00000000000002", at: 0 } as const;
@@ -67,7 +67,7 @@ function expected(window: Window, { host, skill }: { host?: string; skill?: stri
   const perHost = new Map<string, Set<string>>();
   for (const event of events) {
     const name = activity(event);
-    if (name && counts(name) && event.kind !== "subagent-reference") {
+    if (counts(name)) {
       active.add(`${event.host}:${event.session}`);
       perHost.set(event.host, (perHost.get(event.host) ?? new Set()).add(`${event.host}:${event.session}`));
     }
@@ -356,25 +356,25 @@ test("the legend toggles one client line at a time", async ({ page, control }) =
   const legend = page.locator("#session-legend button");
   await expect(legend).toHaveText(hostIds.map((id) => hostNames[id]));
   const lines = page.locator("#session-chart .plot svg g");
-  await expect(lines).toHaveCount(9);
+  await expect(lines).toHaveCount(hostIds.length);
   await expect(legend.first()).toHaveAttribute("aria-pressed", "true");
   await legend.first().click();
   await expect(legend.first()).toHaveAttribute("aria-pressed", "false");
-  await expect(lines).toHaveCount(8);
+  await expect(lines).toHaveCount(hostIds.length - 1);
   const days = perDay(today() - 29 * day, 30);
   const index = days.findIndex((entry) => entry.calls > 1);
   const point = await plotPoint(page.locator("#session-chart .plot"), index, 30);
   await page.mouse.move(point.x, point.y);
   const tip = page.locator("#session-chart .tip");
   await expect(tip).toBeVisible();
-  await expect(tip.locator("span")).toHaveCount(8);
+  await expect(tip.locator("span")).toHaveCount(hostIds.length - 1);
   await expect(tip).not.toContainText("Claude Code");
   const perHostOnDay = (host: Host) => new Set(inWindow(allEvents(), { since: days[index]!.start, until: days[index]!.start + day }, host)
-    .filter((event) => activity(event) && event.kind !== "subagent-reference").map((event) => event.session)).size;
+    .map((event) => event.session)).size;
   for (const host of hostIds.slice(1)) {
-    await expect(tip.locator("span", { hasText: hostNames[host] }).locator("em")).toHaveText(String(perHostOnDay(host)));
+    await expect(tip.locator("span", { hasText: new RegExp('^' + hostNames[host] + '(?! Crew)') }).locator("em")).toHaveText(String(perHostOnDay(host)));
   }
-  for (let n = 1; n < 9; n++) await legend.nth(n).click();
+  for (let n = 1; n < hostIds.length; n++) await legend.nth(n).click();
   await expect(page.locator("#session-chart .empty")).toHaveText("Select a client.");
   await legend.nth(3).click();
   await expect(lines).toHaveCount(1);
@@ -479,7 +479,7 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
   await expect(page.locator("#subagent-reads .empty")).toHaveText("No recorded data.");
   await expect(page.locator("#version-counts .bar")).toHaveCount(1);
   await expect(page.locator("#version-counts .bar")).toContainText("9.9.9");
-  await expect(page.locator("#version-counts .bar .n")).toHaveText("9");
+  await expect(page.locator("#version-counts .bar .n")).toHaveText(String(hostIds.length));
 
   await page.getByRole("button", { name: "frontend", exact: true }).click();
   await expect(page.locator("#skill-filter")).toHaveValue("frontend");

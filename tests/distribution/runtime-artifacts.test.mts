@@ -126,6 +126,6 @@ test("a build without an installer entry stops when writing, and is simply curre
 
 test("the generated runtime files in this checkout are current", async () => {
   const compiledRoot = new URL("../../.typescript-build/", import.meta.url);
-  const checkoutRoot = new URL("../../", import.meta.url);
+  const checkoutRoot = new URL("../../dist/", import.meta.url);
   assert.equal(await buildRuntime({ compiledRoot, checkoutRoot, write: false }), 0);
 });

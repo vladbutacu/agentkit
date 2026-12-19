@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
-import server from "../../hooks/opencode/server.js";
-import { sessionStats } from "../../hooks/opencode/session-stats.mjs";
+import server from "../../hooks/opencode/server.ts";
+import { sessionStats } from "../../hooks/opencode/session-stats.mts";
 
 test("applies the mode to future context, compaction, and child sessions", async () => {
   const hooks = new Map<string, (event: { sessionID: string; system: { type: "text"; text: string }[] }) => Promise<void>>();
@@ -99,7 +99,7 @@ test("OpenCode registers without rules, handles off without reading them, and co
   ] as const) {
     const target = join(temp, targetPath);
     mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(new URL(`../../${source}`, import.meta.url), target);
+    copyFileSync(new URL(`../../dist/${source}`, import.meta.url), target);
   }
   const isolatedServer = (await import(pathToFileURL(entry).href)).default as typeof server;
 

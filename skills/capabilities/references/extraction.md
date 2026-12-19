@@ -2,6 +2,15 @@
 
 After a meaningful workflow finishes, decide once whether it earns a permanent home. Successful execution is evidence, not proof, that the generalized version works.
 
+## Recurring failures
+
+A single incident can justify a regression test. Add standing guidance only when repeated failures share a cause and the guidance changes the outcome.
+
+1. Reproduce the failure on synthetic or approved local inputs. Save a correct case and a plausible counterexample.
+2. Find the earliest owner that can prevent it. Extend an existing test, type check, linter or packaging gate first. In read-only work, recommend the change.
+3. Repeat both cases. Record the before and after results, effort and limits. Keep a check that distinguishes them. If a gate now enforces the rule, retire duplicate prose after confirming callers still reach the gate and understand failures.
+4. Revisit guidance when the trigger or owner changes. Remove it when replay without it gives equally good results and preserves safeguards. Keep a reusable capability only for recurring work that still needs orchestration.
+
 ## The decision
 
 Pick one, and say why in a sentence:

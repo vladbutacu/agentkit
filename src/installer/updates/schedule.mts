@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { archiveBackup, archiveJournal, isArchiveInstall } from "./archive-update.mts";
 import { type InstallerFiles, isLink, present, readJson, readText, resolved, within } from "../files.mts";
 import { run } from "../installer-commands.mts";
 import { stableNode } from "../node-runtime.mts";
 import { profileEnvironment, type InstallPaths } from "../paths.mts";
-import { absentScheduledJob, guiSession, register, removeScheduleFiles, scheduleFiles, searchPath,
+import { register, removeScheduleFiles, scheduleFiles, searchPath,
   throwRegistrationFailure, unregister, type Command, type Job } from "../schedule.mts";
 
 const updateRecord = "update-schedule.json";
@@ -76,9 +75,8 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
   const job = updateJob(paths);
   const preload = join(paths.state, "update-environment.cjs");
   const launcher = join(paths.state, "update-launcher.cjs");
-  const entry = join(repo, "hooks", "runtime", "install.mjs");
-  const archive = enabled && isArchiveInstall(repo);
-  if (archive && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
+  if (enabled && !isArchiveInstall(repo)) throw new Error("Automatic updates require an npm installation.");
+  if (enabled && (within(resolved(paths.state), repo) || within(resolved(paths.state), archiveBackup(repo)))) {
     throw new Error("Agentkit archive update state must be outside the installation");
   }
   const node = stableNode();
@@ -90,16 +88,12 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
     ...(paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {}),
     ...(kiroAgents !== undefined ? { KIRO_AGENT_CONFIG_DIR: resolve(kiroAgents) } : {}),
   };
-  const target = archive ? [launcher] : [entry, "--run-auto-update"];
-  const program = platform === "win32" ? [node, "--require", preload, ...target] : [node, ...target];
+  const program = platform === "win32" ? [node, "--require", preload, launcher] : [node, launcher];
   const wanted = { repo, enabled: true, platform, time: "04:00", config: {}, environment, program };
   if (enabled && isDeepStrictEqual(previous, wanted)) {
-    const launcherOwned = Array.isArray(previous.program) && previous.program.includes(launcher);
-    if (archive && launcherOwned) {
-      const expected = archiveLauncher(repo, paths.state);
-      if (present(launcher) && isLink(launcher)) throw new Error(`Refusing to rewrite symlinked archive recovery launcher: ${launcher}`);
-      if (!present(launcher) || readText(launcher) !== expected) files.writeText(launcher, expected);
-    }
+    const expected = archiveLauncher(repo, paths.state);
+    if (present(launcher) && isLink(launcher)) throw new Error(`Refusing to rewrite symlinked archive recovery launcher: ${launcher}`);
+    if (!present(launcher) || readText(launcher) !== expected) files.writeText(launcher, expected);
     return;
   }
   if (files.dryRun) {
@@ -120,11 +114,11 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
   }
   if (!enabled) return;
 
-  const pendingFiles = [...(platform === "win32" ? [preload] : scheduleFiles(paths, platform, job)), ...(archive ? [launcher] : [])];
+  const pendingFiles = [...(platform === "win32" ? [preload] : scheduleFiles(paths, platform, job)), launcher];
   const occupied = pendingFiles.find(present);
   if (occupied) throw new Error(`Refusing to replace an existing scheduler file: ${occupied}`);
   if (platform === "win32") files.writeText(preload, `Object.assign(process.env, ${JSON.stringify(environment)});\n`);
-  if (archive) files.writeText(launcher, archiveLauncher(repo, paths.state));
+  files.writeText(launcher, archiveLauncher(repo, paths.state));
   let registered = false;
   try {
     register(files, paths, wanted.platform, wanted.time, wanted.program, environment, command, job);
@@ -137,7 +131,7 @@ export function syncUpdateSchedule(files: InstallerFiles, paths: InstallPaths, e
     if (platform !== "darwin" && platform !== "win32") {
       cleanup.push(() => command("systemctl", ["--user", "daemon-reload"]));
     }
-    if (archive) cleanup.push(() => files.removeFile(launcher));
+    cleanup.push(() => files.removeFile(launcher));
     throwRegistrationFailure(error, "Update schedule", cleanup);
   }
   console.log("Scheduled daily Agentkit updates at 04:00.");

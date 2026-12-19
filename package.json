@@ -21,11 +21,11 @@
     ]
   },
   "scripts": {
-    "build": "tsc",
-    "build:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs --write",
-    "prepare:runtime": "npm run build && node .typescript-build/src/distribution/runtime-artifacts.mjs",
-    "package": "npm run prepare:runtime && node .typescript-build/src/distribution/stage-plugin.mjs",
-    "test": "npm run prepare:runtime && node src/distribution/test-coverage.mts"
+    "build": "tsc && node src/distribution/build-plugin.mts",
+    "build:runtime": "npm run build",
+    "package:chatgpt": "node src/distribution/chatgpt.mts",
+    "package": "npm run build && node src/distribution/stage-plugin.mts",
+    "test": "npm run build && node src/distribution/test-coverage.mts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

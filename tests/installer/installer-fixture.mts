@@ -49,9 +49,9 @@ export function installerFixture(t: TestContext) {
   const manifest = join(runtime, "plugins", "manifest.json");
   mkdirSync(home);
   mkdirSync(runtime, { recursive: true });
-  copyFileSync(new URL("../../hooks/runtime/install.mjs", import.meta.url), entry);
-  copyFileSync(new URL("../../hooks/runtime/process.mjs", import.meta.url), join(runtime, "process.mjs"));
-  copyFileSync(new URL("../../hooks/runtime/install-dependencies.json", import.meta.url), join(runtime, "install-dependencies.json"));
+  copyFileSync(new URL("../../dist/hooks/runtime/install.mjs", import.meta.url), entry);
+  copyFileSync(new URL("../../dist/hooks/runtime/process.mjs", import.meta.url), join(runtime, "process.mjs"));
+  copyFileSync(new URL("../../dist/hooks/runtime/install-dependencies.json", import.meta.url), join(runtime, "install-dependencies.json"));
   copyFileSync(new URL("../../hooks/claude-mode.json", import.meta.url), join(repo, "hooks", "claude-mode.json"));
   copyFileSync(new URL("../../hooks/codex-mode.json", import.meta.url), join(repo, "hooks", "codex-mode.json"));
   copyFileSync(new URL("../../.node-version", import.meta.url), join(repo, ".node-version"));

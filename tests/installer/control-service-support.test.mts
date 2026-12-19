@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -11,9 +11,8 @@ import { deleteMaintenanceTask, dispatchControlMaintenance, maintainControlServi
 import { deleteControlWorkerTask, dispatchControlWorker } from "../../src/installer/control-worker-dispatch.mts";
 import { controlTaskXml } from "../../src/installer/control-task-xml.mts";
 import { recoveryDiagnostic } from "../../src/installer/diagnostics.mts";
-import { commandLine, gitOrigin, run, runStatus, verifiedGitDirectoryArgs } from "../../src/installer/installer-commands.mts";
+import { commandLine, run, runStatus, verifiedGitDirectoryArgs } from "../../src/installer/installer-commands.mts";
 import { profileEnvironment, requirePermanentSource, sharedReaders, validToolSelection, type InstallPaths } from "../../src/installer/paths.mts";
-import { executable } from "../../hooks/runtime/process.mts";
 import { acquireWriterLock } from "../../src/installer/updates/writer-lock.mts";
 
 const entry = fileURLToPath(new URL("../../src/installer/control-service-entry.mts", import.meta.url));
@@ -107,7 +106,7 @@ test("command helpers quote arguments, run commands and report failures without 
   assert.equal(killed.status, -1);
 });
 
-test("Git helpers verify the checkout and read the origin", (t) => {
+test("Git helpers verify the checkout", (t) => {
   const { home } = fixture(t);
   const repo = join(home, "checkout");
   mkdirSync(repo);
@@ -117,47 +116,18 @@ test("Git helpers verify the checkout and read the origin", (t) => {
   };
   git("init", "--quiet");
   assert.deepEqual(verifiedGitDirectoryArgs(repo), ["-C", realpathSync(repo)]);
-  assert.equal(gitOrigin(repo), undefined);
-  git("remote", "add", "origin", "https://example.test/a.git");
-  assert.equal(gitOrigin(repo), "https://example.test/a.git");
-  assert.equal(gitOrigin(home), undefined);
   withEnv(t, { GIT_COMMON_DIR: join(repo, ".git") });
   assert.throws(() => verifiedGitDirectoryArgs(repo), /No verified Git checkout/);
   delete process.env.GIT_COMMON_DIR;
   const plain = join(home, "plain");
   mkdirSync(plain);
   assert.throws(() => verifiedGitDirectoryArgs(plain), /No verified Git checkout/);
-  // An empty origin value reads as no origin.
-  git("config", "remote.origin.url", "");
-  assert.equal(gitOrigin(repo), undefined);
   // Git answering for a different repository than the folder is refused.
   const other = join(home, "other");
   mkdirSync(other);
   assert.equal(spawnSync("git", ["-C", other, "init", "--quiet"], { encoding: "utf8" }).status, 0);
   withEnv(t, { GIT_DIR: join(other, ".git") });
   assert.throws(() => verifiedGitDirectoryArgs(repo), /Git resolved a different checkout/);
-});
-
-test("an unreadable Git origin is reported with its exit status and a redacted reason", { skip: process.platform === "win32" }, (t) => {
-  const { home } = fixture(t);
-  const repo = join(home, "checkout");
-  mkdirSync(repo);
-  assert.equal(spawnSync("git", ["-C", repo, "init", "--quiet"], { encoding: "utf8" }).status, 0);
-  // A stand-in git: real answers for the checkout checks, a chosen failure for reading the configuration.
-  const real = executable("git")!;
-  const bin = join(home, "bin");
-  mkdirSync(bin);
-  const script = join(bin, "git");
-  writeFileSync(script, `#!/bin/sh\nfor argument in "$@"; do\n  if [ "$argument" = config ]; then\n    [ -n "$FAKE_GIT_MESSAGE" ] && echo "$FAKE_GIT_MESSAGE" >&2\n    exit "$FAKE_GIT_STATUS"\n  fi\ndone\nexec "${real}" "$@"\n`);
-  chmodSync(script, 0o755);
-  withEnv(t, { PATH: `${bin}:${process.env.PATH}`, FAKE_GIT_STATUS: "128", FAKE_GIT_MESSAGE: "fatal: broken token=abc" });
-  assert.throws(() => gitOrigin(repo), /Could not read Git origin .*\(exit 128\): fatal: broken token=\[redacted\]/);
-  withEnv(t, { FAKE_GIT_STATUS: "2", FAKE_GIT_MESSAGE: undefined });
-  assert.throws(() => gitOrigin(repo), (error: Error) => /\(exit 2\)$/.test(error.message));
-  withEnv(t, { FAKE_GIT_STATUS: "1", FAKE_GIT_MESSAGE: "fatal: reason" });
-  assert.throws(() => gitOrigin(repo), /\(exit 1\): fatal: reason/);
-  withEnv(t, { FAKE_GIT_STATUS: "1", FAKE_GIT_MESSAGE: undefined });
-  assert.equal(gitOrigin(repo), undefined);
 });
 
 test("tool selections, profile variables and temporary release folders are validated", (t) => {

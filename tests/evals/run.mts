@@ -8,7 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { cases, repositoryRoot, caseManifests, git, prepare, snapshot } from './fixtures.mts';
 import { score } from './scorer.mts';
-import { normalizeTrial, validateTrial } from './results.mts';
+import { normalizeTrial, traceEffort, validateTrial } from './results.mts';
 import { codexReadMarkers, findCodexRead, hasUnresolvedCodexAccess } from './hosts/codex.mts';
 import { readRouting } from './hosts/codex-routing.mts';
 import { reasoningEffort, selectCases, suiteFingerprint } from './settings.mts';
@@ -47,7 +47,7 @@ const runMetadata = {
   cases: selectedCases.map(({ id }) => id),
   suiteFingerprint: suiteFingerprint({
     cases: JSON.stringify(selectedCases),
-    ...Object.fromEntries(['run.mts', 'fixtures.mts', 'scorer.mts', 'settings.mts', 'catalog.mts', 'catalog.json', 'results.mts', 'contracts.mts',
+    ...Object.fromEntries(['run.mts', 'fixtures.mts', 'prevention.mts', 'prevention-fixtures.mts', 'lifecycle.mts', 'scorer.mts', 'settings.mts', 'catalog.mts', 'catalog.json', 'results.mts', 'contracts.mts',
       'hosts/codex.mts', 'hosts/codex-handoff.mts',
       '../../agents/implementer.md', '../../agents/blind-reviewer.md', '../../hooks/runtime/profiles/codex/agentkit-implementer.config.toml', 'hosts/codex-routing.mts', 'cases/design/cases.json', 'package-lock.json'].map((file) =>
       [file, readFileSync(join(here, file), 'utf8')])),
@@ -298,6 +298,7 @@ try {
       evidence: [artifact],
       metadata: {
         ...metadata, variant: 'installed', host: 'codex', sourceRevision: metadata.revision,
+        ...traceEffort(raw.items),
         latencyMs: row.latencyMs, totalTokens: row.response?.tokenUsage?.total,
         selectionEvidence: { router: routerReads.some(({ event }) => event.type === 'native_skill_injection') ? 'native-injection' : routerReads.length ? 'trace-read' : 'unknown', reference: referenceReads.length ? 'trace-read' : 'unknown' },
       },

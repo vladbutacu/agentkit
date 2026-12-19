@@ -156,8 +156,43 @@ test('Codex fixtures stage the optional Vault skill and its bundled templates', 
     const revision = prepare(root, workspace, 'vault-template-output');
     const staged = git(workspace, 'ls-tree', '-r', '--name-only', revision).split('\n');
     assert.ok(staged.includes('.agents/skills/vault/SKILL.md'));
+    assert.ok(staged.includes('.agents/skills/writing/scripts/prose/unslop_lint.mjs'));
+    assert.ok(!staged.some(path => path.endsWith('.mts')));
     assert.ok(staged.includes('.agents/skills/vault/references/vault-setup/vault/90 System/Templates/Note.md'));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+import { routingInventory, validateSelection } from './catalog.mts';
+import { pluginFiles } from '../../src/distribution/plugin-files.mts';
+
+test('composition covers shipped routes with one owner and optional vault', () => {
+  const routes = routingInventory(root, catalog, pluginFiles);
+  assert.equal(routes.get('audit/audit')?.role, 'Workflow');
+  for (const id of ['ai-engineering', 'data-integrity', 'architecture-hygiene']) {
+    assert.equal(routes.get('engineering/' + id)?.role, 'Discipline');
+  }
+  assert.equal(routes.get('repo-ops/ship')?.manual, true);
+  assert.match(routes.get('audit/audit')!.exclude, /edits/);
+  assert.ok(routes.get('audit/audit')!.companions.includes('engineering/data-integrity'));
+  assert.match(routes.get('engineering/executing-plans')!.fallback, /inline/);
+  assert.throws(() => routingInventory(root, catalog, pluginFiles, true,
+    readFileSync(join(root, 'instructions/skill-composition.md'), 'utf8').replace('| audit |', '| absent |')), /audit/);
+  assert.ok(routes.has('vault/vault-recall'));
+  assert.ok(!routingInventory(root, catalog, pluginFiles, false).has('vault/vault-recall'));
+  assert.throws(() => routingInventory(root, catalog, pluginFiles.filter(p => !p.endsWith('/audit.md'))), /audit\/audit/);
+  assert.throws(() => routingInventory(root, catalog, [...pluginFiles, 'skills/design/references/orphan.md']), /orphan/);
+  const rules = readFileSync(join(root, 'instructions/skill-composition.md'), 'utf8');
+  assert.throws(() => routingInventory(root, catalog, pluginFiles, true, rules.replace('`audit/audit`', '')), /audit\/audit/);
+  assert.throws(() => validateSelection(routes, ['audit/audit', 'engineering/executing-plans']), /audit.*executing-plans/);
+  validateSelection(routes, ['audit/audit', 'engineering/data-integrity']);
+});
+
+test('read-only audit excludes editing companions and frontend review skips design detail', () => {
+  const routes = routingInventory(root, catalog, pluginFiles);
+  assert.throws(() => validateSelection(routes, ['engineering/tdd', 'audit/audit']), /audit.*tdd|tdd.*audit/);
+  const review = readFileSync(join(root, 'skills/frontend/references/workflow.md'), 'utf8');
+  assert.match(review, /workflow\/design\.md/);
+  assert.doesNotMatch(review, /### .*motion/);
 });

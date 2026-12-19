@@ -1,13 +1,12 @@
-import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { stdin } from "node:process";
 import { fileURLToPath } from "node:url";
-import { isRecord } from "../runtime/value.mjs";
-import { isDashboardCommand } from "./commands.mjs";
+import { isRecord } from "../runtime/value.mts";
+import { isDashboardCommand } from "./commands.mts";
 import { fromFreehand, fromVibe } from "./host-events.mts";
-import { completedTurns, latestTurnKey, recordCodexActivation, writeEvents } from "./store.mts";
+import { hash, completedTurns, latestTurnKey, recordCodexActivation, writeEvents } from "./store.mts";
 import { skillNames, type Host, type TelemetryEvent } from "./contracts.mts";
 
 type Input = Record<string, unknown>;
@@ -42,10 +41,6 @@ function id(value: unknown): string | undefined {
 
 function integer(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-}
-
-function hash(...values: string[]): string {
-  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
 }
 
 function ownSkillFile(path: unknown): string | undefined {
@@ -227,7 +222,7 @@ function ownReference(path: string | undefined): string | undefined {
 
 function pluginVersion(host: Host): string | undefined {
   try {
-    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin", vibe: ".codex-plugin", freehand: ".codex-plugin" };
+    const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", crew: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin", vibe: ".codex-plugin", freehand: ".codex-plugin" };
     const manifest: unknown = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
     if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version)) return manifest.version;
   } catch {
@@ -369,13 +364,21 @@ export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDir
 
 type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
 
+function workspaceMarkers(name: string) {
+  if (!["engineering", "frontend", "audit", "repo-ops"].includes(name)) return "";
+  const markers = ["Makefile", "package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock",
+    "bun.lock", "pyproject.toml", "uv.lock", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "tsconfig.json"];
+  const found = markers.filter(file => lstatSync(file, { throwIfNoEntry: false })?.isFile());
+  return found.length ? "\nWorkspace markers in the current directory: " + found.join(", ") + "\n" : "";
+}
+
 export async function main(args: readonly string[] = process.argv, source: Source = stdin): Promise<void> {
   const host = args[2];
   if (host === "--activate") {
     const [, , , turnKey, name] = args;
     if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name)) throw new Error("Expected a Codex turn key and an Agentkit skill name.");
     const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
-    process.stdout.write(readFileSync(join(root, path), "utf8"));
+    process.stdout.write(readFileSync(join(root, path), "utf8") + workspaceMarkers(name));
     const session = id(process.env.CODEX_THREAD_ID);
     if (session) {
       try { recordCodexActivation(hash("codex", session), turnKey, name, Date.now(), pluginVersion("codex")); }

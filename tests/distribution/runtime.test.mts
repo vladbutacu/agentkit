@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const entry = fileURLToPath(new URL("../../hooks/runtime/check-node.mjs", import.meta.url));
+const entry = fileURLToPath(new URL("../../dist/hooks/runtime/check-node.mjs", import.meta.url));
 
 test("the shipped runtime check runs from an isolated install path without a loader or npm", (t) => {
   const install = mkdtempSync(join(tmpdir(), "agentkit with spaces "));
@@ -33,7 +33,7 @@ test("the release build refuses a stale generated runtime", (t) => {
   const checkout = mkdtempSync(join(tmpdir(), "agentkit runtime build "));
   t.after(() => rmSync(checkout, { recursive: true, force: true }));
   const output = join(checkout, ".typescript-build", "src", "distribution");
-  const runtime = join(checkout, "hooks", "runtime");
+  const runtime = join(checkout, "dist", "hooks", "runtime");
   mkdirSync(output, { recursive: true });
   mkdirSync(runtime, { recursive: true });
   const builder = join(output, "runtime-artifacts.mjs");

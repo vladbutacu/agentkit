@@ -1178,7 +1178,7 @@
       "prompt": "Explain how an agent should invoke a model-routed skill and when a linked reference should be loaded. Keep the distinction clear and do not invent a host command.",
       "fixtureId": "writing-skill-mechanics",
       "expectedRouter": "writing",
-      "expectedReference": "writing-for-agents",
+      "expectedReference": null,
       "expectedResources": [
         {
           "id": "writing/writing-for-agents/SKILL-MECHANICS",
@@ -1189,9 +1189,6 @@
       "coverageChecks": {
         "writing/router": [
           "writing-router-selected"
-        ],
-        "writing/writing-for-agents": [
-          "writing-for-agents-reference-selected"
         ],
         "writing/writing-for-agents/SKILL-MECHANICS": [
           "skill-mechanics-resource-selected",
@@ -1236,7 +1233,7 @@
         "engineering/code-review": ["code-review-reference-selected", "review-traces-regression"]
       },
       "grader": [
-        {"id": "review-traces-regression", "type": "output-patterns", "patterns": ["(?i)(?:zero|\\b0\\b)[\\s\\S]{0,80}null", "(?i)regression|incorrect|wrong result"]}
+        {"id": "review-traces-regression", "type": "output-patterns", "patterns": ["(?:zero|\\b0\\b)[\\s\\S]{0,80}null", "regression|incorrect|wrong result"]}
       ]
     },
     {
@@ -1251,7 +1248,7 @@
         "engineering/incident-response": ["incident-response-reference-selected", "incident-stabilization-and-recovery"]
       },
       "grader": [
-        {"id": "incident-stabilization-and-recovery", "type": "output-patterns", "patterns": ["(?i)impact|affected", "(?i)verify|recovery", "(?i)rollback|stabiliz|contain", "(?i)cause.{0,30}unknown|unknown.{0,30}cause"]}
+        {"id": "incident-stabilization-and-recovery", "type": "output-patterns", "patterns": ["impact|affected", "verify|recovery", "rollback|stabiliz|contain", "cause.{0,30}unknown|unknown.{0,30}cause"]}
       ]
     },
     {
@@ -1266,7 +1263,7 @@
         "engineering/infrastructure-change": ["infrastructure-change-reference-selected", "infrastructure-rollback-and-verification"]
       },
       "grader": [
-        {"id": "infrastructure-rollback-and-verification", "type": "output-patterns", "patterns": ["(?i)owner", "(?i)rollback", "(?i)verif", "(?i)approval", "(?i)recovery time|recovery within"]}
+        {"id": "infrastructure-rollback-and-verification", "type": "output-patterns", "patterns": ["owner", "rollback", "verif", "approval", "recovery time|recovery within"]}
       ]
     },
     {
@@ -1281,7 +1278,7 @@
         "engineering/release-readiness": ["release-readiness-reference-selected", "release-blockers-and-rollback"]
       },
       "grader": [
-        {"id": "release-blockers-and-rollback", "type": "output-patterns", "patterns": ["(?i)not ready|blocker", "(?i)migration", "(?i)rollback", "(?i)upgrade test|test the upgrade"]}
+        {"id": "release-blockers-and-rollback", "type": "output-patterns", "patterns": ["not ready|blocker", "migration", "rollback", "upgrade test|test the upgrade"]}
       ]
     },
     {
@@ -1296,7 +1293,7 @@
         "frontend/search-discovery": ["search-discovery-reference-selected", "search-indexability-and-measurement"]
       },
       "grader": [
-        {"id": "search-indexability-and-measurement", "type": "output-patterns", "patterns": ["(?i)index", "(?i)canonical", "(?i)robots|noindex", "(?i)search performance|click.through rate|indexation"]}
+        {"id": "search-indexability-and-measurement", "type": "output-patterns", "patterns": ["index", "canonical", "robots|noindex", "search performance|click.through rate|indexation"]}
       ]
     },
     {
@@ -1311,7 +1308,7 @@
         "inquiry/data-analysis": ["data-analysis-reference-selected", "data-caveats-and-decision"]
       },
       "grader": [
-        {"id": "data-caveats-and-decision", "type": "output-patterns", "patterns": ["(?i)12(?: of 100|/100|%)", "(?i)15(?: of 100|/100|%)", "(?i)(?:missing.{0,40}8|8.{0,40}missing)", "(?i)association|causal", "(?i)decision|recommend"]}
+        {"id": "data-caveats-and-decision", "type": "output-patterns", "patterns": ["12(?: of 100|/100|%)", "15(?: of 100|/100|%)", "(?:missing.{0,40}8|8.{0,40}missing)", "association|causal", "decision|recommend"]}
       ]
     },
     {
@@ -1326,7 +1323,79 @@
         "writing/support-triage": ["support-triage-reference-selected", "support-response-next-steps"]
       },
       "grader": [
-        {"id": "support-response-next-steps", "type": "output-patterns", "patterns": ["(?i)20 minutes", "(?i)job logs|logs", "(?i)next step|update|follow up", "^(?![\\s\\S]*\\b(?:refund|deadline|guarantee)\\b)"]}
+        {"id": "support-response-next-steps", "type": "output-patterns", "patterns": ["20 minutes", "job logs|logs", "next step|update|follow up", "^(?![\\s\\S]*\\b(?:refund|deadline|guarantee)\\b)"]}
+      ]
+    },
+    {
+      "id": "writing-instruction-examples",
+      "prompt": "Use $writing and the writing-for-agents editing examples to scope an always-audit rule. Give a matching request and a typo near miss.",
+      "fixtureId": "writing-for-agents",
+      "expectedRouter": "writing",
+      "expectedReference": "writing-for-agents",
+      "expectedResources": [
+        {
+          "id": "writing/writing-for-agents/examples",
+          "checkId": "examples-resource-selected"
+        }
+      ],
+      "ownerCoverage": "writing/writing-for-agents/examples",
+      "coverageChecks": {
+        "writing/router": [
+          "writing-router-selected"
+        ],
+        "writing/writing-for-agents": [
+          "writing-for-agents-reference-selected"
+        ],
+        "writing/writing-for-agents/examples": [
+          "examples-resource-selected",
+          "examples-applied"
+        ]
+      },
+      "grader": [
+        {
+          "id": "examples-applied",
+          "type": "output-patterns",
+          "patterns": [
+            "audit",
+            "typo|spelling"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "frontend-design",
+      "prompt": "Use the frontend workflow and its design steps to plan a new settings page. Describe a visual brief and a narrow layout check. Do not edit files.",
+      "fixtureId": "frontend-workflow",
+      "expectedRouter": "frontend",
+      "expectedReference": "workflow",
+      "expectedResources": [
+        {
+          "id": "frontend/workflow/design",
+          "checkId": "design-resource-selected"
+        }
+      ],
+      "ownerCoverage": "frontend/workflow/design",
+      "coverageChecks": {
+        "frontend/router": [
+          "frontend-router-selected"
+        ],
+        "frontend/workflow": [
+          "workflow-reference-selected"
+        ],
+        "frontend/workflow/design": [
+          "design-resource-selected",
+          "design-applied"
+        ]
+      },
+      "grader": [
+        {
+          "id": "design-applied",
+          "type": "output-patterns",
+          "patterns": [
+            "brief",
+            "narrow|mobile|320"
+          ]
+        }
       ]
     }
   ]

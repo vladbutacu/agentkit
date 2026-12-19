@@ -6,10 +6,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const scripts = fileURLToPath(new URL("../../features/obsidian/scripts/", import.meta.url));
-
 // The authored source counts toward coverage; the generated bundle is what an installation runs.
 for (const extension of ["mts", "mjs"]) test(`installed prune and dream commands (${extension}) read the configured vault and preserve the state contract`, (t) => {
+  const scripts = fileURLToPath(new URL(extension === "mts" ? "../../features/obsidian/scripts/" : "../../dist/features/obsidian/scripts/", import.meta.url));
   const home = mkdtempSync(join(tmpdir(), "agentkit vault "));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const vault = join(home, "knowledge");

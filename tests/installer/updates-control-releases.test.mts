@@ -119,6 +119,7 @@ test("changing the policy waits for any other Agentkit change and says so", (t) 
 test("automatic updates schedule a daily job through the operating system and manual removes it", posix, (t) => {
   const kit = controlContext(t);
   const sandbox = sandboxHome(t);
+  writeFileSync(join(kit.context.repo, ".agentkit-package"), "agentkit\n");
   assert.equal(configureControlReleasePolicy(kit.context, "automatic").policy, "automatic");
   assert.ok(sandbox.serviceCalls().length > 0);
   assert.equal(getControlReleasePolicy(kit.context), "automatic");

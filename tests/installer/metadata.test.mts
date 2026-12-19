@@ -1,3 +1,4 @@
+import { autoinvoke, checkOpenAI, frontmatter } from "./skill-metadata.mts";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -12,32 +13,13 @@ const pluginManifests = [".claude-plugin/plugin.json", ".codex-plugin/plugin.jso
 const allowedSkillKeys = new Set(["name", "description", "metadata", "license", "allowed-tools", "disable-model-invocation"]);
 const allowedAgentKeys = new Set(["name", "description", "tools", "readonly"]);
 const readOnly = new Set(["Read", "Glob", "Grep"]);
-const autoinvoke = "opencode/autoinvoke: true";
-
-function frontmatter(text: string, name: string): Map<string, string> {
-  const match = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(text);
-  assert.ok(match?.[1], `Missing or unclosed frontmatter: ${name}`);
-  const fields = new Map<string, string>();
-  const lines = match[1].split("\n");
-  for (const [index, line] of lines.entries()) {
-    const field = /^([\w-]+):\s*(.*)$/.exec(line);
-    const key = field?.[1];
-    if (!key) continue;
-    const value = field[2]?.trim() ?? "";
-    if (!/^[>|][-+]?$/u.test(value)) {
-      fields.set(key, value);
-      continue;
-    }
-    const body: string[] = [];
-    for (const line of lines.slice(index + 1)) {
-      if (line && !/^\s/.test(line)) break;
-      body.push(line);
-    }
-    const indent = body.find((line) => line.trim())?.search(/\S/) ?? 0;
-    fields.set(key, body.map((line) => line.slice(indent)).join(value.startsWith(">") ? " " : "\n").trim());
-  }
-  return fields;
-}
+test("automatic invocation preserves explicit false and rejects ambiguous metadata", () => {
+  const sample = (value: string) => autoinvoke(`---\nmetadata:\n  opencode/autoinvoke: ${value}\n---`);
+  assert.equal(sample('"true"'), true);
+  assert.equal(sample("'false'"), false);
+  assert.equal(autoinvoke("---\nname: demo\n---"), undefined);
+  for (const invalid of ["true", "1", "'maybe'", ""]) assert.throws(() => sample(invalid), /portable/);
+});
 
 function skillRoots(): string[] {
   return [join(root, "skills"), join(root, "features", "obsidian")].flatMap((folder) =>
@@ -95,6 +77,7 @@ test("the Codex plugin supplies its own name and description for the desktop cat
   const plugin = readJson(join(root, ".codex-plugin/plugin.json"));
   const presentation = object(plugin.interface, "Codex plugin interface");
   assert.equal(presentation.displayName, "Agentkit");
+  assert.equal(presentation.websiteURL, "https://github.com/VladButacu/agentkit");
   assert.ok(typeof presentation.shortDescription === "string" && presentation.shortDescription.trim());
 });
 
@@ -150,13 +133,9 @@ test("skills use the same automatic invocation policy across hosts", () => {
     const name = basename(skill);
     const text = readText(join(skill, "SKILL.md"));
     const policy = join(skill, "agents", "openai.yaml");
-    if (frontmatter(text, name).get("disable-model-invocation") === "true") {
-      assert.ok(readText(policy).includes("allow_implicit_invocation: false"), name);
-      assert.ok(!text.includes(autoinvoke), name);
-    } else {
-      assert.ok(!existsSync(policy), `${name}: a model-invoked skill needs no openai.yaml`);
-      assert.ok(text.includes(autoinvoke), name);
-    }
+    const manual = frontmatter(text, name).get("disable-model-invocation") === "true";
+    checkOpenAI(existsSync(policy) ? readText(policy) : undefined, name, manual);
+    assert.equal(autoinvoke(text), manual ? undefined : true, name);
   }
 });
 
@@ -182,4 +161,12 @@ test("the plugin schema and the installer accept the same plugin fields", () => 
   const schema = readJson(join(root, "hooks", "runtime", "plugins", "manifest.schema.json"));
   const plugin = object(object(schema.$defs, "$defs").plugin, "$defs.plugin");
   assert.deepEqual(new Set(Object.keys(object(plugin.properties, "$defs.plugin.properties"))), manifestFields);
+});
+
+test("Codex metadata cannot reverse the shared invocation policy", () => {
+  checkOpenAI(undefined, "audit", false);
+  assert.throws(() => checkOpenAI(undefined, "repo-ops", true));
+  assert.throws(() => checkOpenAI("policy:\n  allow_implicit_invocation: true", "repo-ops", true));
+  assert.throws(() => checkOpenAI("policy:\n  allow_implicit_invocation: false", "audit", false));
+  assert.throws(() => checkOpenAI("interface:\n  display_name: false", "audit", false));
 });

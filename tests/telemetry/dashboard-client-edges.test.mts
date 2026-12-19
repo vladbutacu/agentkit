@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { startDashboardClient } from "../../hooks/telemetry/dashboard-client.js";
+const { startDashboardClient } = await import(new URL("../../dist/hooks/telemetry/dashboard-client.js", import.meta.url).href) as typeof import("../../hooks/telemetry/dashboard-client.js");
 import { FakeDocument, FakeNode } from "./fake-dom.mts";
 
 const token = "a".repeat(64);
-const noHosts = { claude: 0, codex: 0, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
+const noHosts = { claude: 0, codex: 0, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body }) as Response;
 
@@ -136,12 +136,13 @@ test("sessions open, show every kind of event, and report failures plainly", asy
       { at: 4, kind: "subagent", phase: "end", name: "helper" },
       { at: 5, kind: "skill", name: "design", origin: "agent", outcome: "success" },
       { at: 6, kind: "command", name: "other" },
+      { at: 7, kind: "session", name: "last-user-activity" },
     ], page: 0, pageSize: 100, hasOlder: false, hasNewer: false,
   });
   await node("event-previous").fire("click");
   await settle();
   const labels = node("event-list").children.map((event) => event.children[0]!.children[0]!.textContent);
-  assert.deepEqual(labels, ["Session ended", "Other tool", "Other tool", "Subagent stop · helper", "Skill use · design", "Command"]);
+  assert.deepEqual(labels, ["Session ended", "Other tool", "Other tool", "Subagent stop · helper", "Skill use · design", "Command", "Last user activity"]);
   const details = node("event-list").children[4]!.children[0]!.children[1]!.textContent;
   assert.equal(details, "Agent-selected · Completed");
 
@@ -175,12 +176,13 @@ test("the filters follow the data: agent selections, vanished clients and the pe
 
   // The chosen client stops reporting: the list is rebuilt and the view reloads without it.
   node("host").value = "codex";
-  current = overview({ availableClients: ["claude"], counts: { sessions: 1, skills: 3, commands: 3, subagents: 4 } });
+  current = overview({ partialHistory: true, availableClients: ["claude"], counts: { sessions: 1, skills: 3, commands: 3, subagents: 4 } });
   const before = overviews;
   timers[0]!();
   await settle();
   assert.equal(node("host").value, "");
   assert.ok(overviews - before >= 2);
+  assert.match(node("notice").textContent, /scan limit/);
 
   // A client that is still reported keeps its place when the list changes.
   node("host").value = "claude";

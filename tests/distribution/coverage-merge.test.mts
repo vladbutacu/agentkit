@@ -125,6 +125,15 @@ test("portable names keep only counted files under the repository", (t) => {
   const root = tempRoot(t);
   const url = (path: string) => pathToFileURL(join(root, path)).href;
   assert.equal(repositoryPath(url("src/a.mts"), root), "src/a.mts");
+  assert.equal(repositoryPath(url("dist/hooks/runtime/install.mjs"), root), undefined);
+  const asset = "hooks/telemetry/page.js";
+  for (const dir of [root, join(root, "dist")]) {
+    mkdirSync(join(dir, "hooks/telemetry"), { recursive: true });
+    writeFileSync(join(dir, asset), "same");
+  }
+  assert.equal(repositoryPath(url("dist/" + asset), root), asset);
+  writeFileSync(join(root, "dist", asset), "different");
+  assert.equal(repositoryPath(url("dist/" + asset), root), undefined);
   assert.equal(repositoryPath(url("tests/a.test.mts"), root), undefined);
   assert.equal(repositoryPath(url("node_modules/x/index.js"), root), undefined);
   assert.equal(repositoryPath(url(".typescript-build/src/a.mjs"), root), undefined);

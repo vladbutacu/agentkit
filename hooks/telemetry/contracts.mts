@@ -1,5 +1,5 @@
 export const skillNames = ["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "repo-ops", "vault", "writing"] as const;
-export const hosts = ["claude", "codex", "cursor", "kiro", "pi", "opencode", "kilo", "vibe", "freehand"] as const;
+export const hosts = ["claude", "codex", "cursor", "kiro", "crew", "pi", "opencode", "kilo", "vibe", "freehand"] as const;
 export const kinds = ["session", "turn", "skill", "skill-access", "command", "tool", "subagent", "reference-read", "subagent-reference", "plugin-version"] as const;
 export const phases = ["start", "end"] as const;
 export const outcomes = ["success", "failure"] as const;
@@ -34,6 +34,7 @@ export type SessionSummary = { calls: number; reads: number; tools: number; revi
 export type ActivityBucket = { at: number; count: number; sessions: number; invokingSessions: number; calls: number; reads: number; hostSessions: Record<Host, number>; routeStarts: number; routed: number };
 
 export type OverviewResponse = {
+  partialHistory?: boolean;
   availableClients: Host[];
   sessionHosts: Record<Host, number>;
   routing: { skill: string; invocations: number; followed: number }[];
@@ -110,6 +111,7 @@ export function isOverviewResponse(value: unknown): value is OverviewResponse {
   if (!object(value)) return false;
   const counts = value.counts;
   const performance = value.performance;
+  if (value.partialHistory !== undefined && typeof value.partialHistory !== "boolean") return false;
   if (!Array.isArray(value.availableClients) || !value.availableClients.every(isTelemetryHost)) return false;
   if (!object(value.sessionHosts) || !Object.values(value.sessionHosts).every(n => safeInteger(n))) return false;
   if (!Array.isArray(value.routing) || !value.routing.every(row => object(row) && typeof row.skill === "string" &&

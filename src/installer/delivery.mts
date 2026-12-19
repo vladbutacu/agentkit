@@ -1,8 +1,8 @@
-import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { agentkitMarketplaceOwnership, enabledNativePlugins, reconcileNativePlugin } from "./dependencies.mts";
-import { readJson, resolved, type InstallerFiles } from "./files.mts";
-import { gitOrigin, run } from "./installer-commands.mts";
+import { readJson, type InstallerFiles } from "./files.mts";
+import { run } from "./installer-commands.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { executable } from "../../hooks/runtime/process.mts";
 import { sharedReaders, type InstallPaths, type Tool } from "./paths.mts";
@@ -56,8 +56,7 @@ export function legacySharedSkills(paths: InstallPaths): string {
 }
 
 function packageSource(path: string): string | undefined {
-  const origin = lstatSync(join(path, ".git"), { throwIfNoEntry: false }) ? gitOrigin(path) : undefined;
-  return origin ?? (existsSync(join(path, ".agentkit-package")) ? path : undefined);
+  return existsSync(join(path, ".agentkit-package")) ? path : undefined;
 }
 
 function removeNative(writer: InstallerFiles, paths: InstallPaths, tool: Tool, repository?: string): boolean {

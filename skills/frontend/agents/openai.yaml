@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frontend development"
+  short_description: "Build and review accessible interfaces"
+  default_prompt: "Use $frontend to review this interface for accessibility and layout problems."

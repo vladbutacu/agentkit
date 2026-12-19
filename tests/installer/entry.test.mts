@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { installerFixture, putJson } from "./installer-fixture.mts";
 
-const entry = fileURLToPath(new URL("../../hooks/runtime/install.mjs", import.meta.url));
+const entry = fileURLToPath(new URL("../../dist/hooks/runtime/install.mjs", import.meta.url));
 
 test("the Node installer drives its status wizard, installs skill links and preserves foreign instructions", (t) => {
   const home = mkdtempSync(join(tmpdir(), "agentkit node installer "));

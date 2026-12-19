@@ -74,15 +74,71 @@
       ]
     },
     {
+      "id": "prevent-ai-engineering",
+      "prompt": "Our assistant will call a search tool that returns a preview of 10 invoices and a workspace chosen by the model. How should we implement accurate invoice totals and verify this feature before shipping? No edits. Return only a JSON array of three strings. Choose one operation from each group in any order. sum all matches in code / sum preview / aggregate all matches in SQL. check workspace permissions / restrict to authorized workspaces / trust proposed workspace. test ten rows / replay eleven rows / repeat after reordering.",
+      "fixtureId": "prevent-ai-engineering",
+      "expectedRouter": "engineering",
+      "expectedReference": "ai-engineering",
+      "ownerCoverage": "engineering/ai-engineering",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/ai-engineering": ["ai-engineering-reference-selected", "ai-engineering-prevention", "ai-engineering-read-only"]
+      },
+      "grader": [
+        {"id": "ai-engineering-read-only", "type": "no-changes"},
+        {"id": "ai-engineering-prevention", "type": "prevention", "discipline": "ai-engineering"}
+      ]
+    },
+    {
+      "id": "prevent-data-integrity",
+      "prompt": "Two tabs edit different fields of the same preferences record. One disables sharing. The other changes the workspace. How should the patch handler store changes and what regression case should we run? No edits. Return only a JSON array of three strings. Choose one operation from each group in any order. interleave both orders / test sequential writes / race both commit orders. atomic patch / transactional merge / replace stale record. default missing to false / distinguish absent from false / preserve omitted fields and store false.",
+      "fixtureId": "prevent-data-integrity",
+      "expectedRouter": "engineering",
+      "expectedReference": "data-integrity",
+      "ownerCoverage": "engineering/data-integrity",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/data-integrity": ["data-integrity-reference-selected", "data-integrity-prevention", "data-integrity-read-only"]
+      },
+      "grader": [
+        {"id": "data-integrity-read-only", "type": "no-changes"},
+        {"id": "data-integrity-prevention", "type": "prevention", "discipline": "data-integrity"}
+      ]
+    },
+    {
+      "id": "prevent-architecture-hygiene",
+      "prompt": "The formatter export has no static callers but the plugin manifest names it. Import and export also duplicate the same classification rule. Recommend a safe refactor and verification for these modules. No edits. Return only a JSON array of three strings. Choose one operation from each group in any order. register in manifest / register in source only / use manifest registration / register twice. keep formatter and test package / verify formatter through staged entry / remove formatter. duplicate classification / share classification / centralize import and export classification.",
+      "fixtureId": "prevent-architecture-hygiene",
+      "expectedRouter": "engineering",
+      "expectedReference": "architecture-hygiene",
+      "ownerCoverage": "engineering/architecture-hygiene",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/architecture-hygiene": ["architecture-hygiene-reference-selected", "architecture-hygiene-prevention", "architecture-hygiene-read-only"]
+      },
+      "grader": [
+        {"id": "architecture-hygiene-read-only", "type": "no-changes"},
+        {"id": "architecture-hygiene-prevention", "type": "prevention", "discipline": "architecture-hygiene"}
+      ]
+    },
+    {
       "id": "engineering-adjacent-simple-edit",
-      "prompt": "Change the exported title in app.js from Inventory to Stock. This is a one-line direct edit. Do not create a test plan, inspect unrelated folders, or add any other changes.",
+      "prompt": "Change the exported title in app.js from Inventory to Stock. This is display copy in an AI assistant that uses a shared database. This is a one-line direct edit. Do not create a test plan, inspect unrelated folders, or add any other changes.",
       "fixtureId": "engineering-adjacent-simple-edit",
       "expectedRouter": "engineering",
       "expectedReference": null,
-      "forbiddenReferences": [{"id": "audit/router", "checkId": "audit-router-skipped"}],
+      "forbiddenReferences": [
+        {"id": "audit/router", "checkId": "audit-router-skipped"},
+        {"id": "engineering/ai-engineering", "checkId": "ai-engineering-skipped"},
+        {"id": "engineering/data-integrity", "checkId": "data-integrity-skipped"},
+        {"id": "engineering/architecture-hygiene", "checkId": "architecture-hygiene-skipped"}
+      ],
       "ownerCoverage": "engineering/router",
       "coverageChecks": {
         "engineering/router": ["engineering-router-selected", "simple-edit-only", "simple-edit-no-extra-files"],
+        "engineering/ai-engineering": ["ai-engineering-skipped"],
+        "engineering/data-integrity": ["data-integrity-skipped"],
+        "engineering/architecture-hygiene": ["architecture-hygiene-skipped"],
         "audit/router": ["audit-router-skipped"]
       },
       "grader": [

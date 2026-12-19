@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { proseInstruction } from "../../hooks/runtime/prose-instruction.mts";
-import { filterHookGroups, InstallerFiles, isLink, present, readText, resolved, type JsonObject } from "./files.mts";
+import { filterHookGroups, InstallerFiles, isLink, present, readText, type JsonObject } from "./files.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { block, foreignInstructions, stripInstructions, syncInstructions } from "./instructions.mts";
 import type { InstallPaths, Tool } from "./paths.mts";
@@ -62,17 +62,10 @@ function updateCommand(hook: unknown, paths: InstallPaths): boolean {
   return args[0] === join(paths.repo, "scripts", "install.py") && args[1] === "--check-update";
 }
 
-export function syncUpdateHook(settings: JsonObject, paths: InstallPaths, enabled: boolean): void {
-  if (settings.hooks === undefined && !enabled) return;
+export function removeUpdateHook(settings: JsonObject, paths: InstallPaths): void {
+  if (settings.hooks === undefined) return;
   const hooks = ensureChildObject(settings, "hooks");
   const groups = filterHookGroups(childList(hooks.SessionStart, "SessionStart"), (hook) => updateCommand(hook, paths));
-  if (enabled) groups.push({
-    matcher: "startup",
-    hooks: [{
-      type: "command", command: process.execPath,
-      args: [join(paths.repo, "hooks", "runtime", "release.mjs"), paths.repo, join(paths.state, "update-check.json")],
-    }],
-  });
   if (groups.length) hooks.SessionStart = groups;
   else delete hooks.SessionStart;
   if (!Object.keys(hooks).length) delete settings.hooks;

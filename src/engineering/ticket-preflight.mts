@@ -1,8 +1,9 @@
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { ExecutionRecord } from "./ticket-execution-record.mts";
+import { ExecutionRecord, evidenceDigest } from "./ticket-execution-record.mts";
 import { errorText } from "../../hooks/runtime/value.mts";
-import { fingerprint, readTickets } from "./ticket-execution-tickets.mts";
+import { parseFlatJson } from "./ticket-schema.mts";
+import { fingerprint, ticketScope } from "./ticket-execution-tickets.mts";
 import { runCommand } from "./ticket-execution-command.mts";
 
 type Receipt = {
@@ -18,11 +19,11 @@ type Receipt = {
 
 type Snapshot = Omit<Receipt, "version" | "repository" | "repository_identity">;
 type Approval = { design: string; tickets: string };
-type PreflightInput = { snapshot: Snapshot; approval: Approval };
+type PreflightInput = { snapshot: Snapshot; approval: Approval; ids: string[] };
 
 const RECEIPT = ".preflight.json";
 const isReceipt = (value: unknown): value is Receipt => typeof value === "object" && value !== null &&
-  !Array.isArray(value) && (value as Receipt).version === 1 &&
+  !Array.isArray(value) && Object.keys(value).length === 8 && (value as Receipt).version === 1 &&
   ["feature", "repository", "repository_identity", "design_fingerprint", "plan_fingerprint", "ticket_directory", "ticket_fingerprint"]
     .every((key) => typeof (value as Record<string, unknown>)[key] === "string");
 
@@ -30,25 +31,6 @@ function inside(root: string, path: string): string | undefined {
   const relativePath = relative(root, path);
   if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) return undefined;
   return relativePath.split(sep).join("/");
-}
-
-function ticketScope(directory: string): string {
-  const { tickets, problems } = readTickets(directory);
-  if (problems.length) throw new Error(`ticket graph is invalid: ${problems.join("; ")}`);
-  for (const ticket of tickets) {
-    if (!lstatSync(resolve(directory, ticket.file)).isFile()) {
-      throw new Error(`${ticket.file}: ticket must be a regular file`);
-    }
-  }
-  const scope = tickets.map((ticket) => {
-    // The body already stops before a **Done:** block.
-    const approvedText = ticket.body.split("\n")
-      .filter((line) => !/^\*\*Status:\*\*/.test(line))
-      .map((line) => line.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\]/, "$1[ ]"))
-      .join("\n");
-    return { file: ticket.file, text: approvedText };
-  });
-  return fingerprint(JSON.stringify(scope));
 }
 
 function regularText(path: string, label: string): string {
@@ -94,15 +76,16 @@ function snapshot(repository: string, featureArgument: string): PreflightInput {
   if (!inside(featurePath, ticketPath) || !statSync(ticketPath).isDirectory()) {
     throw new Error("ticket directory must resolve inside the feature folder");
   }
-  const ticketFingerprint = ticketScope(ticketPath);
+  const { hash, ids } = ticketScope(ticketPath);
   return {
+    ids,
     approval: approvals,
     snapshot: {
       feature,
       design_fingerprint: fingerprint(design),
       plan_fingerprint: fingerprint(plan),
       ticket_directory: ticketDirectories[0]!,
-      ticket_fingerprint: ticketFingerprint,
+      ticket_fingerprint: hash,
     },
   };
 }
@@ -117,7 +100,7 @@ function readReceipt(path: string): Receipt | undefined {
   }
   let value: unknown;
   try {
-    value = JSON.parse(readFileSync(path, "utf8"));
+    value = parseFlatJson(readFileSync(path, "utf8"));
   } catch (error) {
     throw new Error(`preflight receipt is unreadable: ${errorText(error)}`);
   }
@@ -136,13 +119,18 @@ function compareReceipt(previous: Receipt, current: Snapshot): void {
 export type PreflightMode = "capture" | "verify";
 
 export function runFeaturePreflight(featureArgument: string, mode: PreflightMode = "verify", cwd = process.cwd()): { feature: string; created: boolean } {
+  const { feature, created } = preflight(featureArgument, mode, cwd);
+  return { feature, created };
+}
+
+function preflight(featureArgument: string, mode: PreflightMode, cwd: string) {
   const rootResult = runCommand(["git", "rev-parse", "--show-toplevel"], { cwd });
   if (rootResult.exitCode !== 0) throw new Error(`cannot find the current Git checkout: ${rootResult.stderr.trim()}`);
   const repository = realpathSync(rootResult.stdout.trim());
   const commonResult = runCommand(["git", "rev-parse", "--git-common-dir"], { cwd: repository });
   if (commonResult.exitCode !== 0) throw new Error(`cannot identify the current Git repository: ${commonResult.stderr.trim()}`);
   const repositoryIdentity = realpathSync(resolve(repository, commonResult.stdout.trim()));
-  const { snapshot: current, approval: approvals } = snapshot(repository, featureArgument);
+  const { snapshot: current, approval: approvals, ids } = snapshot(repository, featureArgument);
   const featurePath = resolve(repository, current.feature);
   const receiptPath = resolve(featurePath, RECEIPT);
   const receipt: Receipt = { version: 1, ...current, repository, repository_identity: repositoryIdentity };
@@ -172,16 +160,26 @@ export function runFeaturePreflight(featureArgument: string, mode: PreflightMode
     if (approvals.tickets !== "approved") throw new Error("status.md must record **Ticket approval:** approved");
     return false;
   });
-  return { feature: current.feature, created };
+  return { feature: current.feature, created, receipt, ids };
 }
 
 export function main(args: string[]): number {
-  if (args[0] !== "preflight" || (args.length !== 2 && args.length !== 3) ||
-      (args.length === 3 && args[2] !== "--snapshot")) {
+  const evidence = args[0] === "evidence" && args.length >= 6;
+  if (!evidence && (args[0] !== "preflight" || (args.length !== 2 && args.length !== 3) ||
+      (args.length === 3 && args[2] !== "--snapshot"))) {
     console.error("usage: ticket-execution.mjs preflight <feature-folder> [--snapshot]");
     return 2;
   }
   try {
+    if (evidence) {
+      const { receipt, ids } = preflight(args[1]!, "verify", process.cwd());
+      const id = args[2]!;
+      if (!ids.includes(id)) throw new Error(`unknown ticket ${id}`);
+      const digest = evidenceDigest(receipt.repository, JSON.stringify(receipt), id, args[4]!, args.slice(5));
+      if (args[3] !== "record" && args[3] !== digest) throw new Error("evidence missing or changed, recheck the ticket");
+      console.log(digest);
+      return 0;
+    }
     const snapshot = args[2] === "--snapshot";
     const result = runFeaturePreflight(args[1]!, snapshot ? "capture" : "verify");
     if (snapshot) console.log(`Feature preflight snapshot ${result.created ? "captured" : "matches"}: ${result.feature}`);

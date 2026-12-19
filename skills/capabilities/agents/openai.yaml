@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project capabilities"
+  short_description: "Find and reuse tested project automation"
+  default_prompt: "Use $capabilities to find existing automation for this task."

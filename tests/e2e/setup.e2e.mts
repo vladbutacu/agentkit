@@ -12,7 +12,7 @@ const test = base.extend<{ control: ControlApp }>({
   },
 });
 
-const repoFile = (path: string) => new URL(`../../${path}`, import.meta.url);
+const repoFile = (path: string) => new URL(`../../dist/${path}`, import.meta.url);
 
 /** Swaps the harness's inert installer for the real one, so Apply changes the fake home. */
 function useRealInstaller(control: ControlApp): void {

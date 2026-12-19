@@ -111,3 +111,54 @@ test("text output shortens a long match to 120 characters", () => {
   assert.ok(line);
   assert.match(line, /\.\.\.'$/);
 });
+
+test("only a same-line HTML directive in prose suppresses a finding", () => {
+  const findings = evaluate([
+    "Leverage `<!-- unslop: allow banned-word -->`.",
+    "Leverage unslop: allow banned-word.",
+    "Leverage. <!-- unslop: allow banned-word -->",
+    "Leverage.",
+  ].join("\n"));
+  assert.deepEqual(findings.filter(f => f.rule === "banned-word").map(f => f.line), [1, 2, 4]);
+});
+
+test("respects fence length, delimiter, inline backtick runs and visible link text", () => {
+  const findings = evaluate([
+    "````md", "~~~", "leverage", "```", "leverage", "````example", "leverage", "`````",
+    "🚀 ``a `leverage` b leverage`` [leverage](https://example.org/leverage)",
+    "~~~js", "leverage", "~~~", "Leverage.",
+  ].join("\n"));
+  assert.deepEqual(findings.filter(f => f.rule === "banned-word").map(f => [f.line, f.column]), [[9, 32], [13, 1]]);
+});
+
+test("distinguishes stock phrases and vague sourcing from precise technical language", () => {
+  for (const text of ["A test harness uses structural typing.", "The change was more than justified.",
+    "Latency fell from 50 ms to 20 ms.", "Don't assume it's broken.", "The 2025 survey reports 12 failures."]) {
+    assert.deepEqual(evaluate(text), [], text);
+  }
+  for (const text of ["Research shows that latency matters.", "Studies suggest retries help.", "Some argue retries help."]) {
+    assert.ok(evaluate(text).some(f => f.rule === "vague-attribution"), text);
+  }
+  assert.equal(evaluate("It’s worth mentioning why.").find(f => f.rule === "banned-phrase")?.match, "It’s worth mentioning");
+});
+
+test("keeps cadence within prose and reports the actual closing sentence", () => {
+  for (const text of ["## Setup\n- Run tests.\n- Read logs.", "One.\n\nTwo.\n\nThree.", "1. Run tests.\n2. Read logs.\n3. Stop."]) {
+    assert.ok(!evaluate(text).some(f => f.rule === "fragment-triplet"), text);
+  }
+  const closing = evaluate("We checked the queue. It stopped.\n\nWe tried again. It worked.").find(f => f.rule === "drumbeat-closers");
+  assert.deepEqual([closing?.line, closing?.column], [1, 23]);
+});
+
+test("soft wraps preserve sentences and repeated openings count across paragraphs", () => {
+  const wrapped = evaluate("We checked the queue\nand stopped. It worked.");
+  assert.ok(!wrapped.some(f => f.rule === "fragment-triplet"));
+  const paragraphs = evaluate("We need apples.\n\nWe need pears.\n\nWe need oranges.");
+  assert.equal(paragraphs.find(f => f.rule === "repeated-opener")?.match, "we need");
+  const list = evaluate("- Additionally, the queue failed.");
+  assert.ok(list.some(f => f.rule === "mechanical-transition"));
+});
+
+test("ignores punctuation-only paragraphs when comparing closers", () => {
+  assert.deepEqual(evaluate("Hello.\n\n."), []);
+});

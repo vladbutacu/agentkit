@@ -11,6 +11,21 @@ export interface ComparableTrial {
   checks?: { category?: string; required?: boolean; outcome: CheckOutcome }[];
 }
 
+function effort(metadata: TrialMetadata = {}) {
+  const metric = (key: string) => {
+    const value = metadata[key];
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  };
+  return {
+    startMode: metadata.startMode === 'cold' || metadata.startMode === 'warm' ? metadata.startMode : null,
+    contextWords: metric('contextWords'), totalTokens: metric('totalTokens'),
+    commandOutputWords: metric('commandOutputWords'), repeatLoads: metric('repeatLoads'),
+    firstUsefulActionMs: metric('firstUsefulActionMs'), latencyMs: metric('latencyMs'),
+    userInterruptions: metric('userInterruptions'), toolCalls: metric('toolCalls'),
+    testDurationMs: metric('testDurationMs'), delegations: metric('delegations'),
+  };
+}
+
 function passValue(trial: ComparableTrial) {
   if (trial.error) return null;
   const checks = trial.checks?.filter((check) => check.required !== false && check.category !== 'selection') ?? [];
@@ -21,7 +36,7 @@ function passValue(trial: ComparableTrial) {
   }
   return trial.outcome === 'pass' ? 1 : trial.outcome === 'behavior-failure' ? 0 : null;
 }
-const matchedFields = ['host', 'repeat', 'caseHash', 'fixtureHash', 'graderHash', 'instructionHash', 'adapterHash', 'model', 'reasoning', 'hostVersion'];
+const matchedFields = ['host', 'repeat', 'caseHash', 'fixtureHash', 'graderHash', 'instructionHash', 'adapterHash', 'model', 'reasoning', 'hostVersion', 'siblingHash', 'startMode'];
 
 export function comparisonPlan(cases: string[] | undefined, hosts: string[] | undefined, repeats: number, variants = ['installed', 'absent']) {
   if (!Array.isArray(cases) || !Array.isArray(hosts) || !Array.isArray(variants) || variants.length !== 2 ||
@@ -66,25 +81,35 @@ export function compareTrials(trials: ComparableTrial[], variants = ['installed'
   const incomplete = [];
   for (const group of groups.values()) {
     const side = (variant: string) => group.variants.get(variant) ?? [];
-    const missing = variants.find((variant) => side(variant).length !== 1);
+    const duplicate = variants.find(variant => side(variant).length > 1);
+    const missing = variants.find(variant => !side(variant).length);
     const nonScorable = variants.find((variant) => side(variant).length === 1 && passValue(side(variant)[0]!) === null);
-    const mismatch = !missing && !nonScorable ? matchedFields.filter((field) => {
+    const mismatch = !duplicate && !missing && !nonScorable ? matchedFields.filter((field) => {
       const [left, right] = variants.map((variant) => {
         const trial = side(variant)[0]!;
         return field === 'host' ? identity(trial).host : field === 'repeat' ? identity(trial).repeat : trial.metadata?.[field];
       });
+      if (field === 'siblingHash' && left === undefined && right === undefined) {
+        return variants.includes('baseline') && variants.includes('candidate');
+      }
+      if (field === 'startMode') {
+        if (left === undefined && right === undefined) return false;
+        return left !== right || (left !== 'cold' && left !== 'warm');
+      }
       const invalidIdentity = field === 'host' && [left, right].includes('unknown') ||
         field === 'repeat' && [left, right].some((value) => typeof value !== 'number' || !Number.isInteger(value) || value < 1);
-      return invalidIdentity || left === undefined || right === undefined || left !== right;
+      return invalidIdentity || left !== right || (field !== 'repeat' &&
+        (typeof left !== 'string' || !left.trim() || ['unknown', 'unavailable'].includes(left)));
     }) : [];
-    if (missing || nonScorable || mismatch.length) {
+    if (duplicate || missing || nonScorable || mismatch.length) {
       const issueVariant = missing ?? nonScorable;
       const issueTrial = issueVariant ? side(issueVariant)[0] : null;
       incomplete.push({
         pairId: group.pairId, caseId: group.caseId, host: group.host, repeat: group.repeat,
-        missingVariant: missing ? issueVariant : null,
+        missingVariant: missing ?? null,
+        ...(duplicate ? { duplicateVariant: duplicate } : {}),
         ...(mismatch.length ? { mismatchedFields: mismatch } : {}),
-        cause: mismatch.length ? 'unmatched-inputs' : missing
+        cause: duplicate ? 'duplicate-variant' : mismatch.length ? 'unmatched-inputs' : missing
           ? variants.flatMap((variant) => side(variant)).find(({ error }) => error)?.error?.cause ?? 'not-run'
           : issueTrial?.error?.cause ?? issueTrial?.outcome ?? 'unmatched-inputs',
       });
@@ -96,9 +121,11 @@ export function compareTrials(trials: ComparableTrial[], variants = ['installed'
       status: 'complete', variants: Object.fromEntries(variants.map((variant) => [variant, side(variant)[0]!.outcome])),
       behavior: Object.fromEntries(variants.map((variant) => [variant, passValue(side(variant)[0]!) ? 'pass' : 'fail'])),
       delta: passValue(left!)! - passValue(right!)!,
+      effort: Object.fromEntries(variants.map(variant => [variant, effort(side(variant)[0]!.metadata)])),
       routing: Object.fromEntries(variants.map((variant) => [variant,
         side(variant)[0]!.metadata?.selectionEvidence?.router ?? 'unknown'])),
     });
   }
-  return { schemaVersion: 1, variants, pairs, incomplete };
+  return { schemaVersion: 1, variants, pairs, incomplete,
+    estimates: { commandOutputWords: 'Visible command output only', repeatLoads: 'Repeated identical read commands and output' } };
 }

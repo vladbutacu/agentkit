@@ -225,3 +225,40 @@ test("the command line prints what it did and what blocked it", (t) => {
   assert.match(errors[0] ?? "", /^Feature preflight blocked: .*Ticket approval:\*\* approved/);
   assert.equal(errors.filter((line) => line.startsWith("usage: ticket-execution.mjs preflight")).length, 5);
 });
+
+test("both preflight paths bind a sparse graph and reject ambiguous receipts", (t) => {
+  const { folder, issues, run, approve } = fixture(t);
+  const late = join(issues, "100-late.md");
+  const extra = join(issues, "104-extra.md");
+  const approved = ticket("100", "01", "**Integrate after:** 103\n**Priority:** P1\n");
+  writeFileSync(late, approved);
+  writeFileSync(join(issues, "103-next.md"), ticket("103"));
+  assert.equal(run("capture").created, true);
+  approve();
+  writeFileSync(late, approved.replace("Draft", "Complete").replace("[ ]", "[x]") + "\n**Done:** Accepted.\n");
+  assert.equal(run().created, false);
+  function blocked() {
+    for (const mode of ["capture", "verify"] as const) assert.throws(() => run(mode), /scope changed|graph is invalid/);
+  }
+  for (const changed of [approved.replace("01", NONE), approved.replace("P1", "P0"), approved.replace("It works", "It fails"),
+    approved.replace("**Integrate after:** 103\n", ""), approved + "**Status:** Draft\n",
+    approved + "\n**Done:** Accepted.\n- [ ] Added scope\n", approved + "\n**Done:** Accepted.\n**Blocked by:** 103\n"]) {
+    writeFileSync(late, changed);
+    blocked();
+  }
+  rmSync(late);
+  blocked();
+  writeFileSync(late, approved);
+  writeFileSync(extra, ticket("104"));
+  blocked();
+  rmSync(extra);
+  renameSync(late, join(issues, "100-renamed.md"));
+  blocked();
+  renameSync(join(issues, "100-renamed.md"), late);
+  const receipt = join(folder, ".preflight.json");
+  const original = readFileSync(receipt, "utf8");
+  for (const field of ['"version":2,', '"unknown":1,']) {
+    writeFileSync(receipt, original.replace("{", "{" + field));
+    assert.throws(() => run(), /receipt/);
+  }
+});

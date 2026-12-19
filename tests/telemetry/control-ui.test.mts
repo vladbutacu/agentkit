@@ -115,7 +115,7 @@ test("every telemetry host has a name, a chart colour, a report line and a logo"
     assert.match(client, new RegExp(`${host}: "`), `dashboard-client names ${host}`);
     assert.match(insights, new RegExp(`${host}: "`), `skill-insights names ${host}`);
     assert.match(coverage, new RegExp(`<dt class="t-item">${toolLabel(host === "kiro" ? "kiro" : host)}</dt>`), `What each host reports covers ${host}`);
-    assert.match(css, new RegExp(`\\.${host}\\{--c:var\\(--c\\d\\)\\}`), `${host} has a chart colour`);
+    assert.match(css, new RegExp(`\\.${host}\\{--c:var\\(--c\\d+\\)\\}`), `${host} has a chart colour`);
   }
   for (const tool of [...hosts, "kiro-cli", "kiro-ide", "freehand", "vibe", "crew"]) {
     images.length = 0;

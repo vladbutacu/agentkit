@@ -1,6 +1,9 @@
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cleanupAfterFailure, errorText } from "../../hooks/runtime/value.mts";
+import { pathToFileURL } from "node:url";
+import { buildRuntime } from "./runtime-artifacts.mts";
+import { generatedRuntimeFiles } from "./runtime-inventory.mts";
 import { pluginFiles } from "./plugin-files.mts";
 import { validateRelativeRuntimeImports } from "./runtime-dependencies.mts";
 
@@ -21,13 +24,12 @@ uninstall:
 \tnode hooks/runtime/install.mjs --uninstall
 `;
 
-function stagePlugin(destination: string) {
-  const root = realpathSync(".");
+export async function stagePlugin(destination: string, root: string, compiledRoot?: URL) {
   if (lstatSync(destination, { throwIfNoEntry: false })) {
     throw new Error(`Destination already exists: ${destination}`);
   }
 
-  const files = pluginFiles.map((name) => {
+  const files = pluginFiles.filter(name => !compiledRoot || !generatedRuntimeFiles.includes(name)).map((name) => {
     const source = join(root, name);
     const stat = lstatSync(source, { throwIfNoEntry: false });
     if (!stat) {
@@ -47,6 +49,15 @@ function stagePlugin(destination: string) {
       copyFileSync(source, target);
       chmodSync(target, mode);
     }
+    if (compiledRoot) {
+      await buildRuntime({ compiledRoot, checkoutRoot: pathToFileURL(destination + "/"), write: true });
+    }
+    const codex = JSON.parse(readFileSync(join(destination, ".codex-plugin/plugin.json"), "utf8"));
+    const { name, version, description, hooks, interface: presentation, extensions } = codex;
+    writeFileSync(join(destination, "plugin.json"), JSON.stringify({
+      name, version, description,
+      extensions: { "com.openai": { ...extensions["com.openai"], hooks, interface: presentation } },
+    }, null, 2) + "\n");
     writeFileSync(join(destination, "Makefile"), makefile);
     writeFileSync(join(destination, ".agentkit-package"), "agentkit\n");
     // Pi loads the package root as a Pi package; ship only its resource declarations, not the development manifest.
@@ -61,12 +72,14 @@ function stagePlugin(destination: string) {
   }
 }
 
-try {
+if (import.meta.main) try {
   const destination = process.argv[2];
   if (!destination || process.argv.length !== 3) {
     throw new Error("Usage: npm run package -- <absent-destination>");
   }
-  stagePlugin(resolve(destination));
+  const cwd = realpathSync(".");
+  const source = cwd === realpathSync(new URL("../../", import.meta.url)) ? join(cwd, "dist") : cwd;
+  await stagePlugin(resolve(destination), source);
 } catch (error) {
   console.error(errorText(error));
   process.exitCode = 1;

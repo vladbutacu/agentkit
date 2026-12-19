@@ -15,6 +15,7 @@ const AUTHORED = [
   "src/**/*.mts",
   "hooks/**/*.mts",
   "hooks/**/*.js",
+  "hooks/opencode/server.ts",
   "features/**/*.mts",
   "skills/**/scripts/**/*.mts",
 ] as const;

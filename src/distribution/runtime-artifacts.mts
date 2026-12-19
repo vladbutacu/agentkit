@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { installerDependencyManifest } from "../installer/updates/runtime-manifest.mts";
 import { runtimeArtifacts } from "./runtime-inventory.mts";
@@ -6,7 +6,7 @@ import { runtimeArtifacts } from "./runtime-inventory.mts";
 type Options = {
   /** Where the compiled sources are. */
   compiledRoot: URL;
-  /** Where the generated runtime files belong. */
+  /** Root of the generated plugin. */
   checkoutRoot: URL;
   /** Rewrite the files instead of checking that they are current. */
   write: boolean;
@@ -28,7 +28,7 @@ export async function buildRuntime(
     if (bundle) {
       const { build } = await import("esbuild");
       const result = await build({
-        absWorkingDir: fileURLToPath(checkoutRoot),
+        absWorkingDir: fileURLToPath(new URL("../", compiledRoot)),
         entryPoints: [fileURLToPath(compiled)],
         external,
         bundle: true,
@@ -53,6 +53,7 @@ export async function buildRuntime(
     }
     contents = contents.replaceAll("\r\n", "\n");
     if (write) {
+      mkdirSync(new URL(".", runtime), { recursive: true });
       writeFileSync(runtime, contents, "utf8");
     } else if (!existsSync(runtime) ||
         readFileSync(runtime, "utf8").replaceAll("\r\n", "\n") !== contents) {
@@ -80,5 +81,5 @@ export async function buildRuntime(
 /* node:coverage ignore next 4 */
 if (import.meta.main) {
   const compiledRoot = new URL("../../", import.meta.url);
-  process.exitCode = await buildRuntime({ compiledRoot, checkoutRoot: new URL("../", compiledRoot), write: process.argv[2] === "--write" });
+  process.exitCode = await buildRuntime({ compiledRoot, checkoutRoot: new URL("../dist/", compiledRoot), write: false });
 }

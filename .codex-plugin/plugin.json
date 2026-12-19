@@ -17,6 +17,13 @@
   "hooks": "./hooks/codex-mode.json",
   "interface": {
     "displayName": "Agentkit",
-    "shortDescription": "Repository audits, engineering workflows, and coding agent hooks."
+    "websiteURL": "https://github.com/VladButacu/agentkit",
+    "shortDescription": "Repository audits, engineering workflows, and coding agent hooks.",
+    "longDescription": "Plan changes, investigate failures, audit repositories and verify fixes with reusable workflows and local tools.",
+    "defaultPrompt": [
+      "Audit this repository for maintenance risks.",
+      "Review my changes and identify missing tests.",
+      "Turn this feature request into an implementation plan."
+    ]
   }
 }

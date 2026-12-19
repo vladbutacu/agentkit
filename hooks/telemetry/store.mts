@@ -1,10 +1,14 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { closeSync, lstatSync, mkdirSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { cleanupAfterFailure, isRecord } from "../runtime/value.mjs";
+import { cleanupAfterFailure, isRecord } from "../runtime/value.mts";
 import { isSessionReview, type SessionReview, hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp, type Host, type TelemetryEvent } from "./contracts.mts";
+
+export function hash(...values: string[]): string {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
 
 type Filters = { since?: number; until?: number; host?: Host; session?: string; kind?: TelemetryEvent["kind"]; descending?: boolean };
 type EventRow = Pick<TelemetryEvent, "at" | "host" | "session" | "kind"> & {
@@ -320,6 +324,18 @@ export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): 
 
 export function readEvents(filters: Filters = {}, stateDirectory?: string): TelemetryEvent[] {
   return [...iterateEvents(filters, stateDirectory)];
+}
+
+export function recordedSessions(host: Host, ids: string[], cutoff: number, directory?: string) {
+  const result = new Set<string>();
+  if (!ids.length) return result;
+  using db = openExistingStore(directory);
+  if (!db) return result;
+  const rows = db.prepare(`SELECT value FROM json_each(?) AS candidates WHERE EXISTS (
+    SELECT 1 FROM events WHERE session = candidates.value AND host = ? AND kind = 'session' AND at >= ?
+  )`).iterate(JSON.stringify(ids), host, cutoff);
+  for (const row of rows) result.add(String(row.value));
+  return result;
 }
 
 export function readClients(stateDirectory?: string): Host[] {

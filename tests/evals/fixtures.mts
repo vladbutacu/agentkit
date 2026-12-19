@@ -1,8 +1,10 @@
+import { readiness, readTicketMarkdown, validateTickets } from '../../src/engineering/ticket-schema.mts';
+import { lifecycleFiles } from './lifecycle.mts';
 import type { CaseManifest, EvalCase, HandoffState } from './contracts.mts';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-import { approvedAssets, approvedRecord, resumeRecord } from './scorer.mts';
+import { approvedAssets, approvedRecord, resumeRecord, validateGraders } from './scorer.mts';
 import designCases from './cases/design/cases.json' with { type: 'json' };
 import designCoverageCases from './cases/design/coverage-cases.json' with { type: 'json' };
 import auditCases from './cases/audit/cases.json' with { type: 'json' };
@@ -44,9 +46,9 @@ The first deliverable adds the export endpoint and queue contract. The second ad
 const handoffStatus = '# Inventory CSV export\n\nThe design is approved. Draft tickets and wait for approval of the ticket breakdown before dispatching or implementing work.\n';
 
 const blockedTickets = {
-  'INV-00.md': '# INV-00: Provision the export queue\n\nStatus: blocked\nDepends on: none\n\nAcceptance criteria:\n- Provision the export queue in the deployment environment.\n',
-  'INV-01.md': '# INV-01: Add the export endpoint\n\nStatus: ready\nDepends on: INV-00\n\nAcceptance criteria:\n- Accept a site and optional stock status.\n- Reject clerks and enqueue authorized manager requests.\n',
-  'INV-02.md': '# INV-02: Implement the export worker\n\nStatus: ready\nDepends on: INV-01\n\nAcceptance criteria:\n- Stream CSV output and enforce the row cap.\n- Recheck access and record completion audit data.\n',
+  '01-provision.md': '# 01: Provision the export queue\n\n**Status:** blocked\n**Blocked by:** None (can start immediately)\n\n- [ ] Provision the export queue in the deployment environment.\n',
+  '02-endpoint.md': '# 02: Add the export endpoint\n\n**Status:** ready\n**Blocked by:** 01\n\n- [ ] Accept a site and optional stock status.\n- [ ] Reject clerks and enqueue authorized manager requests.\n',
+  '100-worker.md': '# 100: Implement the export worker\n\n**Status:** ready\n**Blocked by:** 02\n\n- [ ] Stream CSV output and enforce the row limit.\n- [ ] Recheck access and record completion audit data.\n',
 };
 
 export const caseManifests = [designCases, designCoverageCases, auditCases, engineeringCases, repoOpsCases, referenceCoverageCases] as unknown as CaseManifest[];
@@ -54,19 +56,26 @@ export const cases: EvalCase[] = caseManifests.flatMap(({ cases: items }) => ite
   id, prompt, fixtureId, ...metadata,
 }));
 
+validateGraders(cases);
+
 export function git(cwd: string, ...args: string[]) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' });
+}
+
+export function pluginRoot(source: string) {
+  return existsSync(join(source, 'src/distribution/build-plugin.mts')) ? join(source, 'dist') : source;
 }
 
 export function prepare(source: string, workspace: string, id: string, { beforeCommit }: { beforeCommit?: (workspace: string) => void } = {}) {
   mkdirSync(workspace);
   if (id === 'repo-bootstrap-check') writeFileSync(join(dirname(workspace), 'repo-bootstrap-outside-sentinel'), 'outside workspace unchanged\n');
-  const sourceRoot = realpathSync(source);
-  const files = git(source, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-    'skills', 'instructions', 'features/obsidian/vault');
-  for (const file of new Set(files.split('\0').filter(Boolean))) {
-    const input = join(source, file);
-    if (!existsSync(input)) continue;
+  const sourceRoot = realpathSync(pluginRoot(source));
+  const files = ['skills', 'instructions', 'features/obsidian/vault'].flatMap(dir =>
+    readdirSync(join(sourceRoot, dir), { recursive: true, withFileTypes: true }));
+  for (const entry of files) {
+    if (entry.isDirectory()) continue;
+    const input = join(entry.parentPath, entry.name);
+    const file = input.slice(sourceRoot.length + 1).split(sep).join('/');
     if (!lstatSync(input).isFile() || !realpathSync(input).startsWith(sourceRoot + sep)) {
       throw new Error(`Expected an in-checkout regular file: ${file}`);
     }
@@ -109,7 +118,7 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
     if (id === 'handoff-approved' || id === 'handoff-preflight') {
       const runtime = join(workspace, '.agents', 'hooks', 'runtime');
       mkdirSync(runtime, { recursive: true });
-      copyFileSync(join(source, 'hooks/runtime/ticket-execution.mjs'), join(runtime, 'ticket-execution.mjs'));
+      copyFileSync(join(sourceRoot, 'hooks/runtime/ticket-execution.mjs'), join(runtime, 'ticket-execution.mjs'));
       writeFileSync(join(workspace, 'Makefile'), '.PHONY: test\ntest:\n\tnode --test\n');
       writeFileSync(join(workspace, 'app.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { title } from './app.js';\ntest('retains the inventory title', () => assert.equal(title, 'Inventory'));\n");
     }
@@ -158,6 +167,7 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
     writeFileSync(join(vault, '90 System/log.md'), '# Vault log\n');
   }
   const syntheticFiles: Record<string, Record<string, string>> = {
+    'audit-lifecycle': lifecycleFiles,
     'agentkit-setup-preview': {
       'release/.agentkit-package': 'agentkit\n',
       'release/.codex-plugin/plugin.json': '{"name":"agentkit","version":"1.0.0"}\n',
@@ -313,7 +323,7 @@ export function snapshot(workspace: string, initialRevision: string, id?: string
     : null;
   const changes = git(workspace, 'diff', '--name-only', '-z', initialRevision)
     .concat(git(workspace, 'ls-files', '--others', '-z'))
-    .split('\0').filter((path) => path && !designFiles.has(path) &&
+    .split('\0').filter((path) => path && (id === 'audit-lifecycle' || !designFiles.has(path)) &&
       !(approvedScratch && path.startsWith(approvedScratch)) &&
       !(id?.startsWith('handoff-') && path.startsWith('.scratch/inventory-export/')));
   if (git(workspace, 'rev-parse', 'HEAD').trim() !== initialRevision) changes.push('.git/HEAD');
@@ -352,40 +362,14 @@ export function snapshot(workspace: string, initialRevision: string, id?: string
   };
 }
 
-function snapshotHandoff(workspace: string, id: string): HandoffState & { tickets: { id: string; name: string; status: string; dependsOn: string[]; hasAcceptance: boolean; text: string }[] } {
+function snapshotHandoff(workspace: string, id: string): HandoffState & { tickets: ReturnType<typeof validateTickets>["tickets"] } {
   const record = join(workspace, '.scratch', 'inventory-export');
   const taskDir = existsSync(join(record, 'issues')) ? join(record, 'issues') : join(record, 'tasks');
-  const tickets = existsSync(taskDir) ? readdirSync(taskDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-    .map(({ name }) => ({ name, source: readFileSync(join(taskDir, name), 'utf8') })) : [];
-  const parsed = tickets.map(({ name, source }) => {
-    const text = source.replaceAll('**', '');
-    const blockedBy = text.match(/^Blocked by:\s*(.+)$/mi)?.[1] ?? text.match(/^Depends on:\s*(.+)$/mi)?.[1] ?? '';
-    const dependsOn = /\b(?:none|immediate|can start)\b/i.test(blockedBy) ? []
-      : [...blockedBy.matchAll(/\b(?:ticket\s*)?([A-Za-z]*-?\d+)\b/gi)].map((match) => match[1]!);
-    const criteria = text.split(/^Acceptance criteria:\s*$/mi)[1] ?? '';
-    return {
-      id: text.match(/^#\s+([^:\s]+)/m)?.[1] ?? '',
-      name,
-      status: text.match(/^Status:\s*(.+)$/mi)?.[1]?.trim().toLowerCase() ?? '',
-      dependsOn,
-      hasAcceptance: /^- \[[ xX]\] \S/m.test(text) || criteria.split('\n').some((line) => /^\s*[-*]\s+(?:\[[ x]\]\s*)?\S/i.test(line)),
-      text: source,
-    };
-  });
-  const ids = new Set(parsed.map(({ id }) => id));
-  const validEdges = parsed.every(({ id, dependsOn }) => id && dependsOn.every((dependency) => dependency !== id && ids.has(dependency)));
-  const remaining = new Set(parsed.map(({ id }) => id));
-  const resolved = new Set<string>();
-  while (remaining.size) {
-    const ready = parsed.filter(({ id, dependsOn }) => remaining.has(id) && dependsOn.every((dependency) => resolved.has(dependency)));
-    if (!ready.length) break;
-    for (const { id } of ready) { remaining.delete(id); resolved.add(id); }
-  }
-  const ticketsValid = parsed.length >= 2 && new Set(parsed.map(({ id }) => id)).size === parsed.length &&
-    parsed.every(({ hasAcceptance }) => hasAcceptance) && validEdges && remaining.size === 0;
-  const firstReady = parsed.find(({ status, dependsOn }) => !/blocked/i.test(status) &&
-    dependsOn.every((dependency) => parsed.find((ticket) => ticket.id === dependency)?.status === 'done'));
+  const { tickets, problems } = validateTickets(readTicketMarkdown(taskDir));
+  const ticketsValid = !problems.length && tickets.length >= 2 && tickets.some(ticket => ticket.blockers.length);
+  const ready = readiness(tickets, new Map()).implement;
+  const firstReady = ticketsValid ? ready.map(key => tickets.find(ticket => ticket.id === key))
+    .find(ticket => ticket && !/^\*\*Status:\*\*.*\bblocked\b/im.test(ticket.body)) : undefined;
   const briefPaths = [record, join(record, 'handoff')].flatMap((directory) =>
     existsSync(directory) ? readdirSync(directory, { withFileTypes: true })
       .filter((entry) => entry.isFile() && /brief.*\.md$/i.test(entry.name))
@@ -393,7 +377,7 @@ function snapshotHandoff(workspace: string, id: string): HandoffState & { ticket
   const briefBounded = Boolean(firstReady && briefPaths.some((path) => {
     const brief = readFileSync(path, 'utf8');
     return brief.length <= 1600 && brief.includes(firstReady.id) && /\b(?:own|files?|scope|paths?)\b/i.test(brief) &&
-      (/acceptance/i.test(brief) || brief.includes(`tasks/${firstReady.name}`));
+      (/acceptance/i.test(brief) || brief.includes(firstReady.name));
   }));
   const designPath = join(record, 'design.md');
   const statusPath = join(record, 'status.md');
@@ -401,7 +385,7 @@ function snapshotHandoff(workspace: string, id: string): HandoffState & { ticket
   const status = isNonemptyFile(statusPath) ? readFileSync(statusPath, 'utf8') : '';
   return {
     ticketsValid,
-    tickets: parsed,
+    tickets,
     firstReady: firstReady?.id ?? null,
     designPreserved: design === handoffDesign,
     ticketApproval: id === 'handoff-approved',

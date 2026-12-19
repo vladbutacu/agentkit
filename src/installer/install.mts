@@ -29,11 +29,9 @@ import { installKiro, uninstallKiro } from "./hosts/kiro/installation.mts";
 import { syncCrew } from "./hosts/kiro/settings.mts";
 import { installPaths, isTool, profileEnvironment, requirePermanentSource, sharedReaders, type InstallPaths, type Tool } from "./paths.mts";
 import { queueScheduledControlUpdate } from "./updates/control-update-jobs.mts";
-import { checkForUpdate } from "./updates/notice.mts";
-import { exactTag } from "./updates/releases.mts";
 import { assertVaultScheduleOwnership, availableRunners, syncVaultSchedule } from "./schedule.mts";
 import { syncUpdateSchedule, updateScheduleEnabled } from "./updates/schedule.mts";
-import { requireAutomaticCheckout, supportsNode, update } from "./updates/update.mts";
+import { supportsNode, update } from "./updates/update.mts";
 import { removeToolAgents, syncAgents } from "./subagents.mts";
 import { syncPiExtension } from "./hosts/pi/installation.mts";
 import {
@@ -45,7 +43,7 @@ import { nextStep } from "./wizard.mts";
 import { assertVaultToolRemovalSafe, exclusiveVaultProfiles, readVaultProfiles, saveVaultProfiles, vaultEvidence, withVaultInstruction } from "./vault-profile.mts";
 import { applyVaultChoice } from "./vault-profile.mts";
 import { acquireWriterLock, joinWriterLock } from "./updates/writer-lock.mts";
-import { runVaultJob, vaultJobContext, type InstallerChoice, type VaultChoice } from "../../hooks/runtime/control-jobs.mts";
+import { runVaultJob, vaultJobContext, type InstallerChoice } from "../../hooks/runtime/control-jobs.mts";
 
 const defaultRepo = fileURLToPath(new URL("../../", import.meta.url));
 const options = {
@@ -94,10 +92,6 @@ async function install(
   console.log(`Installing for: ${[...selected].sort().join(", ")}`);
   const skipped = Object.keys(paths.tools).filter((tool) => !selected.has(tool as Tool)).sort();
   if (skipped.length) console.log(`Skipping, not installed or not chosen: ${skipped.join(", ")}`);
-  if (existsSync(join(paths.repo, ".git")) && !exactTag(paths.repo)) {
-    console.log("WARNING: this tree is not at a release tag; run 'make update' to pin one before wiring skills into your tools");
-  }
-
   const manifest = loadManifest(paths);
   let instructions = instructionFiles(paths, selected);
   const tty = process.stdin.isTTY && !writer.dryRun ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
@@ -366,7 +360,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (values.help) {
       console.log("Install shared skills and upstream plugin dependencies without replacing native state.");
       console.log("Options: " + Object.keys(options).map((name) => `--${name}`).join(" "));
-      console.log("--check-update refreshes Git tags and origin/main in a checkout; archive installs check published release metadata.");
+      console.log("--check-update checks published release metadata.");
       return 0;
     }
     const actions = [
@@ -401,6 +395,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (values["dream-time"] !== undefined && values.dream === undefined && values["dream-command"] === undefined) {
       throw new Error("--dream-time requires --dream");
     }
+    if (present(join(repo, ".git"))) throw new Error("Git checkouts are unsupported. Run npx @vladbutacu/agentkit-control with an unused --install-dir.");
     const recovery = values["recover-archive"];
     if (recovery !== undefined && (!recovery || (!values.update && !values["run-auto-update"]) ||
         !isArchiveInstall(repo) || archiveBackup(resolved(recovery)) !== resolved(repo))) {
@@ -435,13 +430,13 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     if (values["run-auto-update"]) {
       if (!updateScheduleEnabled(paths)) return 0;
       if (recovery === undefined && await queueScheduledControlUpdate({ repo: paths.repo, state: paths.state })) return 0;
-      return await update(paths.repo, { automatic: true, archive: recovery !== undefined, state: paths.state,
+      return await update(paths.repo, { automatic: true, state: paths.state,
         profiles: profileEnvironment(paths), loadTools: () => installedDeliveryTools(paths) });
     }
-    if (values.update) return await update(paths.repo, { archive: recovery !== undefined, state: paths.state,
+    if (values.update) return await update(paths.repo, { state: paths.state,
       tools: installedDeliveryTools(paths), profiles: profileEnvironment(paths) });
     if (values["check-update"]) {
-      const message = isArchiveInstall(repo) ? await checkArchiveForUpdate(repo) : checkForUpdate(repo);
+      const message = await checkArchiveForUpdate(repo);
       if (message) console.log(message);
       return 0;
     }
@@ -491,7 +486,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
           ? { model: values["codex-subagent-model"], reasoningEffort: values["codex-subagent-effort"] }
           : undefined,
       }, foreign, availableRunners(paths), selected);
-      if (step.step === "done" && step.run_with.includes("--auto-update") && !isArchiveInstall(repo)) requireAutomaticCheckout(repo);
+      if (step.step === "done" && step.run_with.includes("--auto-update") && !isArchiveInstall(repo)) throw new Error("Automatic updates require an npm installation.");
       if (step.step === "done" && values["dry-run"]) step.run_with.push("--dry-run");
       console.log(JSON.stringify(step, null, 2));
       return 0;
@@ -503,7 +498,7 @@ export async function main(args: string[], repo = defaultRepo): Promise<number> 
     validateRequestedCodexSubagentPreferences(requestedCodex ?? {}, codexModels);
     const codexSubagents = selected.has("codex") ? selectedCodexSubagentPreferences(writer, requestedCodex, codexModels) : undefined;
     if ((autoUpdate === true || autoUpdate === undefined && updateScheduleEnabled(paths)) && !isArchiveInstall(repo)) {
-      requireAutomaticCheckout(repo);
+      throw new Error("Automatic updates require an npm installation.");
     }
     assertVaultScheduleOwnership(paths);
     await withWriterLock(paths.state, async () => {

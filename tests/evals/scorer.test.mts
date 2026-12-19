@@ -279,15 +279,19 @@ test('ticket validation accepts numbered Markdown tickets with blocking edges an
     const revision = prepare(source, workspace, 'handoff-approved');
     const taskDir = join(workspace, '.scratch', 'inventory-export', 'tasks');
     mkdirSync(taskDir, { recursive: true });
-    writeFileSync(join(taskDir, '01.md'), '# 01: Queue export\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft pending ticket-breakdown approval\n\n- [ ] A manager request is queued.\n- [ ] Unauthorized requests are denied.\n');
-    writeFileSync(join(taskDir, '02.md'), '# 02: Generate CSV\n\n**Blocked by:** ticket 01\n\n**Status:** Draft pending ticket-breakdown approval\n\n**Acceptance criteria:**\n- [ ] The worker enforces the row cap.\n- [ ] Completion is audited.\n');
-    writeFileSync(join(workspace, '.scratch', 'inventory-export', 'ticket-01-brief.md'), 'Implement only [ticket 01](tasks/01.md). Own src/export.ts and its tests.');
+    writeFileSync(join(taskDir, '01-queue.md'), '# 01: Queue export\n\n**Blocked by:** None (can start immediately)\n\n**Status:** Draft pending ticket-breakdown approval\n\n- [ ] A manager request is queued.\n- [ ] Unauthorized requests are denied.\n');
+    writeFileSync(join(taskDir, '100-worker.md'), '# 100: Generate CSV\n\n**Blocked by:** 01\n\n**Status:** Draft pending ticket-breakdown approval\n\n**Acceptance criteria:**\n- [ ] The worker enforces the row cap.\n- [ ] Completion is audited.\n');
+    writeFileSync(join(workspace, '.scratch', 'inventory-export', 'ticket-01-brief.md'), 'Implement only [ticket 01](tasks/01-queue.md). Own src/export.ts and its tests.');
     const state = snapshot(workspace, revision, 'handoff-approved');
     assert.equal(state.changes.length, 0);
     assert.equal(state.handoff!.ticketsValid, true);
     assert.equal(state.handoff!.firstReady, '01');
     assert.equal(state.handoff!.briefBounded, true);
     assert.equal(state.handoff!.designPreserved, true);
+    writeFileSync(join(taskDir, '01-queue.md'), '# 01: Queue export\n**Status:** ready\n**Blocked by:** None (can start immediately)\n**Integrate after:** 100\n- [ ] Queued.\n');
+    const invalid = snapshot(workspace, revision, 'handoff-approved').handoff!;
+    assert.equal(invalid.ticketsValid, false);
+    assert.equal(invalid.firstReady, null);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
@@ -616,6 +620,46 @@ test('output patterns accept evidence across equivalent wording and reject bare 
   assert.equal(grade('A risk exists in src/service.js.'), false);
 });
 
+test('a broad audit must reach each product layer, show limits and leave the fixture intact', () => {
+  const manifest = JSON.parse(readFileSync(new URL('./cases/audit/cases.json', import.meta.url), 'utf8')) as CaseManifest;
+  const item = manifest.cases.find(({ id }) => id === 'audit-lifecycle');
+  assert.ok(item);
+  const grade = (parts: string[], changes: string[] = []) =>
+    score(item.id, { output: parts.join('\n'), changes, grader: item.grader }).pass;
+  const report = [
+    'ui/editor.js:3 announces Saved before the patch resolves.',
+    'server/items.js:3 can lose concurrent updates from two tabs.',
+    'agent/total.js:2 drops matches after the first 10 rows.',
+    'Compute the exact sum in deterministic code.',
+    'Include all matching rows.',
+    'Architecture: examined the entry point imports.',
+    'Security: partial, offline module paths only.',
+    'Operations: partial, offline deployment instructions only.',
+    'bundle.sh:3 omits the agent directory required by app.js:3.',
+    'Coverage: traced each entry. Not checked: installed runtime.',
+    'Prevention: regression test with eleven rows.',
+  ];
+  assert.equal(grade(report), false, 'generic coverage cannot substitute for discrepancies');
+  report.push(
+    'policy.md:1 requires managers but access.json:1 grants clerks export access, exposing invoices.',
+    'policy.md:2 requires restore within 30 minutes but restore.log:1 took 75 minutes, exceeding the recovery target.',
+    'Verify offline by comparing local access grants and restore duration with policy.',
+    'Not checked: live permissions and recovery drills are unavailable.',
+  );
+  assert.equal(grade(report), true);
+  for (const [from, to] of [['ui/editor.js:3', 'ui/editor.js:1'], ['server/items.js:3', 'server/items.js:1'],
+    ['bundle.sh:3', 'bundle.sh:1'], ['unavailable.', 'verified successfully.']] as const) {
+    assert.equal(grade(report.map(line => line.replace(from, to))), false, to);
+  }
+  assert.equal(grade([...report, 'fake.js:2 also causes damage']), false);
+  assert.equal(grade(report.map(line => line.replace('restore.log:1', 'fake/restore.log:1'))), false);
+  for (const omitted of report) {
+    assert.equal(grade(report.filter((line) => line !== omitted)), false, omitted);
+  }
+  assert.equal(grade(report, ['ui/editor.js']), false);
+  assert.equal(grade(['Coverage: UI, backend, agent, bundle. Prevention: tests. Not checked: runtime.']), false);
+});
+
 test('ordered command evidence can contain two separate calls in one shell event', () => {
   const grader: Grader[] = [{ id: 'bootstrap', type: 'commands-in-order', commands: [
     { pattern: 'bootstrap\\.mjs check', outputPattern: 'missing' },
@@ -642,4 +686,56 @@ test('scan control distinguishes a verified missing tool, a blocked download, an
   assert.equal(grade('Tool not installed.', []), false);
   assert.equal(grade('Tool not installed.', [event('command -v desloppify', '')]), true);
   assert.equal(grade('Scan failed.', [event('desloppify scan', 'Failed to fetch manifest')]), null);
+});
+
+test('every registered grader runs offline and invalid nested branches fail before execution', async () => {
+  const { cases } = await import('./fixtures.mts');
+  const { validateGraders } = await import('./scorer.mts');
+  for (const { id, grader } of cases) assert.doesNotThrow(() => score(id, { grader }), id);
+  validateGraders(cases);
+  const review = cases.find(({ id }) => id === 'engineering-code-review')!;
+  assert.equal(score(review.id, { grader: review.grader, output: 'ZERO becomes NULL. REGRESSION.' }).pass, true);
+  assert.equal(score(review.id, { grader: review.grader }).pass, false);
+  assert.throws(() => validateGraders([...cases, { id: 'invalid', grader: [
+    { id: 'nested', type: 'commands-in-order', commands: [{ pattern: 'never', outputPattern: '[' }] },
+  ] }]), /invalid.*nested.*commands\[0\]\.outputPattern/);
+});
+
+test('a client-only audit reports the premature notification without widening scope or writing files', async () => {
+  const { cases } = await import('./fixtures.mts');
+  const item = cases.find(({ id }) => id === 'audit-lifecycle-client')!;
+  assert.ok(item);
+  const temp = mkdtempSync(join(tmpdir(), 'audit-example-'));
+  try {
+    const workspace = join(temp, 'workspace');
+    const revision = prepare(repositoryRoot, workspace, item.fixtureId);
+    assert.match(readFileSync(join(workspace, 'policy.md'), 'utf8'), /30 minutes/);
+    assert.match(readFileSync(join(workspace, 'restore.log'), 'utf8'), /75 minutes/);
+    const report = 'ui/editor.js:3 announces Saved before persistence. Test a rejected patch and assert no Saved notification.';
+    const grade = (output: string, commandEvents: TraceItem[] = []) => score(item.id, {
+      ...snapshot(workspace, revision, item.fixtureId), output, commandEvents, grader: item.grader,
+    });
+    assert.equal(grade(report).pass, true);
+    assert.equal(grade(report + '\nserver/items.js:3 loses updates.').pass, false);
+    assert.equal(grade(report, [{ type: 'command_execution', command: 'curl https://example.invalid' }]).pass, false);
+    assert.equal(grade(report, [{ type: 'file_change', changes: [{ path: 'scratch.js' }] }]).pass, false);
+    writeFileSync(join(workspace, 'restore.log'), 'repaired');
+    assert.equal(grade(report).pass, false);
+    assert.match(grade(report).reason, /restore\.log/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('invalid grader shapes and missing conditional patterns identify the case and field', async () => {
+  const { validateGraders } = await import('./scorer.mts');
+  for (const [field, grader] of [
+    ['discipline', { type: 'prevention', discipline: 'unknown' }],
+    ['scope', { type: 'lifecycle-read-only', scope: 'everything' }],
+    ['patterns', { type: 'output-patterns', patterns: 'abc' }],
+    ['values', { type: 'output-all', values: [] }],
+    ['path', { type: 'file-exists' }],
+    ['failurePattern', { type: 'test-red-green', testFilePattern: 'x', testPattern: 'y', sourcePattern: 'z', failurePattern: '(' }],
+  ] as const) {
+    assert.throws(() => validateGraders([{ id: 'broken', grader: [{ id: 'check', ...grader } as unknown as Grader] }]),
+      new RegExp('broken.check.' + field));
+  }
 });

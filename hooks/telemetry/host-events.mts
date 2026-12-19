@@ -1,4 +1,4 @@
-import { isRecord } from "../runtime/value.mjs";
+import { isRecord } from "../runtime/value.mts";
 
 type Input = Record<string, unknown>;
 

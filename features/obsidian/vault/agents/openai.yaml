@@ -1,0 +1,4 @@
+interface:
+  display_name: "Knowledge vault"
+  short_description: "Recall decisions and maintain Obsidian notes"
+  default_prompt: "Use $vault to find past decisions about this topic."

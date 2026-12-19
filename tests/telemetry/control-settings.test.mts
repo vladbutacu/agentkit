@@ -9,7 +9,6 @@ import {
 } from "../../src/installer/control-service.mts";
 import type { InstallPaths } from "../../src/installer/paths.mts";
 import { controlSettingsRoute } from "../../hooks/telemetry/control-settings-routes.mts";
-import { managedInstallationRoot } from "../../hooks/telemetry/inventory.mts";
 import { deleteMaintenanceTask, dispatchControlMaintenance, maintainControlService } from "../../src/installer/control-maintenance.mts";
 
 const origin = "http://127.0.0.1:39524";
@@ -142,7 +141,8 @@ for (const platform of ["darwin", "linux", "win32"] as const) {
 }
 
 test("initial Control setup resolves only its owned packaged release if the installer receipt is absent", async (t) => {
-  const paths = instance(t, resolve("."));
+  const { managedInstallationRoot } = await import(new URL("../../dist/hooks/telemetry/inventory.mjs", import.meta.url).href) as typeof import("../../hooks/telemetry/inventory.mts");
+  const paths = instance(t, resolve("dist"));
   const platform = process.platform;
   if (!["darwin", "linux", "win32"].includes(platform)) return t.skip("Control service platforms only");
   if (platform === "win32") process.env.USERNAME ??= "AgentkitTest";
@@ -226,4 +226,15 @@ test("Windows browser maintenance uses an owned one-off task and does not end it
   deleteMaintenanceTask(name.split(" ").at(-1) ?? "", command);
   assert.deepEqual(commands.slice(-2), [["/Query", "/TN", name, "/XML"], ["/Delete", "/F", "/TN", name]]);
   assert.throws(() => deleteMaintenanceTask("arbitrary-task", command), /Invalid maintenance task ID/);
+});
+
+test("Control rejects an owned launcher pointing at the source checkout without a packaged installer", async t => {
+  const { managedInstallationRoot } = await import("../../hooks/telemetry/inventory.mts");
+  const paths = instance(t, resolve("."));
+  if (process.platform === "win32") process.env.USERNAME ??= "AgentkitTest";
+  await controlServiceAction("install", paths, process.platform, (program, args) => {
+    if (program === "launchctl" && args[0] === "print") throw new Error("Could not find service");
+    return "";
+  });
+  assert.equal(managedInstallationRoot(paths.state), undefined);
 });
