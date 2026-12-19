@@ -44,7 +44,7 @@ test("ensure fetches an exact commit and verify detects missing, unknown and mod
   const router = join(root, "router");
   const tool = join(router, "scripts", "upstreams", "upstreams.mjs");
   mkdirSync(join(router, "scripts", "upstreams"), { recursive: true });
-  copyFileSync(entry.replace(/\.mts$/, ".mjs"), tool); // the generated bundle is what a skill install copies
+  copyFileSync(new URL("../../dist/skills/frontend/scripts/upstreams/upstreams.mjs", import.meta.url), tool); // the generated bundle is what a skill install copies
   writeFileSync(join(router, "upstream.lock.json"), JSON.stringify({ skills: [
     { id: "fixture", repository: "test/repo", commit, source_path: "skills/fixture" },
   ] }));

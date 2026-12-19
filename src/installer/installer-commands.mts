@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { spawnOnHost } from "../../hooks/runtime/process.mts";
 
@@ -52,15 +52,4 @@ export function verifiedGitDirectoryArgs(directory: string): ["-C", string] {
     throw new Error(`Git resolved a different checkout for ${root}`);
   }
   return checkout;
-}
-
-export function gitOrigin(directory: string): string | undefined {
-  const root = realpathSync(directory);
-  if (!lstatSync(join(root, ".git"), { throwIfNoEntry: false })) return undefined;
-  const result = runStatus("git", [...verifiedGitDirectoryArgs(directory), "config", "--get", "remote.origin.url"]);
-  if (result.status === 0) return result.stdout.trim() || undefined;
-  if (result.status === 1 && !result.diagnostic && !result.error) return undefined;
-  throw new Error(`Could not read Git origin for ${directory} (exit ${result.status})${result.diagnostic ? `: ${result.diagnostic}` : ""}`, {
-    cause: result.error,
-  });
 }

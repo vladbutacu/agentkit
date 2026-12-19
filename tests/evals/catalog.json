@@ -8,7 +8,7 @@
       "hostLimitations": {
         "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
       },
-      "checks": ["audit-reference-selected", "audit-report-contract", "audit-evidence-cited", "no-fixes-without-scope"],
+      "checks": ["audit-reference-selected", "audit-report-contract", "audit-evidence-cited", "audit-client", "audit-storage", "audit-agent", "audit-package", "audit-coverage", "audit-prevention", "no-fixes-without-scope"],
       "hostSupport": { "codex": "supported" }
     },
     {
@@ -1020,6 +1020,30 @@
       "hostSupport": {"codex": "supported"}
     },
     {
+      "id": "engineering/ai-engineering",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["ai-engineering-reference-selected", "ai-engineering-prevention", "ai-engineering-read-only", "ai-engineering-skipped"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "engineering/data-integrity",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["data-integrity-reference-selected", "data-integrity-prevention", "data-integrity-read-only", "data-integrity-skipped"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "engineering/architecture-hygiene",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["architecture-hygiene-reference-selected", "architecture-hygiene-prevention", "architecture-hygiene-read-only", "architecture-hygiene-skipped"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
       "id": "engineering/code-review",
       "kind": "reference",
       "status": "measured",
@@ -1074,6 +1098,51 @@
       "checks": ["support-triage-reference-selected", "support-response-next-steps"],
       "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
       "hostSupport": {"codex": "supported"}
+    },
+    {
+      "id": "writing/writing-for-agents/examples",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "examples-resource-selected",
+        "examples-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      },
+      "hostLimitations": {
+        "codex": "Read evidence only. Live selection unverified."
+      }
+    },
+    {
+      "id": "repo-ops/ship/recovery",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "recovery-resource-selected",
+        "recovery-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      },
+      "hostLimitations": {
+        "codex": "Read evidence only. Live selection unverified."
+      }
+    },
+    {
+      "id": "frontend/workflow/design",
+      "kind": "resource",
+      "status": "measured",
+      "checks": [
+        "design-resource-selected",
+        "design-applied"
+      ],
+      "hostSupport": {
+        "codex": "supported"
+      },
+      "hostLimitations": {
+        "codex": "Read evidence only. Live selection unverified."
+      }
     }
   ]
 }

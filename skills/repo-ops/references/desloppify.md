@@ -2,7 +2,7 @@
 
 Use the installed `desloppify` CLI for evidence-based code-health work. This skill is maintained here; the CLI dependency is declared in `hooks/runtime/plugins/manifest.json`.
 
-Start with `desloppify --version`. If missing, run this repository's `install.sh`; do not run upstream `setup` or `update-skill`, which can rewrite instructions or download skill content outside this repository's control.
+Start with `desloppify --version`. If missing, get explicit installation approval before running [Agentkit setup](install-agentkit.md) with Desloppify selected. Do not run upstream `setup` or `update-skill`, which can rewrite instructions or download skill content outside this repository's control.
 
 Read [desloppify/workflow.md](desloppify/workflow.md) when starting the scan, review or cleanup workflow. It contains the upstream command reference and its provenance. Check local command help before using runner-specific options.
 

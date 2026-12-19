@@ -1,14 +1,15 @@
+import { hashDirectory } from './hosts/stage.mts';
 import { errorMessage, type TraceItem, type TrialError, type TrialMetadata } from './contracts.mts';
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cases, repositoryRoot, git, prepare, snapshot } from './fixtures.mts';
+import { cases, repositoryRoot, git, pluginRoot, prepare, snapshot } from './fixtures.mts';
 import { score } from './scorer.mts';
-import { normalizeTrial, validateTrial } from './results.mts';
+import { normalizeTrial, traceEffort, validateTrial } from './results.mts';
 import { compareTrials, comparisonPlan } from './comparison.mts';
-import { codexHost, codexReadMarkers, codexRoutingEvidence, findCodexRead, runCodex, stageCodex } from './hosts/codex.mts';
+import { codexEnvironment, codexHost, codexReadMarkers, codexRoutingEvidence, findCodexRead, runCodex, stageCodex } from './hosts/codex.mts';
 
 const here = import.meta.dirname;
 const source = resolve(process.env.AGENTKIT_EVAL_SOURCE ?? repositoryRoot);
@@ -79,10 +80,12 @@ try {
     let state: (ReturnType<typeof snapshot> & { selectionEvidence?: TrialMetadata['selectionEvidence'] }) | null = null;
     let run: (Awaited<ReturnType<typeof runCodex>> & { grading?: ReturnType<typeof score> }) | null = null;
     let bundle = null;
+    let siblingHash: string | undefined;
     try {
       const revision = prepare(variantSource, workspace, selectedCase.fixtureId, {
         beforeCommit: () => {
-          bundle = stageCodex(variantSource, workspace, stageVariant, targetSkill);
+          bundle = stageCodex(pluginRoot(variantSource), workspace, stageVariant, targetSkill);
+          siblingHash = bundle.siblingHash;
           if (!bundle.valid || !bundle.siblings.length) {
             throw Object.assign(new Error('Host skill staging or sibling check failed'), { cause: 'fixture' });
           }
@@ -153,7 +156,9 @@ try {
         adapterHash: metadata.adapterHashes[item.host],
         sourceRevision: git(variantSource, 'rev-parse', 'HEAD').trim(),
         skillHash: hashDirectory(join(variantSource, 'skills', targetSkill)),
-        selectionEvidence: selection, bundle,
+        selectionEvidence: selection, bundle, siblingHash,
+        ...traceEffort(run?.events),
+        startMode: 'cold',
         latencyMs: run?.latencyMs ?? null, totalTokens: tokenTotal(run?.usage),
       },
     });
@@ -182,22 +187,6 @@ function referenceRead(events: TraceItem[], root: string, coverageId: string) {
   return findCodexRead(events, `.agents/skills/${referencePath}`, markers) ?? null;
 }
 
-function codexEnvironment(directory: string) {
-  const home = join(directory, 'codex-home');
-  const codexHome = join(home, '.codex');
-  mkdirSync(codexHome, { recursive: true });
-  const apiKey = process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    const auth = join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json');
-    if (!existsSync(auth)) throw Object.assign(new Error('Codex auth missing'), { cause: 'auth' });
-    copyFileSync(auth, join(codexHome, 'auth.json'));
-    chmodSync(join(codexHome, 'auth.json'), 0o600);
-  }
-  writeFileSync(join(codexHome, 'config.toml'), 'cli_auth_credentials_store = "file"\n');
-  return { PATH: process.env.PATH ?? '', HOME: home, CODEX_HOME: codexHome,
-    ...(apiKey ? { CODEX_API_KEY: apiKey } : {}) };
-}
-
 function hostVersion() {
   try { return execFileSync('codex', ['--version'], { encoding: 'utf8', timeout: 3000 }).trim(); }
   catch { return 'unavailable'; }
@@ -205,19 +194,6 @@ function hostVersion() {
 
 function adapterHash() {
   return hash(['codex.mts', 'stage.mts'].map((file) => readFileSync(join(here, 'hosts', file))).join('\0'));
-}
-
-function hashDirectory(directory: string) {
-  const parts: string[] = [];
-  const visit = (folder: string) => {
-    for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      const path = join(folder, entry.name);
-      if (entry.isDirectory()) visit(path);
-      else if (entry.isFile() && lstatSync(path).isFile()) parts.push(`${path.slice(directory.length)}\0${readFileSync(path)}`);
-    }
-  };
-  visit(directory);
-  return hash(parts.join('\0'));
 }
 
 function tokenTotal(usage: { total_tokens?: number; input_tokens: number; output_tokens: number } | null | undefined) {

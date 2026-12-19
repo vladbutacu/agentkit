@@ -1,10 +1,7 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { checkout } from "../../dependencies.mts";
-import { isLink, readTargetSource, resolved, type InstallerFiles } from "../../files.mts";
-import { run, verifiedGitDirectoryArgs } from "../../installer-commands.mts";
+import { readTargetSource, resolved, type InstallerFiles } from "../../files.mts";
 import type { Delivery } from "../../delivery.mts";
-import { exactTag, latestPublishedRelease } from "../../updates/releases.mts";
 import type { InstallPaths } from "../../paths.mts";
 import { syncCursorDashboard, syncCursorHooks } from "./hooks.mts";
 
@@ -19,36 +16,15 @@ export function cursorPluginPresent(paths: InstallPaths): boolean {
 }
 
 export function ownsCursorPlugin(paths: InstallPaths, repository?: string): boolean {
-  const target = pluginPath(paths);
-  return repository !== undefined && ((repository === paths.repo && readTargetSource(target) === resolved(paths.repo)) ||
-    (!isLink(target) && existsSync(join(target, ".git")) && run("git", [...verifiedGitDirectoryArgs(target),
-      "config", "--get", "remote.origin.url"]) === repository));
-}
-
-function cursorReleaseTag(paths: InstallPaths, writer: InstallerFiles): string | undefined {
-  const pinned = exactTag(paths.repo);
-  if (pinned) return pinned;
-  const git = verifiedGitDirectoryArgs(paths.repo);
-  if (!writer.dryRun) run("git", [...git, "fetch", "-q", "--tags", "origin"]);
-  run("git", [...git, "rev-parse", "--verify", "refs/remotes/origin/main"]);
-  const recent = latestPublishedRelease(git)?.tag;
-  if (recent) console.log(`PENDING: this tree is unreleased, so the Cursor clone pins the newest tag ${recent}`);
-  return recent || undefined;
+  return repository === paths.repo && readTargetSource(pluginPath(paths)) === resolved(paths.repo);
 }
 
 export function reconcileCursorPlugin(
   writer: InstallerFiles, paths: InstallPaths, repository: string | undefined, existing: boolean, refreshNative: boolean,
 ): boolean {
-  if (!repository) return false;
+  if (repository !== paths.repo) return false;
   try {
-    if (repository === paths.repo) {
-      writer.syncManagedTarget(pluginPath(paths), paths.repo, "copy");
-    } else {
-      const tag = cursorReleaseTag(paths, writer);
-      if (!tag) throw new Error("No release tag is available for the Cursor plugin");
-      checkout(writer, { name: marketplace, repository, ref: tag, target: pluginPath(paths),
-        replaceStaleCache: false, receiptKey: "$cursor:agentkit" });
-    }
+    writer.syncManagedTarget(pluginPath(paths), paths.repo, "copy");
     console.log("Cursor: reload Cursor to load the agentkit plugin");
     return true;
   } catch (error) {
@@ -63,7 +39,7 @@ export function removeCursorPlugin(writer: InstallerFiles, paths: InstallPaths, 
   const target = pluginPath(paths);
   if (!existsSync(target)) return true;
   if (!ownsCursorPlugin(paths, repository)) {
-    console.log(`PENDING: ${target} is not this repository's clone; move it yourself`);
+    console.log(`PENDING: ${target} is not managed by this installation`);
     return false;
   }
   const backup = join(writer.backup, "cursor-plugin");

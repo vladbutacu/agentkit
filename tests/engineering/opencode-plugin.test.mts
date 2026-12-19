@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import server from "../../hooks/opencode/server.js";
+import server from "../../hooks/opencode/server.ts";
 import { sessionStats } from "../../hooks/opencode/session-stats.mts";
 import { readEvents } from "../../hooks/telemetry/store.mts";
 

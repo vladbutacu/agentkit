@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawHeatmap } from "../../hooks/telemetry/heatmap.js";
-import { drawAdoptionTrend, drawDeltas, drawSkillInsights, loadEvaluation, routingChecks, summarizeRouting } from "../../hooks/telemetry/skill-insights.js";
+const { drawAdoptionTrend, drawDeltas, drawSkillInsights, loadEvaluation, routingChecks, summarizeRouting } = await import(new URL("../../dist/hooks/telemetry/skill-insights.js", import.meta.url).href) as typeof import("../../hooks/telemetry/skill-insights.js");
 import { FakeDocument, FakeNode } from "./fake-dom.mts";
 
 const asDoc = (doc: FakeDocument) => doc as unknown as Document;
-const noHosts = { claude: 0, codex: 0, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
+const noHosts = { claude: 0, codex: 0, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
 
 function overview(extra: Record<string, unknown> = {}): any {
   return {

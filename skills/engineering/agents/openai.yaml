@@ -1,0 +1,4 @@
+interface:
+  display_name: "Software engineering"
+  short_description: "Debug, implement, review and verify code changes"
+  default_prompt: "Use $engineering to investigate this failure and test the fix."

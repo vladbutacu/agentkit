@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ test("the shipped ticket preflight imports when the standalone validator artifac
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const runtime = join(root, "hooks", "runtime", "ticket-execution.mjs");
   mkdirSync(join(root, "hooks", "runtime"), { recursive: true });
-  copyFileSync(new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url), runtime);
+  copyFileSync(new URL("../../dist/hooks/runtime/ticket-execution.mjs", import.meta.url), runtime);
   const partial = await import(pathToFileURL(runtime).href) as typeof import("../../src/engineering/ticket-preflight.mjs");
   assert.equal(typeof partial.runFeaturePreflight, "function");
 });
@@ -325,9 +325,100 @@ test("preflight requires exactly one design and ticket approval marker", (t) => 
 
 test("the generated bundle that installations run gives the same preflight answers", (t) => {
   const { repo } = preflightFixture(t);
-  const bundle = fileURLToPath(new URL("../../hooks/runtime/ticket-execution.mjs", import.meta.url));
+  const bundle = fileURLToPath(new URL("../../dist/hooks/runtime/ticket-execution.mjs", import.meta.url));
   const run = (...args: string[]) => runCommand([process.execPath, bundle, "preflight", ".scratch/feature", ...args], { cwd: repo });
   assert.equal(run().exitCode, 1);
   const captured = run("--snapshot");
   assert.deepEqual([captured.exitCode, captured.stdout], [0, "Feature preflight snapshot captured: .scratch/feature\n"]);
+});
+
+test("source and bundled readers agree on a sparse forward integration edge and a mixed cycle", (t) => {
+  const { repo, issues, folder, ticket } = preflightFixture(t);
+  const original = readFileSync(ticket, "utf8");
+  writeFileSync(ticket, original + "**Integrate after:** 100\n");
+  const late = join(issues, "100-last.md");
+  const end = original.replace("# 01:", "# 100:");
+  writeFileSync(late, end);
+  function check(expected: number, snapshot = false) {
+    for (const [path, ...args] of [
+      ["skills/design/scripts/to-tickets/validate-tickets.mts", issues],
+      ["dist/skills/design/scripts/to-tickets/validate-tickets.mjs", issues],
+      ["src/engineering/ticket-preflight.mts", "preflight", ".scratch/feature", ...(snapshot ? ["--snapshot"] : [])],
+      ["dist/hooks/runtime/ticket-execution.mjs", "preflight", ".scratch/feature", ...(snapshot ? ["--snapshot"] : [])],
+    ] as const) {
+      const file = fileURLToPath(new URL("../../" + path, import.meta.url));
+      const result = runCommand([process.execPath, file, ...args], { cwd: repo });
+      const output = result.stdout + result.stderr;
+      assert.equal(result.exitCode, expected, path + " " + output);
+      if (expected) assert.match(output, /01 -> 100 -> 01/, path);
+      else if (args[0] === issues) assert.match(output, /2 ticket\(s\) OK/, path);
+    }
+  }
+  check(0, true);
+  writeFileSync(join(folder, "status.md"), "**Design approval:** approved\n**Ticket approval:** approved\n");
+  check(0);
+  writeFileSync(late, end.replace("None (can start immediately)", "01"));
+  check(1);
+});
+
+test("resume rechecks changed evidence while preserving equivalent history and unknown work", (t) => {
+  const { root, repo, folder, ticket, preflight } = preflightFixture(t);
+  const git = (...args: string[]) => {
+    const result = runCommand(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
+    assert.equal(result.exitCode, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const entry = fileURLToPath(new URL("../../src/engineering/ticket-preflight.mts", import.meta.url));
+  const run = (expected: string, context = "node test | v26 | fixture", file = "code.txt", cwd = repo, id = "01") =>
+    runCommand([process.execPath, entry, "evidence", ".scratch/feature", id, expected, context, file, "deleted.txt"], { cwd });
+  assert.equal(preflight(undefined, undefined, true).exitCode, 0);
+  writeFileSync(join(folder, "status.md"), "**Design approval:** approved\n**Ticket approval:** approved\n");
+  const code = join(repo, "code.txt");
+  writeFileSync(code, "accepted\n");
+  git("add", "code.txt");
+  git("commit", "-qm", "accepted");
+  const captured = run("record");
+  assert.equal(captured.exitCode, 0, captured.stderr);
+  const digest = captured.stdout.trim();
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  assert.equal(run(digest).exitCode, 0);
+  assert.match(run(digest, undefined, code).stderr, /checkout-relative/);
+  assert.equal(run(digest, undefined, "./code.txt").exitCode, 0);
+  assert.equal(run(digest, undefined, join(root, "outside")).exitCode, 1);
+  const shipped = fileURLToPath(new URL("../../dist/hooks/runtime/ticket-execution.mjs", import.meta.url));
+  const compare = () => runCommand([process.execPath, shipped, "evidence", ".scratch/feature", "01", digest,
+    "node test | v26 | fixture", "code.txt", "deleted.txt"], { cwd: repo });
+  assert.equal(compare().exitCode, 0);
+  writeFileSync(join(repo, "deleted.txt"), "untracked restoration");
+  assert.match(compare().stderr, /recheck/);
+  unlinkSync(join(repo, "deleted.txt"));
+  assert.equal(run("").exitCode, 1);
+  assert.equal(run(digest, "changed environment").exitCode, 1);
+  assert.equal(run(digest, "").exitCode, 1);
+  assert.equal(run(digest, undefined, "../outside").exitCode, 1);
+  assert.equal(run(digest, undefined, ".scratch").exitCode, 1);
+  assert.equal(run(digest, undefined, undefined, repo, "02").exitCode, 1);
+  const interrupted = spawnSync(process.execPath, [entry, "evidence", ".scratch/feature", "01", digest, "check", "code.txt"],
+    { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: code } });
+  assert.equal(interrupted.status, 1);
+  assert.match(interrupted.stderr, /cannot verify staged content/);
+  const head = git("rev-parse", "HEAD");
+  git("commit", "--amend", "-qm", "equivalent change");
+  assert.notEqual(git("rev-parse", "HEAD"), head);
+  assert.equal(run(digest).exitCode, 0);
+  const other = join(root, "sibling");
+  git("worktree", "add", "-q", "--detach", other, "HEAD");
+  cpSync(folder, join(other, ".scratch", "feature"), { recursive: true });
+  assert.match(run(digest, undefined, undefined, other).stderr, /recheck/);
+  writeFileSync(code, "unknown local edit\n");
+  assert.match(run(digest).stderr, /recheck/);
+  assert.equal(readFileSync(code, "utf8"), "unknown local edit\n");
+  git("add", "code.txt");
+  writeFileSync(code, "accepted\n");
+  assert.match(run(digest).stderr, /recheck/);
+  git("add", "code.txt");
+  git("revert", "--no-edit", "HEAD");
+  assert.match(run(digest).stderr, /recheck/);
+  writeFileSync(ticket, readFileSync(ticket, "utf8").replace("accepted behavior", "other behavior"));
+  assert.match(run(digest).stderr, /scope changed/);
 });

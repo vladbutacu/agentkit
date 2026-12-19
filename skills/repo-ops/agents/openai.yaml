@@ -1,2 +1,6 @@
+interface:
+  display_name: "Repository operations"
+  short_description: "Set up Agentkit, prepare pull requests and generate project files"
+  default_prompt: "Use $repo-ops to check what remains before opening a pull request."
 policy:
   allow_implicit_invocation: false

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Repository audit"
+  short_description: "Find unused code, duplication and maintenance risks"
+  default_prompt: "Use $audit to audit this repository and rank findings by impact."

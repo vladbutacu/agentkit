@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanupAfterFailure, errorText, withCleanup } from "../../hooks/runtime/value.mjs";
+import { cleanupAfterFailure, errorText, withCleanup } from "../../hooks/runtime/value.mts";
 
 test("cleanup preserves the operation error and reports cleanup failure after it", () => {
   const operation = new Error("copy failed");

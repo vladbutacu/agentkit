@@ -16,7 +16,7 @@ function fixture(t: TestContext, serviceSource = "// verified fixture\n") {
   const home = join(root, "home");
   const source = join(root, "agentkit");
   const repo = join(home, ".agentkit");
-  const variant = { immutable: true, digestMatches: true, releaseCommit: "" };
+  const variant = { immutable: true, digestMatches: true };
   const requests: string[] = [];
   const activated: string[] = [];
   const put = (path: string, value: string) => {
@@ -41,9 +41,6 @@ function fixture(t: TestContext, serviceSource = "// verified fixture\n") {
     requests.push(url);
     if (url === "https://github.com/VladButacu/agentkit/releases/download/v1.2.3/agentkit.tar.gz") {
       return new Response(new Uint8Array(bytes));
-    }
-    if (url === "https://api.github.com/repos/VladButacu/agentkit/commits/v1.2.3") {
-      return Response.json({ sha: variant.releaseCommit });
     }
     assert.ok(url === "https://api.github.com/repos/VladButacu/agentkit/releases/latest" ||
       url === "https://api.github.com/repos/VladButacu/agentkit/releases/tags/v1.2.3", url);
@@ -96,13 +93,12 @@ test("does not execute a modified existing release or overwrite occupied paths",
   assert.deepEqual(kit.activated, [kit.repo]);
 });
 
-function gitCheckout(t: TestContext, prepare?: (repo: string) => void) {
+function gitCheckout(t: TestContext) {
   const kit = fixture(t);
   cpSync(kit.source, kit.repo, { recursive: true });
   rmSync(join(kit.repo, ".agentkit-package"));
   rmSync(join(kit.repo, "hooks", "band", "evals-enabled.ts"));
   kit.put(join(kit.repo, "Makefile"), "development Makefile\n");
-  prepare?.(kit.repo);
   const git = (...args: string[]) => {
     const result = spawnSync("git", ["-C", kit.repo, ...args], { encoding: "utf8", windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
@@ -116,40 +112,8 @@ function gitCheckout(t: TestContext, prepare?: (repo: string) => void) {
     "-c", `core.hooksPath=${join(kit.root, "no-hooks")}`, "commit", "--quiet", "-m", "Release");
   git("tag", "v1.2.3");
   git("checkout", "--detach", "--quiet", "v1.2.3");
-  kit.variant.releaseCommit = git("rev-parse", "HEAD");
   return { ...kit, git };
 }
-
-test("reuses a clean detached Git checkout of the official release in place", async (t) => {
-  const kit = gitCheckout(t);
-  await runBootstrap(["--start-at-login"], kit.context);
-  assert.deepEqual(kit.activated, [kit.repo]);
-  assert.equal(kit.git("rev-parse", "HEAD"), kit.variant.releaseCommit);
-  assert.equal(kit.git("status", "--porcelain"), "");
-  assert.equal(existsSync(join(kit.repo, ".agentkit-package")), false);
-});
-
-test("rejects development checkouts, locally altered files and unverified Git sources", async (t) => {
-  const kit = gitCheckout(t);
-  kit.git("checkout", "--quiet", "main");
-  await assert.rejects(runBootstrap(["--start-at-login"], kit.context), /detached/i);
-  kit.git("checkout", "--detach", "--quiet", "v1.2.3");
-  kit.put(join(kit.repo, "Makefile"), "edited tracked content\n");
-  await assert.rejects(runBootstrap(["--start-at-login"], kit.context), /clean|changed/i);
-  kit.git("checkout", "--", "Makefile");
-  kit.git("remote", "set-url", "origin", "https://github.com/example/agentkit.git");
-  await assert.rejects(runBootstrap(["--start-at-login"], kit.context), /origin|official/i);
-  kit.git("remote", "set-url", "origin", "https://github.com/VladButacu/agentkit.git");
-  kit.variant.releaseCommit = "0".repeat(40);
-  await assert.rejects(runBootstrap(["--start-at-login"], kit.context), /commit|official/i);
-  assert.deepEqual(kit.activated, []);
-});
-
-test("rejects a verified Git tag whose runtime differs from the release archive", async (t) => {
-  const kit = gitCheckout(t, repo => writeFileSync(join(repo, "hooks", "runtime", "control-service.mjs"), "// modified runtime\n"));
-  await assert.rejects(runBootstrap(["--start-at-login"], kit.context), /does not match the official release/);
-  assert.deepEqual(kit.activated, []);
-});
 
 test("rejects unverified and corrupted release assets before publishing anything", async (t) => {
   const kit = fixture(t);
@@ -225,4 +189,12 @@ globalThis.fetch = async (target) => {
   await run(process.execPath, [launcher, "--open"], { env });
   assert.equal(readFileSync(log, "utf8").trim().split("\n").length, 2);
   assert.equal(existsSync(cache), false);
+});
+
+test("npm setup rejects Git installations before fetching or registering a service", async t => {
+  const kit = gitCheckout(t);
+  await assert.rejects(runBootstrap(["--start-at-login"], kit.context), /--install-dir/);
+  assert.deepEqual(kit.requests, []);
+  assert.deepEqual(kit.activated, []);
+  assert.equal(kit.git("status", "--porcelain"), "");
 });

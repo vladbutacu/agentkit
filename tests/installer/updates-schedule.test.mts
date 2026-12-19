@@ -14,7 +14,9 @@ function fixture(t: TestContext, dryRun = false) {
   const config = join(home, "config");
   const data = join(home, "data", "agentkit");
   const state = join(home, "state", "agentkit");
-  const repo = join(home, "checkout");
+  const repo = join(home, "release");
+  mkdirSync(repo);
+  writeFileSync(join(repo, ".agentkit-package"), "agentkit\n");
   const tools = { claude: join(home, ".claude"), codex: join(home, ".codex"), crew: join(home, ".kiro", "crew"),
     cursor: join(home, ".cursor"), kilo: join(home, ".kilo"), "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"),
     opencode: join(config, "opencode"), freehand: join(home, "freehand"), vibe: join(home, "vibe"), pi: join(home, "pi") };
@@ -35,11 +37,6 @@ function fixture(t: TestContext, dryRun = false) {
 function unitFile(kit: ReturnType<typeof fixture>, suffix: string): string {
   const id = createHash("sha256").update(kit.state).digest("hex").slice(0, 16);
   return join(kit.paths.config, "systemd", "user", `agentkit-update-${id}.${suffix}`);
-}
-
-function archiveRepo(kit: ReturnType<typeof fixture>): void {
-  mkdirSync(kit.repo, { recursive: true });
-  writeFileSync(join(kit.repo, ".agentkit-package"), "agentkit\n");
 }
 
 function withEnvironment(t: TestContext, name: string, value: string | undefined): void {
@@ -215,7 +212,6 @@ test("Task Scheduler uses a preload file for the environment and cleans up when 
 
 test("archive installs run a recovery launcher that is removed with the schedule", (t) => {
   const kit = fixture(t);
-  archiveRepo(kit);
   syncUpdateSchedule(kit.files, kit.paths, true, "linux", kit.command);
   assert.ok(existsSync(kit.launcher));
   assert.deepEqual((readJson(kit.record()).program as string[]).slice(1), [kit.launcher]);
@@ -230,7 +226,6 @@ test("archive installs run a recovery launcher that is removed with the schedule
 
 test("a symlinked archive recovery launcher is never rewritten", { skip: process.platform === "win32" }, (t) => {
   const kit = fixture(t);
-  archiveRepo(kit);
   syncUpdateSchedule(kit.files, kit.paths, true, "darwin", kit.command);
   const target = join(kit.home, "elsewhere.cjs");
   writeFileSync(target, "foreign");
@@ -242,7 +237,6 @@ test("a symlinked archive recovery launcher is never rewritten", { skip: process
 
 test("an archive whose update state sits inside it is rejected", (t) => {
   const kit = fixture(t);
-  archiveRepo(kit);
   const inside = { ...kit.paths, state: join(kit.repo, "state") };
   const files = new InstallerFiles(kit.home, kit.repo, inside.state, kit.paths.data);
   assert.throws(() => syncUpdateSchedule(files, inside, true, "linux", kit.command), /state must be outside the installation/);
@@ -250,17 +244,17 @@ test("an archive whose update state sits inside it is rejected", (t) => {
   assert.throws(() => syncUpdateSchedule(files, beside, true, "linux", kit.command), /state must be outside the installation/);
 });
 
-test("switching from an archive to a Git checkout drops the stale launcher and Windows preload", (t) => {
+test("a Git checkout cannot replace an existing archive schedule", t => {
   const kit = fixture(t);
-  archiveRepo(kit);
   syncUpdateSchedule(kit.files, kit.paths, true, "win32", kit.command);
+  const original = readJson(kit.record());
+  kit.calls.length = 0;
+  mkdirSync(join(kit.repo, ".git"));
+  assert.throws(() => syncUpdateSchedule(kit.files, kit.paths, true, "linux", kit.command), /require an npm installation/);
+  assert.deepEqual(kit.calls, []);
+  assert.deepEqual(readJson(kit.record()), original);
   assert.ok(existsSync(kit.launcher));
   assert.ok(existsSync(kit.preload));
-  mkdirSync(join(kit.repo, ".git"), { recursive: true });
-  syncUpdateSchedule(kit.files, kit.paths, true, "win32", kit.command);
-  assert.equal(existsSync(kit.launcher), false);
-  assert.ok(existsSync(kit.preload));
-  assert.equal((readJson(kit.record()).program as string[]).includes(kit.launcher), false);
 });
 
 test("a saved record with an unusable environment block still unregisters through the current paths", (t) => {
@@ -278,7 +272,6 @@ test("a saved record with an unusable environment block still unregisters throug
 
 test("an unchanged archive schedule leaves an intact launcher untouched and repairs a missing or stale one", (t) => {
   const kit = fixture(t);
-  archiveRepo(kit);
   syncUpdateSchedule(kit.files, kit.paths, true, "darwin", kit.command);
   const expected = readFileSync(kit.launcher, "utf8");
   writeFileSync(kit.launcher, expected);

@@ -9,10 +9,9 @@ import {
 import type { Delivery, Preference } from "../../src/installer/delivery.mts";
 import { InstallerFiles } from "../../src/installer/files.mts";
 import type { Tool } from "../../src/installer/paths.mts";
-import { captureLog, fakePath, git, gitCheckout, isolateGit, put, withEnv, world } from "./host-unit-fixture.mts";
+import { captureLog, fakePath, put, withEnv, world } from "./host-unit-fixture.mts";
 
 const windows = process.platform === "win32";
-const origin = "https://agentkit.invalid/test/agentkit.git";
 const core = "agentkit@agentkit";
 
 type World = ReturnType<typeof world>;
@@ -23,14 +22,13 @@ const calls = (w: World) => existsSync(join(w.root, "calls.log")) ? readFileSync
 const apply = (w: World, selected: Tool[], ...rest: [Preference?, boolean?, boolean?, boolean?]) =>
   applyDeliveryPreferences(w.writer, w.paths, new Set(selected), ...rest);
 
-/** A world whose PATH holds a fake `claude`, `codex` and `pi` (each logging its arguments) and git. */
+/** A world whose PATH holds a fake `claude`, `codex` and `pi` (each logging its arguments). */
 function setup(t: Parameters<typeof world>[0], clis: readonly ("claude" | "codex" | "pi")[] = ["claude", "codex", "pi"]) {
   const w = world(t);
   const log = captureLog(t);
-  isolateGit(t, w.root);
   const record = join(w.root, "calls.log");
   const script = (name: string) => `echo '${name} '"$*" >> '${record}'\nif [ -n "$AGENTKIT_FAIL" ]; then case "$*" in *"$AGENTKIT_FAIL"*) echo failed >&2; exit 1;; esac; fi`;
-  fakePath(t, w.root, Object.fromEntries(clis.map((name) => [name, script(name)])), true);
+  fakePath(t, w.root, Object.fromEntries(clis.map((name) => [name, script(name)])));
   withEnv(t, "AGENTKIT_FAIL", undefined);
   return { w, log };
 }
@@ -122,13 +120,6 @@ test("Claude gets the native plugin installed from the install itself, or falls 
   assert.deepEqual(saved(w).resolved, { claude: "plugin" });
 });
 
-test("Claude without a manifest in the install uses the repository's own origin", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
-  const { w } = setup(t);
-  gitCheckout(w.repo, origin);
-  assert.deepEqual(apply(w, ["claude"]).modes, { claude: "plugin" });
-  assert.deepEqual(calls(w), [`claude plugin marketplace add ${origin}`, `claude plugin install ${core}`]);
-});
-
 test("a package folder is a native source even without a Git origin", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   put(join(w.repo, ".agentkit-package"), "");
@@ -202,9 +193,8 @@ test("Pi is delivered as a package when the CLI can register it and as links whe
 test("Cursor installs its plugin from the install, or stays on links", { skip: windows && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   put(join(w.repo, ".cursor-plugin", "plugin.json"), "{}");
-  gitCheckout(w.repo, origin);
   assert.deepEqual(apply(w, ["cursor"], "native", false, false, false).modes, { cursor: "links" });
-  git(w.repo, "tag", "v1.0.0");
+  put(join(w.repo, ".agentkit-package"), "agentkit\n");
   assert.deepEqual(apply(w, ["cursor"]).modes, { cursor: "plugin" });
   assert.deepEqual(apply(w, ["cursor"]).modes, { cursor: "plugin" });
   unlinkSync(stateFile(w));
@@ -217,12 +207,11 @@ test("Cursor installs its plugin from the install, or stays on links", { skip: w
 test("Cursor refuses a plugin folder it does not manage, and strict mode reports a fallback", { skip: process.platform === "win32" && "uses POSIX shell stand-ins for the tool CLIs" }, (t) => {
   const { w } = setup(t);
   put(join(w.repo, ".cursor-plugin", "plugin.json"), "{}");
-  gitCheckout(w.repo, origin);
+  put(join(w.repo, ".agentkit-package"), "agentkit\n");
   put(join(w.tools.cursor, "plugins", "local", "agentkit", ".cursor-plugin", "plugin.json"), "{}");
   assert.throws(() => apply(w, ["cursor"]), /managed outside this installer/);
   const fresh = setup(t);
   put(join(fresh.w.repo, ".cursor-plugin", "plugin.json"), "{}");
-  gitCheckout(fresh.w.repo, origin);
   assert.throws(() => apply(fresh.w, ["cursor"], "native", false, false, true), /could not be verified for Cursor/);
 });
 

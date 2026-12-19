@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs, { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { InstallerFiles, readJson } from "../../src/installer/files.mts";
 import { agentkitMarketplaceOwnership, checkout, installDesloppify } from "../../src/installer/dependencies.mts";
@@ -12,7 +11,7 @@ import { assertSuccess, installerFixture, put, putJson, skill } from "./installe
 const repository = "https://agentkit.invalid/vendor/example.git";
 const desloppifyRef = "3a7735d531a96b6a226bfbdc9fd662b14195f857";
 
-test("marketplace ownership preserves a failed Git config lookup", { skip: process.platform === "win32" }, (t) => {
+test("matching a Git origin does not confer marketplace ownership", { skip: process.platform === "win32" }, (t) => {
   const kit = installerFixture(t);
   kit.init(kit.repo);
   kit.git(kit.repo, "remote", "add", "origin", "https://example.invalid/custom-agentkit.git");
@@ -20,36 +19,13 @@ test("marketplace ownership preserves a failed Git config lookup", { skip: proce
   putJson(config, { extraKnownMarketplaces: {
     agentkit: { source: { source: "git", url: "https://example.invalid/custom-agentkit.git" } },
   } });
-  const systemGitResult = spawnSync("which", ["git"], { encoding: "utf8" });
-  assert.equal(systemGitResult.status, 0, systemGitResult.stderr);
-  const systemGit = systemGitResult.stdout.trim();
-  const gitShim = join(kit.root, "git");
-  put(gitShim, `#!/bin/sh
-if [ "$3" = "config" ] && [ "$4" = "--get" ] && [ "$5" = "remote.origin.url" ]; then
-  echo 'simulated Git config failure' >&2
-  exit 7
-fi
-exec "$AGENTKIT_TEST_SYSTEM_GIT" "$@"
-`);
-  chmodSync(gitShim, 0o755);
-  const previousPath = process.env.PATH;
-  const previousGit = process.env.AGENTKIT_TEST_SYSTEM_GIT;
-  process.env.PATH = [kit.root, dirname(systemGit)].join(delimiter);
-  process.env.AGENTKIT_TEST_SYSTEM_GIT = systemGit;
-  t.after(() => {
-    if (previousPath === undefined) delete process.env.PATH;
-    else process.env.PATH = previousPath;
-    if (previousGit === undefined) delete process.env.AGENTKIT_TEST_SYSTEM_GIT;
-    else process.env.AGENTKIT_TEST_SYSTEM_GIT = previousGit;
-  });
   const paths = {
     ...installPaths(kit.repo), home: kit.home, config: kit.config, state: kit.state, data: kit.data,
     tools: { ...installPaths(kit.repo).tools, claude: kit.claude, codex: kit.codex },
   };
   const writer = new InstallerFiles(kit.home, kit.repo, kit.state, kit.data);
 
-  assert.throws(() => agentkitMarketplaceOwnership(writer, paths, "claude"),
-    /Could not read Git origin.*simulated Git config failure/);
+  assert.equal(agentkitMarketplaceOwnership(writer, paths, "claude"), "foreign");
   assert.match(readFileSync(config, "utf8"), /custom-agentkit\.git/);
 });
 

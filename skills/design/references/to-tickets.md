@@ -32,9 +32,11 @@ Break the work into **tracer bullet** tickets.
 
 </vertical-slice-rules>
 
-Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
+Separate work prerequisites from integration order using the [ticket contract](#ticket-contract).
 
 **Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
+
+Carry the plan's failure and recovery cases into the responsible ticket. If a change spans a producer and consumer, assign one owner the integrated check and make its prerequisites explicit. Name the [integration owner and handoff order](../../engineering/references/executing-plans.md#coordinate-writers) for shared outputs. Keep independent work unblocked.
 
 ### 4. Quiz the user
 
@@ -43,42 +45,51 @@ For a feature-work handoff, save the local draft tickets and capture the proposa
 Present the proposed breakdown as a numbered list. For each ticket, show:
 
 - **Title**: short descriptive name
-- **Blocked by**: which other tickets (if any) must complete first
+- **Dependencies and priority**: what gates implementation, what gates only integration and which ready work takes priority
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 
-Ask the user:
-
-- Does the granularity feel right? (too coarse / too fine)
-- Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
-- Should any tickets be merged or split further?
-
-Iterate until the user approves the breakdown.
+Ask for one decision on the breakdown, including any unresolved questions about granularity and dependencies. Reuse explicit approval for the identical captured breakdown. Follow the [ticket handoff](../../engineering/references/executing-plans.md#ticket-handoff) for changes.
 
 ### 5. Publish the tickets to the configured tracker
 
 Publish the approved tickets. **How** depends on the agreed project tracker; the tickets are the same either way, only the shape of the blocking edges changes:
 
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the ticket numbers it depends on, such as `01, 03`. Use the per-ticket file template below: one ticket per file, never a single combined file. Then run `node scripts/to-tickets/validate-tickets.mjs <project>/.scratch/<feature-slug>/issues` from this skill's folder, where `<project>` is the absolute path of the project root, and fix every problem it reports. It rejects file paths and code fences, so a prototype snippet inlined under the exception above needs a manual check instead. Reuse the [feature workflow's ignore convention](feature-work.md).
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. If the source was an existing issue, make each ticket its sub-issue using the tracker's native relationship. Apply the established agent-ready label when one exists; the tickets are agent-grabbable by construction.
-
-`executing-plans.md` in the `engineering` skill works the **frontier**: for a purely linear chain that means top to bottom.
+- **Local files** follow the [ticket contract](#ticket-contract) and the [feature workflow’s ignore convention](feature-work.md).
+- **External trackers** get one issue per ticket. Record the mapping to local IDs, then link blockers using native relationships or the issue body. Preserve integration order separately. Use the project's agent-ready label when available. If the source was an issue, make the tickets its sub-issues.
 
 Leave any parent issue unchanged. Its status is outside what this skill publishes.
 
+## Ticket contract
+
+Save one ticket per file in `.scratch/<feature-slug>/issues/<ID>-<slug>.md`. Use lowercase letters and digits separated by single hyphens for the slug. Keep IDs stable across edits and removals. Use `01` through `99`, then `100` onward. Gaps are valid. Match the heading exactly to the ID. Reserve `README.md` and `notes.md` for notes. Other Markdown and all names starting with a number must be valid tickets.
+
+- **Blocked by** lists tickets that must be complete before implementation. Use `None (can start immediately)` for no blockers.
+- **Integrate after** lists additional tickets that gate integration only. Omit the line if empty. For example, ticket `09` can start before `72` and `84` if it lists them only under `Integrate after`.
+- Separate IDs with commas, semicolons or `and`. References can point in either numeric direction. Reject missing or repeated IDs, self references and cycles across both lists.
+- **Priority** is optional. Order each ready queue by `P0`, `P1`, and so on, then unranked work. Break ties by numeric ID.
+
+Use each field once. Keep criteria above the final **Done** entry. The [approval snapshot](../../engineering/references/executing-plans.md#ticket-handoff) allows status changes, checkbox progress and appended completion evidence. Other changes require renewed approval.
+
+From this skill’s folder, run `node scripts/to-tickets/validate-tickets.mjs <issues-folder>` before handoff. Fix every reported problem. For scheduling, pass `--ready <issues-folder>` and supply reconciled evidence on standard input as JSON, for example `{"09":"completed","72":"integrated"}`. Use `completed` for accepted work and `integrated` once that work is verified in the target checkout. Omit unverified IDs. The command trusts this input. It returns `implement` for uncompleted tickets whose blockers are complete and `integrate` for completed tickets whose predecessors in both lists are integrated.
+
 <local-ticket-template>
 
-# <NN>: <Ticket title>
+# <ID>: <Ticket title>
 
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
 
 **Blocked by:** the numbers of the tickets that gate this one, or "None (can start immediately)".
+
+**Integrate after:** 72, 84
+
+**Priority:** P1
 
 **Status:** ready-for-agent
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
 
-**Done:** _appended by the executor: the commits, and one line on what landed_
+**Done:** _append only after acceptance, with evidence and the result_
 
 </local-ticket-template>
 

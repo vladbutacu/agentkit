@@ -4,7 +4,8 @@ interface HostLayout {
   rulesFile: string;
 }
 
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 function copyFiles(source: string, destination: string) {
@@ -55,5 +56,17 @@ export function verifyBundle(workspace: string, host: HostLayout, variant: strin
     entry.isDirectory() && entry.name !== targetSkill && existsSync(join(root, entry.name, 'SKILL.md')))
     .map(({ name }) => name).sort();
   const valid = variant === 'installed' ? targetAvailable : !targetAvailable;
-  return { host: host.id, variant, targetSkill, targetAvailable, siblings, staged: [...staged].sort(), valid };
+  const siblingHash = createHash('sha256').update(JSON.stringify(
+    siblings.map(name => [name, hashDirectory(join(root, name))]))).digest('hex');
+  return { host: host.id, variant, targetSkill, targetAvailable, siblingHash, siblings, staged: [...staged].sort(), valid };
+}
+
+export function hashDirectory(directory: string) {
+  const digest = createHash('sha256');
+  for (const file of readdirSync(directory, { recursive: true, encoding: 'utf8' }).sort()) {
+    const path = join(directory, file);
+    if (!lstatSync(path).isFile()) continue;
+    digest.update(file.replaceAll('\\', '/')).update('\0').update(createHash('sha256').update(readFileSync(path)).digest());
+  }
+  return digest.digest('hex');
 }

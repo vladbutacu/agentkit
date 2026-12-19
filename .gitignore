@@ -13,6 +13,8 @@ AGENTS.local.md
 scorecard.png
 /node_modules/
 /.typescript-build/
+/dist/
+/.agentkit-build-*/
 /test-results/
 /.pw-browsers/
 /.coverage/

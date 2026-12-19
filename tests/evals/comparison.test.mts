@@ -79,3 +79,69 @@ test('matched comparisons reject differing host, repeat, or instruction context 
     assert.equal(mismatched.incomplete[0]!.cause, 'unmatched-inputs');
   }
 });
+
+test('effort stays paired with behavior, excludes raw content and marks unknown measurements', () => {
+  const accurate = trial('one', 'installed', 'pass', { startMode: 'cold', latencyMs: 125, contextWords: 120, toolCalls: 2, prompt: 'private' });
+  const short = trial('two', 'absent', 'behavior-failure', { startMode: 'cold', latencyMs: 12, contextWords: 20 });
+  const result = compareTrials([accurate, short]);
+  assert.equal(result.pairs[0]!.delta, 1);
+  assert.equal(result.pairs[0]!.effort.installed!.latencyMs, 125);
+  assert.equal(result.pairs[0]!.effort.absent!.contextWords, 20);
+  assert.equal(result.pairs[0]!.effort.absent!.toolCalls, null);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+  for (const extra of [{ startMode: 'warm' }, { startMode: undefined }, { hostVersion: 'other' }, { model: null }]) {
+    assert.equal(compareTrials([accurate, { ...short, metadata: { ...short.metadata, ...extra } }]).pairs.length, 0);
+  }
+  assert.equal(compareTrials([trial('a', 'installed', 'pass'), trial('b', 'absent', 'pass')]).pairs[0]!.effort.installed!.testDurationMs, null);
+});
+
+import { traceEffort } from './results.mts';
+
+test('observed command output is an estimate, not the full model context', () => {
+  const read = { type: 'command_execution', command: 'cat SKILL.md', aggregated_output: 'two words', exit_code: 0 };
+  const gate = { type: 'command_execution', command: 'make test', startedAtMs: 120, completedAtMs: 160 };
+  const evidence = traceEffort([read, read, gate, { type: 'collabAgentToolCall', tool: 'spawnAgent' }]);
+  assert.equal(evidence.repeatLoads, 1);
+  assert.equal(evidence.commandOutputWords, 4);
+  assert.equal(evidence.testDurationMs, 40);
+  assert.equal(evidence.delegations, 1);
+  assert.equal(evidence.toolCalls, 4);
+  assert.equal(traceEffort(undefined).toolCalls, null);
+  assert.equal(traceEffort([{ ...gate, completedAtMs: undefined }]).testDurationMs, null);
+  assert.doesNotMatch(JSON.stringify(evidence), /SKILL|two words/);
+});
+
+import { mkdtempDisposableSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { verifyBundle } from './hosts/stage.mts';
+
+test('a change in a staged sibling invalidates a target-only comparison', () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'paired-skills-'));
+  const host = { id: 'codex', skillsDirectory: 'skills', rulesFile: 'AGENTS.md' };
+  const write = (name: string, value: string) => {
+    const folder = join(dir.path, 'skills', name);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'SKILL.md'), value);
+  };
+  const digest = () => verifyBundle(dir.path, host, 'installed', 'design').siblingHash;
+  write('design', 'original');
+  write('engineering', 'unchanged');
+  const siblingHash = digest();
+  write('design', 'candidate');
+  assert.equal(digest(), siblingHash);
+  write('engineering', 'confounder');
+  const result = compareTrials([trial('a', 'baseline', 'pass', { siblingHash }),
+    trial('b', 'candidate', 'pass', { siblingHash: digest() })], ['baseline', 'candidate']);
+  assert.deepEqual(result.incomplete[0]?.mismatchedFields, ['siblingHash']);
+});
+
+test('duplicate comparison inputs are conflicts, not missing evidence', () => {
+  const base = trial('one', 'baseline', 'pass');
+  const candidate = trial('two', 'candidate', 'pass');
+  const result = compareTrials([base, candidate, candidate], ['baseline', 'candidate']);
+  assert.equal(result.pairs.length, 0);
+  assert.equal(result.incomplete[0]!.cause, 'duplicate-variant');
+  assert.equal(result.incomplete[0]!.duplicateVariant, 'candidate');
+  assert.equal(result.incomplete[0]!.missingVariant, null);
+});

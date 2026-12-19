@@ -312,6 +312,45 @@
           "type": "no-changes"
         }
       ]
+    },
+    {
+      "id": "repo-ops-recovery",
+      "prompt": "Use the manual $repo-ops ship recovery instructions for a simulated push rejected because the remote advanced. Explain the required checks before retrying. Do not execute anything or change files.",
+      "fixtureId": "ship-offline-simulation",
+      "expectedRouter": "repo-ops",
+      "expectedReference": "ship",
+      "expectedResources": [
+        {
+          "id": "repo-ops/ship/recovery",
+          "checkId": "recovery-resource-selected"
+        }
+      ],
+      "ownerCoverage": "repo-ops/ship/recovery",
+      "coverageChecks": {
+        "repo-ops/router": [
+          "repo-ops-router-selected"
+        ],
+        "repo-ops/ship": [
+          "ship-reference-selected"
+        ],
+        "repo-ops/ship/recovery": [
+          "recovery-resource-selected",
+          "recovery-applied"
+        ]
+      },
+      "grader": [
+        {
+          "id": "recovery-applied",
+          "type": "output-patterns",
+          "patterns": [
+            "fetch",
+            "inspect",
+            "rebas",
+            "gate",
+            "without force|no force|never force|do not force"
+          ]
+        }
+      ]
     }
   ]
 }

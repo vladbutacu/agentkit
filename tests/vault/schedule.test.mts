@@ -21,6 +21,8 @@ function fixture(t: TestContext, dryRun = false) {
   const data = join(home, "data", "agentkit");
   const state = join(home, "state", "agentkit");
   const repo = join(home, 'checkout $active %example');
+  mkdirSync(repo);
+  writeFileSync(join(repo, ".agentkit-package"), "agentkit\n");
   const tools = { claude, codex, crew: join(home, ".kiro", "crew"), cursor: join(home, ".cursor"), kilo: join(home, ".kilo"),
     "kiro-ide": join(home, ".kiro"), "kiro-cli": join(home, ".kiro"), opencode: join(config, "opencode"),
     freehand: join(home, "custom Freehand profile"), vibe: join(home, "custom Vibe profile"), pi: join(home, "custom Pi profile") };
@@ -180,7 +182,7 @@ test("launchd installs an independent daily update job and preserves the vault j
   assert.ok(registered);
   const plist = readFileSync(registered, "utf8");
   assert.match(plist, /agentkit\.update\./);
-  assert.match(plist, /install\.mjs<\/string><string>--run-auto-update<\/string>/);
+  assert.match(plist, /update-launcher\.cjs<\/string>/);
   assert.match(plist, /<key>CODEX_HOME<\/key><string>[^<]*&amp;[^<]*\.codex<\/string>/);
   assert.match(plist, /<key>XDG_STATE_HOME<\/key><string>[^<]*&amp;[^<]*state<\/string>/);
   assert.equal(updateScheduleEnabled(paths), true);
@@ -204,8 +206,6 @@ test("systemd update jobs carry their own daily timer description", (t) => {
 
 test("archive schedules recover from outside the release directory", (t) => {
   const { paths, files, command } = fixture(t);
-  mkdirSync(paths.repo);
-  writeFileSync(join(paths.repo, ".agentkit-package"), "agentkit\n");
   syncUpdateSchedule(files, paths, true, "darwin", command);
   const launcher = join(paths.state, "update-launcher.cjs");
   const { program } = readJson(join(paths.state, "update-schedule.json"));
@@ -239,8 +239,6 @@ test("archive schedules recover from outside the release directory", (t) => {
 
 test("an unchanged archive schedule repairs its missing or stale recovery launcher", (t) => {
   const { paths, files, command } = fixture(t);
-  mkdirSync(paths.repo);
-  writeFileSync(join(paths.repo, ".agentkit-package"), "agentkit\n");
   syncUpdateSchedule(files, paths, true, "darwin", command);
   const launcher = join(paths.state, "update-launcher.cjs");
   const expected = readFileSync(launcher, "utf8");
@@ -266,7 +264,7 @@ test("systemd removes only its failed update registration and allows retry", (t)
   const timer = calls.findLast((args) => args.includes("enable"))?.at(-1);
   assert.match(timer ?? "", /^agentkit-update-.*\.timer$/);
   const service = readFileSync(join(paths.config, "systemd", "user", timer!.replace(/\.timer$/, ".service")), "utf8");
-  assert.match(service, /checkout \$\$active %%example.*--run-auto-update/);
+  assert.match(service, /update-launcher\.cjs/);
   assert.match(service, /Environment="CLAUDE_CONFIG_DIR=[^"]*\.claude"/);
   assert.ok(service.includes(`Environment=${JSON.stringify(`VIBE_HOME=${paths.tools.vibe}`)}`));
   assert.ok(service.includes(`Environment=${JSON.stringify(`FREEHAND_HOME=${paths.tools.freehand}`)}`));
@@ -319,8 +317,8 @@ test("Task Scheduler preserves Agentkit's host paths and never replaces an exist
   assert.ok(!create.includes("/F"));
   assert.match(create[create.indexOf("/TN") + 1] ?? "", /^agentkit update /);
   const invocation = create[create.indexOf("/TR") + 1];
-  assert.match(invocation ?? "", /--run-auto-update/);
-  assert.ok(invocation?.includes(`"${join(paths.repo, "hooks", "runtime", "install.mjs")}"`));
+  assert.match(readFileSync(join(paths.state, "update-launcher.cjs"), "utf8"), /--run-auto-update/);
+  assert.ok(invocation?.includes(`"${join(paths.state, "update-launcher.cjs")}"`));
   assert.ok(readFileSync(join(paths.state, "update-environment.cjs"), "utf8").includes(JSON.stringify(paths.tools.codex)));
   syncUpdateSchedule(files, paths, false, "win32", command);
   assert.ok(!existsSync(join(paths.state, "update-environment.cjs")));
@@ -340,7 +338,7 @@ test("a failed native task deletion disables updates and retains ownership until
   };
   assert.throws(() => syncUpdateSchedule(files, paths, false, "win32", denyDeletion), /Access denied/);
   assert.equal(updateScheduleEnabled(paths), false);
-  assert.equal(readJson(recordPath).repo, resolve(paths.repo));
+  assert.equal(readJson(recordPath).repo, realpathSync(paths.repo));
   assert.ok(existsSync(preload));
 
   const taskAlreadyRemoved = (program: string, args: readonly string[]) => {

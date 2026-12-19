@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
@@ -42,7 +41,7 @@ test("a scheduled invocation exits cleanly when automatic updates are disabled",
   assert.equal(existsSync(kit.state), false);
 });
 
-test("automatic updates require a detached release for every automatic mode spelling", (t) => {
+test("automatic updates reject Git checkouts for every automatic mode spelling", (t) => {
   const kit = installerFixture(t);
   kit.init(kit.repo);
   kit.commit(kit.repo, "Fixture release");
@@ -50,7 +49,7 @@ test("automatic updates require a detached release for every automatic mode spel
   for (const choice of [["--auto-update"], ["--update-mode", "automatic"]]) {
     const result = kit.invoke("--dry-run", "--tools", "codex", "--plugins", "none", ...choice);
     assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stderr, /require a detached Agentkit release checkout/);
+    assert.match(result.stderr, /Git checkouts are unsupported/);
   }
   assert.equal(existsSync(kit.state), false);
 });
@@ -97,25 +96,6 @@ test("setup rejects dream modifiers without an explicit runner", (t) => {
   assert.equal(emptyRunner.status, 1, emptyRunner.stdout);
   assert.match(emptyRunner.stderr, /--dream requires an agent name or none/);
   assert.equal(existsSync(kit.state), false);
-});
-
-test("an explicit update check reports Git failures without changing the notice marker", { skip: process.platform === "win32" }, (t) => {
-  const kit = installerFixture(t);
-  kit.init(kit.repo);
-  kit.commit(kit.repo, "Tagless install");
-  kit.git(kit.repo, "remote", "add", "origin", kit.repo);
-  const marker = join(kit.state, "update-check.json");
-  putJson(marker, { checked: 0, message: "keep", notified: 0 });
-  const bin = join(kit.root, "failing-git");
-  const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
-  put(join(bin, "git"), `#!/bin/sh\ncase " $* " in *" describe "*) echo "simulated describe failure" >&2; exit 2;; esac\nexec ${JSON.stringify(realGit)} "$@"\n`);
-  chmodSync(join(bin, "git"), 0o755);
-  kit.env.PATH = `${bin}:${kit.env.PATH}`;
-
-  const result = kit.invoke("--check-update");
-  assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /simulated describe failure/);
-  assert.deepEqual(JSON.parse(readFileSync(marker, "utf8")), { checked: 0, message: "keep", notified: 0 });
 });
 
 test("an archive update check reads release metadata and reports only newer versions", (t) => {
@@ -175,8 +155,7 @@ test("help exits before any requested action is dispatched", (t) => {
   const result = kit.invoke("--help", "--update");
   assertSuccess(result);
   assert.match(result.stdout, /Options:.*--update/);
-  assert.match(result.stdout, /--check-update refreshes Git tags and origin\/main in a checkout/);
-  assert.match(result.stdout, /archive installs check published release metadata/);
+  assert.match(result.stdout, /--check-update checks published release metadata/);
   assert.equal(result.stderr, "");
   assert.equal(existsSync(kit.state), false);
 });
@@ -255,7 +234,7 @@ test("status does not advertise automatic updates for an attached checkout", (t)
   kit.git(kit.repo, "tag", "v1.0.0");
   const result = kit.invoke("--status", "--tools", "claude", "--delivery", "links", "--plugins", "none", "--instructions", "keep", "--auto-update");
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /detached Agentkit release checkout/);
+  assert.match(result.stderr, /Git checkouts are unsupported/);
   assert.equal(existsSync(kit.state), false);
 });
 
@@ -267,7 +246,7 @@ test("status validates a saved automatic update schedule against the checkout", 
   putJson(join(kit.state, "update-schedule.json"), { repo: kit.repo, enabled: true });
   const result = kit.invoke("--status", "--tools", "claude", "--delivery", "links", "--plugins", "none", "--instructions", "keep");
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /detached Agentkit release checkout/);
+  assert.match(result.stderr, /Git checkouts are unsupported/);
 });
 
 test("apply validates a saved automatic update schedule against the checkout", (t) => {
@@ -278,7 +257,7 @@ test("apply validates a saved automatic update schedule against the checkout", (
   putJson(join(kit.state, "update-schedule.json"), { repo: kit.repo, enabled: true });
   const result = kit.invoke("--tools", "claude", "--delivery", "links", "--plugins", "none", "--instructions", "keep");
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /detached Agentkit release checkout/);
+  assert.match(result.stderr, /Git checkouts are unsupported/);
 });
 
 test("invalid plugin choices do not disable the update schedule", (t) => {
@@ -356,4 +335,15 @@ test("an unattended refresh leaves a host-disabled optional plugin disabled", { 
 
   assertSuccess(kit.invoke("--tools", "codex", "--plugins", "optional", "--delivery", "links", "--refresh-native"));
   assert.equal(existsSync(log), false);
+});
+
+test("a Git checkout cannot be wired into clients or updated as an npm installation", t => {
+  const kit = installerFixture(t);
+  kit.init(kit.repo);
+  for (const args of [["--tools", "codex", "--dry-run"], ["--check-update"], ["--update"]]) {
+    const result = kit.invoke(...args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /npx @vladbutacu\/agentkit-control/);
+  }
+  assert.equal(existsSync(kit.state), false);
 });

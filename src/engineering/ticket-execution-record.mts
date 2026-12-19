@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, fsyncSync, linkSync, lstatSync, realpathSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { runCommand } from "./ticket-execution-command.mts";
 import { isRecord } from "../../hooks/runtime/value.mts";
 import { withCleanup, type SynchronousCallback } from "../../hooks/runtime/value.mts";
 
@@ -150,4 +151,25 @@ export class ExecutionRecord<T> {
       `Ticket execution record write and cleanup failed at ${this.path}`,
       `Ticket execution record cleanup failed at ${this.path}`);
   }
+}
+
+export function evidenceDigest(root: string, scope: string, id: string, context: string, paths: string[]): string {
+  if (!context.trim()) throw new Error("provide the verification inputs");
+  const names = paths.map((name) => {
+    const local = relative(root, resolve(root, name));
+    if (!local || isAbsolute(name) || isAbsolute(local) || local.split(sep)[0] === "..") {
+      throw new Error(`expected a checkout-relative path: ${name}`);
+    }
+    return local;
+  }).sort();
+  const files = names.map((local) => {
+    const path = resolve(root, local);
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat) return [local, null];
+    if (!stat.isFile() || realpathSync(path) !== path) throw new Error(`expected a regular checkout file: ${local}`);
+    return [local, stat.mode, createHash("sha256").update(readFileSync(path)).digest("hex")];
+  });
+  const index = runCommand(["git", "--literal-pathspecs", "ls-files", "--stage", "-z", "--", ...names], { cwd: root });
+  if (index.exitCode !== 0) throw new Error(`cannot verify staged content: ${index.stderr}`);
+  return createHash("sha256").update(JSON.stringify([scope, id, context, files, index.stdout])).digest("hex");
 }

@@ -18,7 +18,7 @@ test("the installer prints its help and rejects unusable command lines before ch
   assert.equal(help.code, 0);
   assert.match(help.out, /Install shared skills/);
   assert.match(help.out, /--run-control-job/);
-  assert.match(help.out, /--check-update refreshes Git tags/);
+  assert.match(help.out, /--check-update checks published release metadata/);
   const rejected: [string[], RegExp][] = [
     [["--status", "--inventory"], /Choose one primary action. Conflicting actions: --status, --inventory/],
     [["--uninstall", "--tools", "codex"], /--tools cannot be combined with --uninstall/],
@@ -81,10 +81,15 @@ test("the status preview reports the next question and the flags that would be u
     "--instructions", "keep", "--dry-run")).out);
   assert.equal(done.step, "done");
   assert.ok(done.run_with.includes("--dry-run"));
-  // Automatic updates need a release checkout unless the installation is an unpacked archive.
+  // Automatic updates need a release archive.
   const auto = await kit.run("--status", "--tools", "claude", "--delivery", "links", "--plugins", "none", "--auto-update", "--instructions", "keep");
   assert.equal(auto.code, 1);
-  assert.match(auto.err, /Git checkout|git|Automatic updates/i);
+  assert.match(auto.err, /Automatic updates require an npm installation/);
+  const apply = await kit.run("--tools", "claude", "--delivery", "links", "--plugins", "none", "--auto-update", "--instructions", "keep");
+  assert.match(apply.err, /Automatic updates require an npm installation/);
+  kit.init(kit.repo);
+  assert.match((await kit.run("--inventory")).err, /Git checkouts are unsupported/);
+  rmSync(join(kit.repo, ".git"), { recursive: true });
   // Foreign instruction files are reported as a question.
   put(join(kit.claude, "CLAUDE.md"), "My own rules\n");
   const foreign = JSON.parse((await kit.run("--status", "--tools", "claude", "--delivery", "links", "--plugins", "none", "--no-auto-update")).out);
@@ -110,7 +115,7 @@ test("a scheduled update does nothing while automatic updates are off", async (t
   const kit = installHarness(t);
   assert.equal((await kit.run("--run-auto-update")).code, 0);
   putJson(join(kit.state, "update-schedule.json"), { repo: kit.repo, enabled: true });
-  // Without a Control update worker in the release the update itself runs, and fails on a folder that is not a checkout.
+  // Without a Control update worker in the release the update itself runs, and fails on a folder that is not a release archive.
   const result = await kit.run("--run-auto-update");
   assert.equal(result.code, 1);
   const manual = await kit.run("--update");
@@ -147,25 +152,10 @@ else if (args.includes("show")) console.log("active");
   assert.equal(result.out, "");
 });
 
-test("checking for updates reports through the Git remote or fails clearly", async (t) => {
+test("checking for updates rejects a directory without a release marker", async (t) => {
   const kit = installHarness(t);
   const failed = await kit.run("--check-update");
   assert.equal(failed.code, 1);
-  const origin = join(kit.root, "origin");
-  kit.init(origin);
-  put(join(origin, "file.txt"), "x");
-  kit.commit(origin, "first");
-  kit.init(kit.repo);
-  put(join(kit.repo, "file.txt"), "x");
-  kit.commit(kit.repo, "first");
-  kit.git(kit.repo, "remote", "add", "origin", origin);
-  kit.git(origin, "tag", "v1.0.0");
-  kit.git(origin, "tag", "v2.0.0");
-  const result = await kit.run("--check-update");
-  assert.equal(result.code, 0, result.err);
-  assert.match(result.out, /agentkit v2\.0\.0 available/);
-  assert.ok(mkdirSync);
-  assert.ok(readFileSync);
 });
 
 const everyTool = "claude,codex,cursor,kilo,kiro-cli,kiro-ide,opencode,vibe,freehand,pi,crew";
@@ -404,28 +394,6 @@ test("native delivery reaches every tool that has a native channel", async (t) =
   assert.equal(result.code, 0, result.err);
 });
 
-test("a release checkout without a tag is flagged and automatic updates need a tagged, clean checkout", async (t) => {
-  const kit = installHarness(t);
-  kit.init(kit.repo);
-  kit.commit(kit.repo, "release");
-  const setup = ["--tools", "claude", "--delivery", "links", "--plugins", "none", "--instructions", "keep"];
-  const untagged = await kit.run(...setup, "--no-auto-update");
-  assert.equal(untagged.code, 0, untagged.err);
-  assert.match(untagged.out, /WARNING: this tree is not at a release tag/);
-  assert.match((await kit.run(...setup, "--auto-update")).err, /detached Agentkit release checkout/);
-  kit.git(kit.repo, "checkout", "--quiet", "--detach");
-  assert.match((await kit.run(...setup, "--auto-update")).err, /pinned to a stable Agentkit release tag/);
-  kit.git(kit.repo, "tag", "v1.2.3");
-  const tagged = await kit.run(...setup, "--auto-update");
-  assert.equal(tagged.code, 0, tagged.err);
-  assert.doesNotMatch(tagged.out, /WARNING: this tree is not at a release tag/);
-  assert.ok(existsSync(join(kit.state, "update-schedule.json")));
-  // The saved schedule applies when the command line does not say.
-  const kept = await kit.run(...setup);
-  assert.equal(kept.code, 0, kept.err);
-  assert.ok(existsSync(join(kit.state, "update-schedule.json")));
-});
-
 test("a dream runner has to be a tool where Vault is on", async (t) => {
   const kit = installHarness(t, { archive: true, vault: true });
   const setup = ["--tools", "claude,codex", "--delivery", "links", "--no-auto-update", "--instructions", "keep", ...subagents];
@@ -567,4 +535,17 @@ test("Control removes one tool and leaves the rest of the installation alone", a
   assert.equal(removed.job?.status, "succeeded", removed.result.out);
   assert.equal(existsSync(join(kit.claude, "skills", "example")), false);
   assert.ok(existsSync(join(kit.codex, "skills", "example")));
+});
+
+
+test("a saved schedule survives a repeat installation", async t => {
+  const kit = installHarness(t, { archive: true });
+  const setup = ["--tools", "claude", "--delivery", "links", "--plugins", "none", "--instructions", "keep"];
+  const tagged = await kit.run(...setup, "--auto-update");
+  assert.equal(tagged.code, 0, tagged.err);
+  assert.ok(existsSync(join(kit.state, "update-schedule.json")));
+  // The saved schedule applies when the command line does not say.
+  const kept = await kit.run(...setup);
+  assert.equal(kept.code, 0, kept.err);
+  assert.ok(existsSync(join(kit.state, "update-schedule.json")));
 });

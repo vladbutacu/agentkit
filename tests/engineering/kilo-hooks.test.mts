@@ -64,7 +64,7 @@ test("Kilo transforms real prompts, model context and compaction with a per-sess
     if (oldState === undefined) delete process.env.XDG_STATE_HOME;
     else process.env.XDG_STATE_HOME = oldState;
   });
-  const { default: plugin } = await import(new URL("../../hooks/kilo/server.mjs", import.meta.url).href) as
+  const { default: plugin } = await import(new URL("../../dist/hooks/kilo/server.mjs", import.meta.url).href) as
     typeof import("../../hooks/kilo/server.mjs");
   let lookups = 0;
   const hooks = await plugin.server({ client: { session: {
@@ -110,7 +110,7 @@ test("Kilo transforms real prompts, model context and compaction with a per-sess
 
 test("Kilo reports context and mode-write failures while keeping hooks fail-open", async (t) => {
   const kit = installerFixture(t);
-  const { default: plugin } = await import(new URL("../../hooks/kilo/server.mjs", import.meta.url).href) as
+  const { default: plugin } = await import(new URL("../../dist/hooks/kilo/server.mjs", import.meta.url).href) as
     typeof import("../../hooks/kilo/server.mjs");
   const hooks = await plugin.server(
     { client: { session: { get: async () => ({ data: {} }) } } },

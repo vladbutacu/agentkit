@@ -23,7 +23,7 @@
 
 /* Series colours: every supported host has its own. */
 .c1{--c:var(--c1)}.c2{--c:var(--c2)}.c3{--c:var(--c3)}.c4{--c:var(--c4)}.c5{--c:var(--c5)}.c6{--c:var(--c6)}.c7{--c:var(--c7)}.c8{--c:var(--c8)}.c9{--c:var(--c9)}
-.claude{--c:var(--c1)}.codex{--c:var(--c2)}.cursor{--c:var(--c3)}.kiro{--c:var(--c4)}.pi{--c:var(--c6)}.opencode{--c:var(--c7)}.kilo{--c:var(--c5)}.vibe{--c:var(--c8)}.freehand{--c:var(--c9)}
+.claude{--c:var(--c1)}.codex{--c:var(--c2)}.cursor{--c:var(--c3)}:root{--c10:light-dark(#527821,#add782)}.kiro{--c:var(--c4)}.crew{--c:var(--c10)}.pi{--c:var(--c6)}.opencode{--c:var(--c7)}.kilo{--c:var(--c5)}.vibe{--c:var(--c8)}.freehand{--c:var(--c9)}
 .good{--c:var(--good)}.warn{--c:var(--warn)}.bad{--c:var(--bad)}
 .blue{--c:var(--c2)}.teal{--c:var(--c4)}
 .ln-s{stroke:var(--c)}

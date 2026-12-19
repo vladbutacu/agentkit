@@ -31,7 +31,7 @@ Done when the changelog matches what step 2 found.
 
 ## 4. Gate
 
-Stage only the files this work changed. Review the full staged diff for unrelated changes. Check that the checkout has no unstaged or nonignored untracked changes, and record the staged tree ID with `git write-tree`. Run the inspected gate command. Save its output once. When it fails, rerun only the failing case before changing anything, fix the cause, and run the whole gate again.
+Preserve prior staging and unrelated edits. Stop if they prevent checking the intended tree in isolation. Stage only the changes in scope. Review the full staged diff for unrelated changes. Run `node "<Agentkit package>/hooks/runtime/workspace.mjs" ship <default-branch>` and save its tree ID. It checks the branch, rejects unstaged and nonignored untracked changes and runs `git write-tree`. If unavailable, check those conditions directly. Run the inspected gate command. Handle failures under [verification](../../engineering/references/verification.md#gate) and repeat the full gate after a fix.
 
 For feature work, complete the [feature record's publication check](../../design/references/feature-work.md#before-opening-a-pull-request). Use only the scratch folder for the requested work. Stop before committing or pushing if the check finds incomplete work.
 
@@ -39,7 +39,7 @@ Done when the gate exits 0 on the tree you will commit and any feature completio
 
 ## 5. Commit and push
 
-Make one commit in the repository's format, with a sign-off when step 2 found the requirement. Before `git push -u origin HEAD`, require a clean checkout and confirm that `git rev-parse HEAD^{tree}` matches the checked tree ID. Repeat the gate and any feature completion check on the committed tree if the IDs differ. If a push fails because the remote branch advanced, fetch and inspect it before rebasing. Repeat the gate and any feature completion check on the rebased tree before retrying without force. Report permission or policy denials as returned by the host.
+Make one commit in the repository's format, with a sign-off when step 2 found the requirement. Before `git push -u origin HEAD`, rerun the same helper with the saved tree ID as the last argument. Require a clean checkout and confirm that `git rev-parse HEAD^{tree}` matches the checked tree ID. If the IDs differ or the push fails, stop and follow [push recovery](ship/recovery.md#push).
 
 Done when `git status` is clean and the remote branch holds the commit.
 
@@ -57,9 +57,7 @@ Done when `gh pr view --json url` returns the pull request and any feature recei
 
 ## 7. CI
 
-Run `gh pr checks --watch`. For each failing check, save `gh run view --log-failed` once, reproduce the failure locally on that case alone, fix it, commit, push, and watch again. Report and stop after three fix rounds.
-
-If a CI fix changes the feature's PR head, repeat the inspected gate and the feature completion check before pushing the fix. Keep the feature record stable and save CI logs outside it. Record the new verified SHA after the push. If the feature record changed since the previous receipt, report the error and keep the record.
+Run `gh pr checks --watch`. For a failing check, follow [CI recovery](ship/recovery.md#ci).
 
 Done when every check passes, or the repository has none.
 
@@ -73,4 +71,4 @@ For a feature with a saved PR receipt, keep the scratch files stable during the 
 node "<Agentkit package>/skills/repo-ops/scripts/scratch-cleanup.mjs" clean "<feature-slug>"
 ```
 
-If the shipping session ends early, run the same command from the checkout holding the scratch records with no slug to check all recorded features. It uses the authenticated GitHub CLI and needs no agent. Each receipt is checked independently, and folders with an unverified merge or changed contents stay in place. Report the cleanup result when the session observes it.
+For an interrupted wait, see [resuming cleanup](ship/recovery.md#interrupted-wait).

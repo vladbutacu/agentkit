@@ -10,9 +10,10 @@ import { controlReleaseRoute } from "./control-release-routes.mts";
 import { createDashboardSessions } from "./dashboard-session.mts";
 import { controlSettingsRoute } from "./control-settings-routes.mts";
 import { dashboardInstallationStateDirectory, dashboardServiceDirectory, requestServiceOpen, startServiceTransport } from "./service-transport.mts";
-import { readInstallationInventory } from "./inventory.mts";
+import { nativeSessionReader, sessionEvents, type SessionRoots } from "./native-sessions.mts";
+import { sessionRoots, readInstallationInventory } from "./inventory.mts";
 import { readCodexHookTrust, type CodexHookTrust } from "./codex-hooks.mts";
-import { readClients, readReviews, saveReview, iterateEvents, readRetention, setRetention } from "./store.mts";
+import { readClients, readReviews, saveReview, readRetention, setRetention } from "./store.mts";
 import { hosts, skillNames, isSessionReview, isRetentionSettings, isTelemetryHost, isTelemetryTimestamp, type ActivityBucket, type Action, type Host, type OverviewResponse, type RetentionSettings, type SessionResponse, type SessionSummary, type SkillOrigins, type TelemetryEvent } from "./contracts.mts";
 
 const emptyHostCounts = () => Object.fromEntries(hosts.map(host => [host, 0])) as Record<Host, number>;
@@ -114,8 +115,7 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter, reviews: Re
   const skillOrigins: SkillOrigins = { manual: 0, agent: 0, unknown: 0 };
   const performance = { turns: 0, medianTurnMs: null as number | null, timedTurns: 0, tools: 0,
     failures: 0, knownToolOutcomes: 0, tokens: 0 as number | null, tokenSamples: 0 };
-  const sessions = new Map<string, SessionSummary & { lastBucket?: ActivityBucket; lastCallBucket?: ActivityBucket; lastActiveBucket?: ActivityBucket }>();
-  const activeSessions = new Set<string>();
+  const sessions = new Map<string, SessionSummary & { lastBucket?: ActivityBucket; lastCallBucket?: ActivityBucket }>();
   const matchingSkillSessions = new Set<string>();
   const referenceCounts = new Map(catalog.filter(id => !filter.skill || id.startsWith(filter.skill + "/")).map(id => [id, 0]));
   const subagentCounts = new Map<string, number>();
@@ -186,14 +186,8 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter, reviews: Re
     if (filter.skill && skillActivity === filter.skill) matchingSkillSessions.add(sessionKey);
     if (bucket && (!filter.skill || skillActivity === filter.skill) && session.lastBucket !== bucket) {
       bucket.sessions++;
+      bucket.hostSessions[event.host]++;
       session.lastBucket = bucket;
-    }
-    if (skillActivity && canCount(skillActivity) && event.kind !== "subagent-reference") {
-      activeSessions.add(sessionKey);
-      if (bucket && session.lastActiveBucket !== bucket) {
-        bucket.hostSessions[event.host]++;
-        session.lastActiveBucket = bucket;
-      }
     }
     if (event.kind === "plugin-version" && event.name) sessionVersions.set(sessionKey, event.name);
     if (event.kind === "reference-read" && event.name && skillActivity && canCount(skillActivity)) {
@@ -321,7 +315,7 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter, reviews: Re
   const pageCount = Math.ceil(visibleSessions.length / pageSize);
   const page = Math.min(filter.page, Math.max(0, pageCount - 1));
   const selectedSessions = visibleSessions.slice(page * pageSize, (page + 1) * pageSize)
-    .map(({ lastBucket, lastCallBucket, lastActiveBucket, ...session }) => session);
+    .map(({ lastBucket, lastCallBucket, ...session }) => session);
   for (const session of selectedSessions) {
     const timedTurns = sessionDurations.get(`${session.host}:${session.session}`);
     if (!timedTurns?.length) continue;
@@ -330,13 +324,13 @@ function summarize(events: Iterable<TelemetryEvent>, filter: Filter, reviews: Re
     const upper = timedTurns[Math.floor(timedTurns.length / 2)];
     if (lower !== undefined && upper !== undefined) session.medianTurnMs = (lower + upper) / 2;
   }
-  const reportsAgentSelections = filter.host !== "cursor";
+  const reportsAgentSelections = filter.host !== "cursor" && filter.host !== "crew";
   const versions = new Map<string, number>();
   for (const [key, version] of sessionVersions) {
     if (!filter.skill || matchingSkillSessions.has(key)) versions.set(version, (versions.get(version) ?? 0) + 1);
   }
   const sessionHosts = emptyHostCounts();
-  for (const [key, session] of sessions) if (activeSessions.has(key)) sessionHosts[session.host]++;
+  for (const session of recent) sessionHosts[session.host]++;
   return { sessionHosts, routing: [...routing.values()], references: entries(referenceCounts),
     subagentReads: entries(subagentCounts), versions: entries(versions), invokingSessions: recent.filter(session => session.calls > 0).length,
     assessments, workEvidence, counts, skillOrigins, reportsAgentSelections, performance, series: chart?.series ?? [], heatmap: chart?.heatmap ?? [],
@@ -395,10 +389,12 @@ function json<T>(response: ServerResponse, status: number, value: T) {
   response.end(JSON.stringify(value));
 }
 
-export async function startDashboard({ stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust, serviceOperations }: {
-  stateDirectory?: string; installationStateDirectory?: string; rememberedBrowserDirectory?: string; background?: boolean; persistent?: boolean; preferredPort?: number; idleTimeoutMs?: number; now?: () => number;
+export async function startDashboard({ sessionRoots: roots, stateDirectory, installationStateDirectory, rememberedBrowserDirectory = installationStateDirectory, background = false, persistent = false, preferredPort = 43761, idleTimeoutMs = idleTimeout, now = Date.now, codexHookTrust = readCodexHookTrust, serviceOperations }: {
+  sessionRoots?: SessionRoots; stateDirectory?: string; installationStateDirectory?: string; rememberedBrowserDirectory?: string; background?: boolean; persistent?: boolean; preferredPort?: number; idleTimeoutMs?: number; now?: () => number;
   codexHookTrust?: () => Promise<CodexHookTrust>; serviceOperations?: Parameters<typeof controlSettingsRoute>[6];
 } = {}) {
+  const readNative = nativeSessionReader();
+  const sourceState = installationStateDirectory ?? stateDirectory;
   const catalog = referenceCatalog();
   const sessions = createDashboardSessions(persistent, rememberedBrowserDirectory, now);
   let origin = "";
@@ -481,17 +477,18 @@ export async function startDashboard({ stateDirectory, installationStateDirector
       const filter = parseFilters(location.searchParams);
       if (!filter) return json(response, 400, { error: "Choose a valid time range and host." });
       const { host: selectedHost, since, until } = filter;
+      const { events: native, partial } = await readNative(sessionRoots(sourceState, roots), stateDirectory);
       if (path === "/api/overview") {
-        const overview = summarize(iterateEvents({ host: selectedHost, since, until }, stateDirectory), filter, readReviews(stateDirectory), catalog);
+        const overview = summarize(sessionEvents(native, { host: selectedHost, since, until }, stateDirectory), filter, readReviews(stateDirectory), catalog);
         if (!overview) return json(response, 400, { error: "Choose a valid chart bucket and duration band." });
-        return json<OverviewResponse>(response, 200, { ...overview, availableClients: readClients(stateDirectory) });
+        return json<OverviewResponse>(response, 200, { ...overview, partialHistory: partial, availableClients: [...new Set([...readClients(stateDirectory), ...native.map(event => event.host)])].sort() });
       }
 
       const session = location.searchParams.get("session");
       if (!selectedHost || session === null) {
         return json(response, 400, { error: "Choose a session to view." });
       }
-      const page = timelinePage(iterateEvents({ host: selectedHost, session, since, until, descending: true }, stateDirectory), filter.page);
+      const page = timelinePage(sessionEvents(native, { host: selectedHost, session, since, until, descending: true }, stateDirectory), filter.page);
       if (!page) return json(response, 404, { error: "This session has no activity in the selected range." });
       const events = page.events.map(({ at, kind, name, phase, origin, outcome, durationMs, tokens }) =>
         ({ at, kind, name, phase, origin, outcome, durationMs, tokens }));

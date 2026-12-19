@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research and analysis"
+  short_description: "Research primary sources, analyze data and review sessions"
+  default_prompt: "Use $inquiry to compare these options using primary sources."

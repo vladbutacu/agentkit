@@ -107,7 +107,7 @@ test("Kiro hook registration rejects a parent symlink outside the configured roo
 
 test("Kiro startup emits plain context and mode commands use USER_PROMPT", (t) => {
   const kit = installerFixture(t);
-  const entry = fileURLToPath(new URL("../../hooks/engineering/kiro-mode.mjs", import.meta.url));
+  const entry = fileURLToPath(new URL("../../dist/hooks/engineering/kiro-mode.mjs", import.meta.url));
   function run(event: Record<string, unknown>, prompt?: string) {
     const result = spawnSync(process.execPath, [entry], {
       input: JSON.stringify(event),
@@ -132,7 +132,7 @@ test("Kiro startup emits plain context and mode commands use USER_PROMPT", (t) =
 });
 
 test("importing the Kiro hook does not wait for stdin", async (t) => {
-  const entry = fileURLToPath(new URL("../../hooks/engineering/kiro-mode.mjs", import.meta.url));
+  const entry = fileURLToPath(new URL("../../dist/hooks/engineering/kiro-mode.mjs", import.meta.url));
   const child = spawn(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(entry).href)}); console.log("imported")`], {
     stdio: ["pipe", "pipe", "pipe"],
   });

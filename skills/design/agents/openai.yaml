@@ -1,0 +1,4 @@
+interface:
+  display_name: "Software design"
+  short_description: "Explore requirements, plan changes and break work into tickets"
+  default_prompt: "Use $design to turn this request into a design for review."

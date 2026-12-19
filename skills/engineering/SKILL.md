@@ -1,21 +1,22 @@
 ---
 name: engineering
 description: >-
-  Use to implement or review code, verify changes and release readiness, plan infrastructure changes, respond to incidents, debug failures, handle review feedback, execute plans, and start or finish a branch.
+  Use for implementation, debugging, code review, feedback, verification, releases, infrastructure, incidents, plans and branch work. Also use when designing or changing AI behavior, data integrity, concurrency, module boundaries or code hygiene.
 metadata:
-  opencode/autoinvoke: true
+  opencode/autoinvoke: "true"
 ---
 
 # Engineering Workflow Router
 
-You are handling a task related to writing, verifying and delivering code. **Do not rely on generic defaults.**
-Identify the user's specific intent from the routing table below and **read the
-corresponding file(s)** before taking action.
+The first three rows are specialist disciplines. Apply matching rows during design, implementation, debugging or review, including when a risk emerges mid-task. Match the behavior at stake, even for a one-line fix. Skip them for incidental mentions, copy, formatting and local edits that leave those contracts intact. Read each once and keep the current workflow.
 
 ## Routing Table
 
 | User Intent / Trigger | Reference File to Read |
 | :--- | :--- |
+| AI model, prompt, retrieval, agent tool or evaluator behavior | `references/ai-engineering.md` |
+| Competing writes, partial updates, replayed side effects, data migrations, multi-store consistency or concurrent work with shared state | `references/data-integrity.md` |
+| Changing module ownership or dependencies, consolidating rules, reviewing type boundaries or removing suspected dead code | `references/architecture-hygiene.md` |
 | Assessing release blockers, rollout and rollback | `references/release-readiness.md` |
 | Planning and verifying an infrastructure or deployment change | `references/infrastructure-change.md` |
 | Triaging an ongoing incident and verifying recovery | `references/incident-response.md` |
@@ -28,8 +29,3 @@ corresponding file(s)** before taking action.
 | Review comments or feedback on your work arrived | `references/receiving-review.md` |
 | Running an approved plan or its published tickets, task by task, inline or with subagents | `references/executing-plans.md` |
 | Starting work on a branch or worktree, or finishing, merging or discarding one | `references/branch-hygiene.md` |
-
-## Rules
-1. **Load selectively:** Open ONLY the file(s) that match the current request. Never bulk-read the entire `references/` directory.
-2. **Compose when needed:** Read at most one workflow row. Other rows may join it.
-3. **Re-route on pivot:** If the conversation shifts to another domain, trigger the appropriate domain skill rather than guessing.

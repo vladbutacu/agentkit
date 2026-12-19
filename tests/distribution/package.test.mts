@@ -97,10 +97,8 @@ test("the staged plugin runs outside the development checkout with only operatio
     assert.ok(files.includes(name), `Missing ${name}`);
   }
   const installerBundle = readFileSync(join(destination, "hooks", "runtime", "install.mjs"), "utf8");
-  const releaseBundle = readFileSync(join(destination, "hooks", "runtime", "release.mjs"), "utf8");
   assert.equal(readFileSync(join(destination, "hooks", "runtime", "install-dependencies.json"), "utf8").replaceAll("\r\n", "\n"), "[]\n");
   assert.doesNotMatch(installerBundle, /(?:from|import\()\s*["']\.\//);
-  assert.doesNotMatch(releaseBundle, /cross-spawn/);
   rmSync(join(destination, "hooks", "runtime", "process.mjs"));
   const installerHelp = spawnSync(process.execPath, [join(destination, "hooks", "runtime", "install.mjs"), "--help"], {
     cwd: destination, encoding: "utf8", env: { ...env, NODE_OPTIONS: "" },
@@ -132,9 +130,8 @@ test("the staged plugin runs outside the development checkout with only operatio
   assert.match(makefile, /^update:/m);
   assert.match(makefile, /^uninstall:/m);
   assert.doesNotMatch(makefile, /^(test|eval-dashboard|eval-skills):/m);
-  if (process.platform !== "win32") {
-    assert.equal(statSync(join(destination, "install.sh")).mode & 0o111, 0o111);
-  }
+  assert.equal(existsSync(join(destination, "install.sh")), false);
+  assert.equal(existsSync(join(destination, "hooks/runtime/release.mjs")), false);
 
   const status = spawnSync(process.execPath, ["hooks/runtime/install.mjs", "--status", "--tools", "codex", "--delivery", "links",
     "--plugins", "none", "--no-auto-update", "--codex-subagent-model", "inherit", "--codex-subagent-effort", "inherit"], {
@@ -630,4 +627,31 @@ test("an extracted package uses release archives without updating an enclosing G
   assert.notEqual(otherDirectory.status, 0);
   assert.match(otherDirectory.stderr, /Run make in the Agentkit package directory/);
   assert.doesNotMatch(otherDirectory.stdout, /git fetch/);
+});
+
+test("OpenAI package exposes setup, hooks and actionable skill metadata", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "openai-package-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const out = join(temp, "plugin");
+  assert.equal(stage(out).status, 0);
+  const read = (file: string) => readFileSync(join(out, file), "utf8");
+  const manifest = JSON.parse(read("plugin.json"));
+  const extension = manifest.extensions["com.openai"];
+  assert.equal(manifest.version, JSON.parse(read(".codex-plugin/plugin.json")).version);
+  assert.match(read(extension.onboardingSkill), /install-agentkit/);
+  assert.ok(JSON.parse(read(extension.hooks)).hooks.SessionStart);
+  assert.ok(extension.interface.defaultPrompt.length);
+  assert.equal(extension.interface.websiteURL, JSON.parse(read(".codex-plugin/plugin.json")).homepage);
+  for (const name of readdirSync(join(out, "skills"))) {
+    assert.ok(read("skills/" + name + "/agents/openai.yaml").includes("$" + name + " "));
+  }
+});
+
+test("the built plugin owns all generated runtime files and the checkout owns none", async () => {
+  const { generatedRuntimeFiles } = await import("../../src/distribution/runtime-inventory.mts");
+  for (const file of generatedRuntimeFiles) {
+    assert.ok(!existsSync(join(root, file)), file);
+    assert.ok(statSync(join(root, "dist", file)).isFile(), file);
+  }
+  assert.equal(readFileSync(join(root, "dist", ".agentkit-package"), "utf8"), "agentkit\n");
 });

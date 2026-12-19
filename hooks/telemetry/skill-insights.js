@@ -4,7 +4,7 @@ const number = new Intl.NumberFormat();
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const share = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
 const svgNamespace = "http://www.w3.org/2000/svg";
-const clientNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
+const clientNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", crew: "Kiro Crew", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
 
 /** @param {import("./contracts.mjs").Action[]} actions @param {string} order */
 export function rankedSkills(actions, order) {

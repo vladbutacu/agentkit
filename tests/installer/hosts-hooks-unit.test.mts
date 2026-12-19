@@ -15,7 +15,6 @@ const readJsonFile = (file: string) => JSON.parse(readFileSync(file, "utf8")) as
 test("Claude settings gain and lose the managed hooks without touching the user's own entries", (t) => {
   const w = world(t);
   captureLog(t);
-  mkdirSync(join(w.repo, ".git"));
   const file = join(w.tools.claude, "settings.json");
   const mine = {
     skillOverrides: { example: "off", other: "off" },

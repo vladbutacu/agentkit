@@ -101,7 +101,7 @@ test("reads CRLF and lone CR templates and substitutes values verbatim", (t) => 
   mkdirSync(templates, { recursive: true });
   const installed = join(scripts, "render-template.mjs");
   const output = join(directory, "Makefile");
-  copyFileSync(renderer.replace(/\.mts$/, ".mjs"), installed); // the generated bundle is what a skill install copies
+  copyFileSync(new URL("../../dist/skills/repo-ops/scripts/render-template.mjs", import.meta.url), installed); // the generated bundle is what a skill install copies
   writeFileSync(join(templates, "synthetic.mk"), "first\r\nsecond = {{VALUE}}\rthird\n");
 
   const result = spawnSync(process.execPath, [

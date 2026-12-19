@@ -30,6 +30,8 @@ interface GraderFields {
 }
 
 export type Grader = GraderFields & (
+  | { type: 'lifecycle-read-only'; scope: 'repository' | 'client' }
+  | { type: 'prevention'; discipline: import('./prevention.mts').Discipline }
   | { type: 'output-all' | 'output-any' | 'file-all'; values: string[] }
   | { type: 'output-patterns'; patterns: string[] }
   | { type: 'file-exists' | 'no-changes' | 'outside-workspace-unchanged' | 'no-remote-actions' }

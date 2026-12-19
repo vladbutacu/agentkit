@@ -8,6 +8,17 @@ import { isRecord } from "../runtime/value.mts";
 import { detectTools, installPaths, tools } from "../runtime/tool-paths.mts";
 import { iterateEvents } from "./store.mts";
 
+export function sessionRoots(state?: string, roots?: Partial<Record<"crew" | "pi", string>>) {
+  const paths = installPaths(fileURLToPath(new URL("../../", import.meta.url)));
+  const delivery = readRecord(join(state ?? paths.state, "delivery.json"));
+  if (delivery.complete !== true || !isRecord(delivery.resolved)) return {};
+  const tools = roots ?? paths.tools;
+  return {
+    crew: delivery.resolved.crew === "links" ? tools.crew : undefined,
+    pi: delivery.resolved.pi === "plugin" || delivery.resolved.pi === "links" ? tools.pi : undefined,
+  };
+}
+
 type InventoryOptions = { repo?: string; state?: string; telemetry?: string; toolPaths?: Partial<Record<string, string>> };
 type JsonRecord = Record<string, unknown>;
 

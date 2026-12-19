@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const hook = fileURLToPath(new URL("../../hooks/engineering/engineering-mode.mjs", import.meta.url));
-const kiroHook = fileURLToPath(new URL("../../hooks/engineering/kiro-mode.mjs", import.meta.url));
+const hook = fileURLToPath(new URL("../../dist/hooks/engineering/engineering-mode.mjs", import.meta.url));
+const kiroHook = fileURLToPath(new URL("../../dist/hooks/engineering/kiro-mode.mjs", import.meta.url));
 
 test("the mode survives compaction and reaches children without leaking between sessions", (t) => {
   const state = mkdtempSync(join(tmpdir(), "agentkit hook state "));
@@ -63,7 +63,7 @@ test("session mode publication is atomic and preserves the live file on rename f
     import { createRequire, syncBuiltinESMExports } from "node:module";
     import { readdir } from "node:fs/promises";
     import { dirname, join } from "node:path";
-    import { engineeringContext } from ${JSON.stringify(new URL("../../hooks/engineering/context.mjs", import.meta.url).href)};
+    import { engineeringContext } from ${JSON.stringify(new URL("../../dist/hooks/engineering/context.mjs", import.meta.url).href)};
     const fs = createRequire(import.meta.url)("node:fs/promises");
     const modeFile = join(process.env.XDG_STATE_HOME, "agentkit", "engineering-mode", "claude", createHash("sha256").update("alpha").digest("hex"));
     const original = fs.rename;

@@ -47,7 +47,7 @@ const dialog = (id) => /** @type {HTMLDialogElement} */ (byId(id));
 /** @param {string} id */
 const button = (id) => /** @type {HTMLButtonElement} */ (byId(id));
 /** @type {Record<Host, string>} */
-const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
+const hostNames = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", kiro: "Kiro", crew: "Kiro Crew", pi: "Pi", opencode: "OpenCode", kilo: "Kilo", vibe: "Mistral Vibe", freehand: "Freehand" };
 /** @type {Partial<Record<DashboardEvent["kind"], string>>} */
 const kinds = { skill: "Skill use", "skill-access": "Skill file read", command: "Command", subagent: "Subagent start", "reference-read": "Reference read", "subagent-reference": "Subagent reference read", "plugin-version": "Plugin version" };
 /** @type {Record<string, string>} */
@@ -372,7 +372,7 @@ async function refresh(requestedPage = page) {
     const data = await api(`/api/overview?${params}`, isOverviewResponse, { signal });
     if (signal.aborted) return;
     page = data.page;
-    showNotice("notice", "");
+    showNotice("notice", data.partialHistory ? "Some Crew or Pi history exceeds the local scan limit." : "");
     byId("overview").hidden = false;
     write("updated", `updated ${localTime.format(Date.now())}`);
     const next = JSON.stringify([data, selectedCell, params.toString()]);
@@ -426,6 +426,7 @@ async function refresh(requestedPage = page) {
 
 /** @param {DashboardEvent} event */
 function eventLabel(event) {
+  if (event.kind === "session" && event.name === "last-user-activity") return "Last user activity";
   if (event.kind === "session") return `Session ${event.phase === "end" ? "ended" : "started"}`;
   if (event.kind === "turn") return "Turn ended";
   if (event.kind === "tool") return `${tools[event.name ?? "other"] ?? "Other"} tool`;

@@ -218,7 +218,7 @@ test("marketplace ownership is judged from the host's own configuration", posix,
   assert.equal(ownership("claude"), "foreign");
   // Git sources are owned when they are the official repository without a pin.
   put(claudeSettings(kit), json({ extraKnownMarketplaces: { agentkit: { source: { source: "git", url: legacy } } } }));
-  assert.equal(ownership("claude"), "owned");
+  assert.equal(ownership("claude"), "foreign");
   put(claudeSettings(kit), json({ extraKnownMarketplaces: { agentkit: { source: { source: "git", url: legacy, ref: "v1" } } } }));
   assert.equal(ownership("claude"), "foreign");
   put(claudeSettings(kit), json({ extraKnownMarketplaces: { agentkit: { source: { source: "git", url: "https://example.invalid/fork.git" } } } }));
@@ -229,29 +229,11 @@ test("marketplace ownership is judged from the host's own configuration", posix,
   put(codexConfig(kit), `[marketplaces.agentkit]\nsource_type = "local"\nsource = "${kit.repo}"\n`);
   assert.equal(ownership("codex"), "owned");
   put(codexConfig(kit), `[marketplaces.agentkit]\nsource_type = "git"\nsource = "${legacy}"\n`);
-  assert.equal(ownership("codex"), "owned");
+  assert.equal(ownership("codex"), "foreign");
   put(codexConfig(kit), `[marketplaces.agentkit]\nsource_type = "git"\nsource = "${legacy}"\nsparse_paths = ["x"]\n`);
   assert.equal(ownership("codex"), "foreign");
   put(codexConfig(kit), '[marketplaces.agentkit]\nsource_type = "git"\nsource = 5\n');
   assert.equal(ownership("codex"), "foreign");
-});
-
-test("a pending Codex marketplace migration counts as owned only for this installation and a known source", posix, (t) => {
-  const kit = environment(t);
-  const record = join(kit.state, "codex-marketplace-migration.json");
-  put(record, json({ repo: kit.repo, remote: legacy }));
-  assert.equal(agentkitMarketplaceOwnership(kit.writer, kit.paths, "codex"), "owned");
-  put(record, json({ repo: kit.repo, remote: "https://example.invalid/fork.git" }));
-  assert.equal(agentkitMarketplaceOwnership(kit.writer, kit.paths, "codex"), "unconfigured");
-  put(record, json({ repo: join(kit.root, "other"), remote: legacy }));
-  assert.equal(agentkitMarketplaceOwnership(kit.writer, kit.paths, "codex"), "unconfigured");
-  put(record, json({ repo: kit.repo, remote: 5 }));
-  assert.equal(agentkitMarketplaceOwnership(kit.writer, kit.paths, "codex"), "unconfigured");
-  // The installation's own Git origin also counts as a known source.
-  git(kit.repo, "init", "-q");
-  git(kit.repo, "remote", "add", "origin", "https://example.invalid/mirror.git");
-  put(record, json({ repo: kit.repo, remote: "https://example.invalid/mirror.git" }));
-  assert.equal(agentkitMarketplaceOwnership(kit.writer, kit.paths, "codex"), "owned");
 });
 
 test("a disabled plugin stays disabled unless the person asked for an install", posix, (t) => {
@@ -308,8 +290,7 @@ test("without the host CLI, an installed plugin is kept and a missing one falls 
   put(claudeSettings(kit), json({ enabledPlugins: { "helper@helper": true } }));
   assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "claude", other), true);
   put(claudeSettings(kit), json({ extraKnownMarketplaces: { agentkit: { source: { source: "git", url: legacy } } }, enabledPlugins: { "agentkit@agentkit": true } }));
-  assert.throws(() => reconcileNativePlugin(kit.writer, kit.paths, "claude", install("managed-refresh", { repository: kit.repo })),
-    /Restore the host CLI to finish moving the Agentkit marketplace/);
+  assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "claude", install("managed-refresh", { repository: kit.repo })), true);
 });
 
 test("a fresh install adds the marketplace and the plugin, then asks for a new session", posix, (t) => {
@@ -378,82 +359,6 @@ test("Codex refreshes git marketplaces through upgrade and leaves local ones alo
   assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "codex", helper), true);
   put(codexConfig(kit), '[plugins."helper@helper"]\nenabled = true\n');
   assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "codex", helper), true);
-});
-
-test("Claude's legacy git marketplace is repointed at this installation and keeps its saved settings", posix, (t) => {
-  const kit = environment(t);
-  const entry = { source: { source: "git", url: legacy }, autoUpdate: true };
-  put(claudeSettings(kit), json({ enabledPlugins: { "agentkit@agentkit": true }, extraKnownMarketplaces: { agentkit: entry } }));
-  kit.plan({ effects: [{ when: "marketplace add", file: claudeSettings(kit), text: json({ enabledPlugins: { "agentkit@agentkit": true },
-    extraKnownMarketplaces: { agentkit: { source: { source: "directory", path: kit.repo } } } }) }] });
-  assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "claude", install("managed-refresh", { repository: kit.repo })), true);
-  assert.deepEqual(readJson(claudeSettings(kit)).extraKnownMarketplaces, { agentkit: { source: { source: "directory", path: kit.repo }, autoUpdate: true } });
-  assert.deepEqual(kit.calls(), [`claude plugin marketplace add ${kit.repo} --scope user`, "claude plugin update agentkit@agentkit --scope user"]);
-});
-
-test("Claude repointing without an earlier or resulting entry leaves the host's settings as they are", posix, (t) => {
-  const kit = environment(t);
-  put(claudeSettings(kit), json({ enabledPlugins: { "agentkit@agentkit": true }, extraKnownMarketplaces: { agentkit: { source: { source: "git", url: legacy } } } }));
-  kit.plan({ effects: [{ when: "marketplace add", file: claudeSettings(kit), text: json({ enabledPlugins: { "agentkit@agentkit": true } }) }] });
-  assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "claude", install("managed-refresh", { repository: kit.repo })), true);
-  assert.deepEqual(readJson(claudeSettings(kit)), { enabledPlugins: { "agentkit@agentkit": true } });
-});
-
-test("Codex's legacy marketplace is replaced and its migration record removed", posix, (t) => {
-  const kit = environment(t);
-  const marker = join(kit.state, "codex-marketplace-migration.json");
-  put(codexConfig(kit), `[plugins."agentkit@agentkit"]\nenabled = true\n[marketplaces.agentkit]\nsource_type = "git"\nsource = "${legacy}"\n`);
-  kit.plan({ effects: [{ when: "marketplace remove", file: codexConfig(kit), text: '[plugins."agentkit@agentkit"]\nenabled = true\n' }] });
-  assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "codex", install("managed-refresh", { repository: kit.repo })), true);
-  assert.deepEqual(kit.calls(), ["codex plugin marketplace remove agentkit", `codex plugin marketplace add ${kit.repo}`, "codex plugin add agentkit@agentkit"]);
-  assert.equal(existsSync(marker), false);
-});
-
-test("a Codex marketplace migration that fails restores the previous source", posix, (t) => {
-  const kit = environment(t);
-  const marker = join(kit.state, "codex-marketplace-migration.json");
-  put(codexConfig(kit), `[plugins."agentkit@agentkit"]\nenabled = true\n[marketplaces.agentkit]\nsource_type = "git"\nsource = "${legacy}"\n`);
-  kit.plan({ fail: [`marketplace add ${kit.repo}`], effects: [{ when: "marketplace remove", file: codexConfig(kit), text: '[plugins."agentkit@agentkit"]\nenabled = true\n' }] });
-  assert.throws(() => reconcileNativePlugin(kit.writer, kit.paths, "codex", install("managed-refresh", { repository: kit.repo })),
-    /Could not register the pinned Codex marketplace \(.*\); the previous marketplace state was restored/);
-  assert.equal(kit.calls().at(-1), `codex plugin marketplace add ${legacy}`);
-  assert.equal(existsSync(marker), false);
-  // If the marketplace entry is still there after the failure it is not added again.
-  const again = environment(t);
-  put(codexConfig(again), `[plugins."agentkit@agentkit"]\nenabled = true\n[marketplaces.agentkit]\nsource_type = "git"\nsource = "${legacy}"\n`);
-  again.plan({ fail: [`marketplace add ${again.repo}`] });
-  assert.throws(() => reconcileNativePlugin(again.writer, again.paths, "codex", install("managed-refresh", { repository: again.repo })), /previous marketplace state was restored/);
-  assert.equal(again.calls().filter((line) => line.includes(legacy)).length, 0);
-});
-
-test("a Codex marketplace migration whose recovery also fails reports both failures", posix, (t) => {
-  const kit = environment(t);
-  put(codexConfig(kit), `[plugins."agentkit@agentkit"]\nenabled = true\n[marketplaces.agentkit]\nsource_type = "git"\nsource = "${legacy}"\n`);
-  kit.plan({ fail: ["marketplace add"], effects: [{ when: "marketplace remove", file: codexConfig(kit), text: '[plugins."agentkit@agentkit"]\nenabled = true\n' }] });
-  assert.throws(() => reconcileNativePlugin(kit.writer, kit.paths, "codex", install("managed-refresh", { repository: kit.repo })),
-    (error: unknown) => error instanceof Error && /recovery failed while trying to restore its previous source/.test(error.message)
-      && error.cause instanceof AggregateError);
-});
-
-test("a Codex marketplace known only from a pending migration is repointed without a settings file", posix, (t) => {
-  const kit = environment(t);
-  put(join(kit.state, "codex-marketplace-migration.json"), json({ repo: kit.repo, remote: legacy }));
-  assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "codex", install("managed-refresh", { repository: kit.repo })), true);
-  assert.deepEqual(kit.calls(), [`codex plugin marketplace add ${kit.repo}`, "codex plugin add agentkit@agentkit"]);
-  assert.equal(existsSync(join(kit.state, "codex-marketplace-migration.json")), false);
-  // A failed registration puts the legacy source back when the host no longer has any entry.
-  put(join(kit.state, "codex-marketplace-migration.json"), json({ repo: kit.repo, remote: legacy }));
-  kit.plan({ fail: [`marketplace add ${kit.repo}`] });
-  assert.throws(() => reconcileNativePlugin(kit.writer, kit.paths, "codex", install("managed-refresh", { repository: kit.repo })), /previous marketplace state was restored/);
-  assert.equal(kit.calls().at(-1), `codex plugin marketplace add ${legacy}`);
-});
-
-test("Claude repointing tolerates the host removing its settings file", posix, (t) => {
-  const kit = environment(t);
-  put(claudeSettings(kit), json({ enabledPlugins: { "agentkit@agentkit": true }, extraKnownMarketplaces: { agentkit: { source: { source: "git", url: legacy } } } }));
-  kit.plan({ effects: [{ when: "marketplace add", file: claudeSettings(kit), remove: true }] });
-  assert.equal(reconcileNativePlugin(kit.writer, kit.paths, "claude", install("managed-refresh", { repository: kit.repo })), true);
-  assert.equal(existsSync(claudeSettings(kit)), false);
 });
 
 // A fake Python that can create a virtual environment holding fake desloppify and python programs.

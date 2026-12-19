@@ -1,22 +1,15 @@
 # Skill mechanics
 
-The skill-specific branch of [`writing-for-agents`](../writing-for-agents.md): what changes when the document is a skill (frontmatter, the invocation choice, and router skills). Everything else about writing it is the universal reference in [`writing-for-agents.md`](../writing-for-agents.md).
+## Choose invocation
 
-## Invocation
+Use automatic discovery when a request should invoke the skill without naming it. Describe the task, trigger and relevant exclusions in the description. Keep steps in the body. For manual operations require explicit invocation even on a host that displays every skill.
 
-Two choices, trading the two loads:
+## Validate a skill
 
-- A **model-invoked** skill keeps a `description`, so the agent can fire it autonomously, and other skills can reach it. You can still type its name: model-invocation always _includes_ user reach; a description only ever adds agent discovery, never removes the human's. The description is the skill's top-level context pointer, forced to stay loaded at all times: permanent context load in exchange for discoverability. A model-invoked skill whose content is all reference is also one home for shared reference: another skill can invoke it, so reference needed by several skills lives in one place. Mechanics: omit `disable-model-invocation`, and write a model-facing description carrying the trigger branches (the pointer-writing rules in [`writing-for-agents.md`](../writing-for-agents.md) apply in full).
-- A **user-invoked** skill strips the description from the agent's reach: only the human typing its name can invoke it, and no other skill can. Zero context load, but it spends cognitive load: you are the index that must remember it exists. Mechanics: set `disable-model-invocation: true`; the `description` becomes human-facing: a one-line summary, trigger lists stripped.
+- Match the directory name to the frontmatter name. Use the repository's description limit and router layout. Give each independently selectable task a direct route. Open a linked reference only when its condition holds.
+- Keep shared metadata values as strings. For Agentkit automatic routers, set `metadata` key `opencode/autoinvoke` to `"true"`. For manual routers omit that key, use `disable-model-invocation: true` and set `policy.allow_implicit_invocation` to boolean false in `agents/openai.yaml`.
+- Check parsed metadata, links and staged files. In Agentkit, run the installer metadata tests and offline catalog tests. Compare an explicit request, an implicit match and a near miss. A recognized name does not prove that the correct reference loaded.
 
-Pick model-invocation only when the agent must reach the skill on its own, or another skill must. If it only ever fires by hand, make it user-invoked and pay no context load.
+## Maintain a host adapter
 
-Shared reference that two user-invoked skills both need can live in neither: with no descriptions, neither can fire the other. Push it to a plain file outside the skill system: external reference any skill can point at.
-
-## Splitting by invocation
-
-The invocation cut of splitting (the sequence cut lives in [`writing-for-agents.md`](../writing-for-agents.md)): split off a model-invoked skill when you have a distinct leading word that should trigger it on its own (a trigger word you actually use in your prompts), or another skill must reach it. You pay context load for the new always-loaded description, so that independent reach has to be worth it.
-
-## Router skills
-
-When user-invoked skills multiply past what you can remember, that piled-up cognitive load is cured by a **router skill**: one user-invoked skill that names the others and when to reach for each, so the human has one skill to remember instead of many. It can only hint, never fire them: user-invoked skills have no description, so nothing but the human can reach them.
+Confirm the supported host version and how it interprets missing, false and unsupported values. Convert types only at a boundary that requires it. Test the packaged entry with optional features both enabled and absent. Report parser tests separately from live discovery.

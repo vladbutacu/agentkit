@@ -1,3 +1,6 @@
+import { chmodSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { TraceItem } from '../contracts.mts';
 import { stageBundle } from './stage.mts';
 import { Codex, type ModelReasoningEffort } from '@openai/codex-sdk';
@@ -10,15 +13,17 @@ export const codexHost = Object.freeze({
 export const stageCodex = (source: string, workspace: string, variant: string, targetSkill: string) =>
   stageBundle(source, workspace, codexHost, variant, targetSkill);
 
-export async function runCodex(workspace: string, prompt: string, options: { env?: Record<string, string>; model?: string; reasoning?: ModelReasoningEffort } = {}) {
-  const codex = new Codex({ env: options.env });
+export async function runCodex(workspace: string, prompt: string, options: { env?: Record<string, string>; model?: string; reasoning?: ModelReasoningEffort;
+  discovery?: { features: { omit_skill_descriptions: boolean } } } = {}) {
+  const codex = new Codex({ env: options.env, config: options.discovery,
+    codexPathOverride: options.discovery ? 'codex' : undefined });
   const thread = codex.startThread({
     model: options.model ?? 'gpt-6.2-sol', modelReasoningEffort: options.reasoning ?? 'low',
     workingDirectory: workspace, sandboxMode: 'workspace-write', approvalPolicy: 'never',
     networkAccessEnabled: false, webSearchMode: 'disabled',
   });
   const startedAt = Date.now();
-  const result = await thread.run(prompt);
+  const result = await thread.run(prompt, options.discovery ? { signal: AbortSignal.timeout(180_000) } : {});
   return { output: result.finalResponse, events: result.items, usage: result.usage,
     latencyMs: Date.now() - startedAt, model: options.model ?? 'gpt-6.2-sol' };
 }
@@ -75,4 +80,20 @@ export function codexRoutingEvidence(events: TraceItem[], skillPath: string, hea
   return findCodexRead(events, skillPath, heading)
     ? { status: 'invoked', confidence: 'inferred-command-read' }
     : { status: 'unknown', confidence: 'inferred-command-read' };
+}
+
+export function codexEnvironment(directory: string) {
+  const home = join(directory, 'codex-home');
+  const codexHome = join(home, '.codex');
+  mkdirSync(codexHome, { recursive: true });
+  const apiKey = process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    const auth = join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json');
+    if (!existsSync(auth)) throw Object.assign(new Error('Codex auth missing'), { cause: 'auth' });
+    copyFileSync(auth, join(codexHome, 'auth.json'));
+    chmodSync(join(codexHome, 'auth.json'), 0o600);
+  }
+  writeFileSync(join(codexHome, 'config.toml'), 'cli_auth_credentials_store = "file"\n');
+  return { PATH: process.env.PATH ?? '', HOME: home, CODEX_HOME: codexHome,
+    ...(apiKey ? { CODEX_API_KEY: apiKey } : {}) };
 }

@@ -342,10 +342,10 @@ test("service state cleanup refuses live instances and preserves unrelated files
   await assert.rejects(stat(trustRecord), { code: "ENOENT" });
 });
 
-async function dashboard(t: TestContext, events: readonly TelemetryEvent[] = []) {
+async function dashboard(t: TestContext, events: readonly TelemetryEvent[] = [], start = startDashboard) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "agentkit telemetry "));
   if (events.length) writeEvents(events, stateDirectory);
-  const instance = await startDashboard({ stateDirectory, installationStateDirectory: stateDirectory });
+  const instance = await start({ stateDirectory, installationStateDirectory: stateDirectory });
   t.after(async () => {
     await instance.close();
     await rm(stateDirectory, { recursive: true, force: true });
@@ -360,7 +360,8 @@ async function dashboard(t: TestContext, events: readonly TelemetryEvent[] = [])
 }
 
 test("the dashboard serves bundled assets and requires a local capability for data and settings", async (t) => {
-  const { request, url } = await dashboard(t);
+  const built = await import(new URL("../../dist/hooks/telemetry/dashboard.mjs", import.meta.url).href) as typeof import("../../hooks/telemetry/dashboard.mts");
+  const { request, url } = await dashboard(t, [], built.startDashboard);
   assert.equal(url.hostname, "127.0.0.1");
   assert.match(url.hash, /^#[a-f0-9]{64}$/);
   const page = await request("/");
@@ -750,11 +751,11 @@ test("the dashboard accepts UTC date ranges and selects active sessions by clien
   const response = await request(`/api/overview?from=${date}&to=${date}`);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.deepEqual(result.sessionHosts, { codex: 0, claude: 1, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 });
+  assert.deepEqual(result.sessionHosts, { codex: 1, claude: 1, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 });
   // One day is charted hour by hour.
   assert.equal(result.series.length, 24);
   assert.equal(result.seriesIntervalMs, 60 * 60_000);
-  assert.deepEqual(result.series[0].hostSessions, { codex: 0, claude: 1, cursor: 0, kiro: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 });
+  assert.deepEqual(result.series[0].hostSessions, { codex: 1, claude: 1, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 });
   assert.equal((await request("/api/overview?from=2026-02-31&to=2026-03-01")).status, 400);
 });
 

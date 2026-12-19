@@ -2,11 +2,11 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { stdin } from "node:process";
-import { isRecord } from "../runtime/value.mjs";
-import { errorText } from "../runtime/value.mjs";
-import { engineeringContext } from "./context.mjs";
-import { codexStats } from "./session-stats.mjs";
-import { isDashboardCommand } from "../telemetry/commands.mjs";
+import { isRecord } from "../runtime/value.mts";
+import { errorText } from "../runtime/value.mts";
+import { engineeringContext } from "./context.mts";
+import { codexStats } from "./session-stats.mts";
+import { isDashboardCommand } from "../telemetry/commands.mts";
 
 type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
 

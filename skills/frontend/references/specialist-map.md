@@ -1,6 +1,6 @@
 # Specialist map
 
-The frontend router uses upstream specialist skills verbatim. `upstream.lock.json`, beside this skill's `SKILL.md`, pins the repository, exact commit, and source path. Before reading a specialist, ensure it locally with the bundled manager. Never rewrite cached upstream files.
+The frontend router uses upstream specialist skills verbatim. `upstream.lock.json`, beside this skill's `SKILL.md`, pins the repository, exact commit, and source path. For review, planning or local-only requests, use the selection tables and already available guidance. Skip setup, fetches and repairs. Otherwise ensure the needed specialist locally with the bundled manager. Never rewrite cached upstream files.
 
 ## Resolve upstream paths
 

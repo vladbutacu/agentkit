@@ -1,7 +1,7 @@
 import { stdin } from "node:process";
-import { engineeringContext } from "./context.mjs";
-import { isRecord } from "../runtime/value.mjs";
-import { errorText } from "../runtime/value.mjs";
+import { engineeringContext } from "./context.mts";
+import { isRecord } from "../runtime/value.mts";
+import { errorText } from "../runtime/value.mts";
 
 type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
 

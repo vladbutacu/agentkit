@@ -1,0 +1,4 @@
+interface:
+  display_name: "Writing and editing"
+  short_description: "Edit prose, agent instructions, support replies and release notes"
+  default_prompt: "Use $writing to edit this draft for clarity and accuracy."

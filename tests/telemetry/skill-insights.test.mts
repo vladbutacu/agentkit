@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rankedSkills, routingChecks, summarizeRouting } from "../../hooks/telemetry/skill-insights.js";
+const { rankedSkills, routingChecks, summarizeRouting } = await import(new URL("../../dist/hooks/telemetry/skill-insights.js", import.meta.url).href) as typeof import("../../hooks/telemetry/skill-insights.js");
 
 test("skill ranking includes unused skills and separates calls, unattributed calls and reads", () => {
   const rows = rankedSkills([

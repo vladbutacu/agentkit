@@ -9,7 +9,7 @@ import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { block, renderInstructions, stripInstructions } from "../../src/installer/instructions.mts";
 
-const entry = new URL("../../hooks/runtime/install.mjs", import.meta.url);
+const entry = new URL("../../dist/hooks/runtime/install.mjs", import.meta.url);
 const pinnedNode = new URL("../../.node-version", import.meta.url);
 
 function fixture(t: { after(callback: () => void): void }, externalNativeRoots = false) {
@@ -30,7 +30,7 @@ function fixture(t: { after(callback: () => void): void }, externalNativeRoots =
   };
   for (const directory of [codex, claude, dirname(installer)]) mkdirSync(directory, { recursive: true });
   copyFileSync(entry, installer);
-  copyFileSync(new URL("../../hooks/runtime/process.mjs", import.meta.url), join(repo, "hooks", "runtime", "process.mjs"));
+  copyFileSync(new URL("../../dist/hooks/runtime/process.mjs", import.meta.url), join(repo, "hooks", "runtime", "process.mjs"));
   copyFileSync(pinnedNode, join(repo, ".node-version"));
   put(join(repo, "hooks", "runtime", "plugins", "manifest.json"), "{}");
   put(join(repo, "skills", "example", "SKILL.md"), "---\nname: example\ndescription: An example\n---\n");

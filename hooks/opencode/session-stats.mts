@@ -1,4 +1,4 @@
-import type { Stats } from "../band/stats.mjs";
+import type { Stats } from "../band/stats.mts";
 
 type Session = {
   cost?: number;

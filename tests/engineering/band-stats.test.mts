@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { statsColumns } from '../../hooks/band/stats.mjs';
+import { statsColumns } from '../../hooks/band/stats.mts';
 
 test('uses an explicit unavailable label for unknown session metrics', () => {
   assert.deepEqual(statsColumns({}).map(({ value }) => value), Array(6).fill('Unavailable'));

@@ -6,7 +6,7 @@ Thanks for helping. Open an issue first for anything larger than a small fix, so
 
 1. Fork the repository and create a branch from `main`.
 2. Make the change, with a test for any behaviour change or bug fix.
-3. Run `npm ci --ignore-scripts`, then `make test`. The gate checks TypeScript, verifies the generated runtime and runs the core tests with coverage. It fails when line, branch or function coverage drops below `coverage-thresholds.json`. Raise those figures when you add tests; CI fails a pull request that lowers them. Run `make test-evals` for changes to the eval suite or dashboard. Run `npx playwright install chromium` once, then `make test-e2e` for changes to Agentkit Control: it opens each page in a real browser on a seeded fake home. `tests/e2e/inventory.json` lists every interactive element in Control, and `make test` fails when an element has no entry or an entry has no browser test.
+3. Run `npm ci --ignore-scripts`, then `make test`. The gate checks TypeScript, builds the plugin in `dist/` and runs the core tests with coverage. It fails when line, branch or function coverage drops below `coverage-thresholds.json`. Raise those figures when you add tests; CI fails a pull request that lowers them. Run `make test-evals` for changes to the eval suite or dashboard. Run `npx playwright install chromium` once, then `make test-e2e` for changes to Agentkit Control: it opens each page in a real browser on a seeded fake home. `tests/e2e/inventory.json` lists every interactive element in Control, and `make test` fails when an element has no entry or an entry has no browser test.
 4. Sign off every commit with `git commit -s` (see below).
 5. Open a pull request using the template.
 
@@ -14,9 +14,31 @@ CI runs `make test` on Ubuntu, macOS and Windows and `make test-evals` on Ubuntu
 
 [`AGENTS.md`](AGENTS.md) says which paths ship to users and which exist only to develop agentkit.
 
+For repeated failures, follow [Recurring failures](skills/capabilities/references/extraction.md#recurring-failures). Include the paired examples and measured result in the change review. Inspect guidance warnings for duplicate or conflicting instructions. A word budget is a review signal, not a reason to remove a safeguard.
+
+## Build the plugin
+
+Use Node.js 26 as specified in [`.node-version`](.node-version). From the repository root, run
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/hooks/runtime/install.mjs --help
+```
+
+The build compiles TypeScript into `.typescript-build/`, bundles the runtime entry points and validates the package before replacing `dist/`. Both directories are ignored. Rebuild after changing source files, including Markdown or manifests. Keep personal files out of `dist/`. Each successful build replaces it.
+
+Use the [npm installer](README.md#install) for your own tools. Test local marketplaces, Pi packages and links against the absolute path to `dist/` in a temporary home. Refresh cached plugins after rebuilding. Run `node dist/hooks/runtime/install.mjs --uninstall` in the same test environment before removing linked builds.
+
+`make test-claude` runs the pinned Claude Code UI harness against a temporary copy of the packaged plugin. The test file stays outside the release.
+
+To add a runtime entry, declare its source in [tsconfig.json](tsconfig.json) and its package destination in the [runtime inventory](src/distribution/runtime-inventory.mts). Source modules import TypeScript by its source extension. The compiler rewrites those imports for delivery.
+
+`npm run package -- <new-directory>` rebuilds and stages a standalone release. Release automation uses a directory named `agentkit` and archives it as `agentkit.tar.gz`. The [npm installer](packages/agentkit-control/README.md) verifies that archive before starting Control.
+
 ## Paths the tools depend on
 
-The operational package preserves the repository's plugin discovery paths. Check the host's documentation before changing them.
+Paths below are relative to the built plugin or extracted release. Check the host's documentation before changing them.
 
 | Path | Consumed by |
 | --- | --- |

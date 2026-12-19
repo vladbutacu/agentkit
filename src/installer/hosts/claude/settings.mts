@@ -1,7 +1,6 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { InstallerFiles, readJson } from "../../files.mts";
-import { legacyPythonLauncher, syncUpdateHook } from "../../host-settings.mts";
+import { legacyPythonLauncher, removeUpdateHook } from "../../host-settings.mts";
 import { syncHooks } from "../../engineering-wiring.mts";
 import { isRecord } from "../../../../hooks/runtime/value.mts";
 import type { InstallPaths } from "../../paths.mts";
@@ -17,7 +16,7 @@ export function syncClaudeSettings(
   if (enabled && !refreshNative && isRecord(overrides)) {
     for (const skill of Object.keys(skills)) delete overrides[skill];
   }
-  syncUpdateHook(settings, paths, enabled && existsSync(join(paths.repo, ".git")));
+  removeUpdateHook(settings, paths);
   syncHooks(settings, "claude", enabled && linked, paths.repo, legacyPythonLauncher(paths));
   files.writeJson(config, settings, paths.tools.claude);
 }
