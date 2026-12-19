@@ -257,8 +257,9 @@ test("both preflight paths bind a sparse graph and reject ambiguous receipts", (
   renameSync(join(issues, "100-renamed.md"), late);
   const receipt = join(folder, ".preflight.json");
   const original = readFileSync(receipt, "utf8");
+  assert.equal(original[0], "{");
   for (const field of ['"version":2,', '"unknown":1,']) {
-    writeFileSync(receipt, original.replace("{", "{" + field));
+    writeFileSync(receipt, "{" + field + original.slice(1));
     assert.throws(() => run(), /receipt/);
   }
 });
