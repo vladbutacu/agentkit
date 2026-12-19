@@ -10,9 +10,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@openai/codex-sdk": "0.174.0",
+    "@openai/codex-sdk": "0.178.0",
     "parse5": "8.1.1",
-    "promptfoo": "0.127.0"
+    "promptfoo": "0.128.0"
   },
   "overrides": {
     "cross-spawn": "7.1.2",
