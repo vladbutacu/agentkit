@@ -233,3 +233,133 @@ export function startReleaseControls({ request, showReview }) {
 
   return { refresh, setInventory(value) { inventory = value; if (release) draw(); } };
 }
+
+export function startToolUpdates(request) {
+  const endpoint = "/api/tool-updates";
+  const list = byId("tool-update-rows");
+  const check = byId("tool-update-check");
+  const cue = byId("tool-update-notice");
+  const status = byId("tool-update-status");
+  let busy = false;
+
+  function draw({ rows, attemptedAt, manualOnly, checking }) {
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.action : undefined;
+    byId("tool-update-platform").hidden = !manualOnly;
+    if (!checking) {
+      const count = rows.filter(row => row.id || row.manualUpdate).length;
+      cue.hidden = !count;
+      cue.textContent = count === 1 ? "1 tool update available" : `${count} tool updates available`;
+      status.textContent = attemptedAt ? `Last attempt ${new Date(attemptedAt).toLocaleString()}` : "Not checked";
+      if (!rows.length && attemptedAt) status.textContent = "No tools set up.";
+    }
+    const fragment = document.createDocumentFragment();
+    for (const item of rows) {
+      const row = text("div", "");
+      row.className = "row";
+      const label = text("div", "");
+      label.className = "lab full";
+      const name = toolLabel(item.tool);
+      const title = text("span", [...new Set([name, ...item.manager.split(" · ")])].filter(Boolean).join(" · "));
+      title.className = "t-item";
+      const action = `update:${item.tool}:${item.path}`;
+      if (checking && focused === action) {
+        title.tabIndex = -1;
+        title.dataset.action = action;
+      }
+      label.append(title);
+      const versions = [item.installed && `Installed ${item.installed}`, item.latest && `Latest ${item.latest}`];
+      for (const value of [versions.filter(Boolean).join(" · "), item.path, item.checking ? "Checking…" : item.message]) {
+        if (!value) continue;
+        const detail = text("span", value);
+        detail.className = "t-detail";
+        label.append(detail);
+      }
+      if (item.checkedAt) {
+        const date = new Date(item.checkedAt);
+        const stamp = text("time", `${item.failed ? "Last successful check" : "Checked"} ${date.toLocaleString()}`);
+        stamp.dateTime = date.toISOString();
+        stamp.className = "t-detail";
+        label.append(stamp);
+      }
+      row.append(label);
+      if (item.npx) {
+        label.append(text("code", item.npx));
+        const copy = text("button", "Copy command");
+        copy.className = "btn sm";
+        copy.type = "button";
+        copy.dataset.action = "copy:" + item.tool;
+        copy.setAttribute("aria-label", `Copy command for ${name}`);
+        copy.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(item.npx);
+            status.textContent = `${name} command copied.`;
+          } catch { status.textContent = "Could not copy. Select the command and copy it manually."; }
+        });
+        row.append(copy);
+      }
+      if (item.id) {
+        const button = text("button", item.followsChannel ? "Update to latest" : "Update");
+        button.className = "btn sm";
+        button.type = "button";
+        button.dataset.action = action;
+        button.setAttribute("aria-label", `${button.textContent} ${name} via ${item.manager} at ${item.path}`);
+        button.addEventListener("click", () => {
+          if (busy) return;
+          button.textContent = "Updating…";
+          void run({ id: item.id }, name);
+        });
+        row.append(button);
+      }
+      fragment.append(row);
+    }
+    list.replaceChildren(fragment);
+    if (focused) {
+      const next = [...list.querySelectorAll("[data-action]")].find(button => button.dataset.action === focused);
+      (next ?? byId("tool-updates-title")).focus({ preventScroll: true });
+    }
+  }
+
+  async function run(body, name = "") {
+    if (busy) return;
+    busy = true;
+    check.setAttribute("aria-disabled", "true");
+    let timer;
+    function poll() {
+      timer = window.setTimeout(async () => {
+        try {
+          const partial = await request(endpoint);
+          if (timer && partial.checking) draw(partial);
+        } catch { /* The original request reports the outcome. */ }
+        if (timer) poll();
+      }, 600);
+    }
+    try {
+      if (body === undefined) {
+        const cached = await request(endpoint);
+        if (!cached.due && !cached.checking) {
+          draw(cached);
+          return;
+        }
+        body = { refresh: true };
+      }
+      for (const button of list.querySelectorAll('button[data-action^="update:"]')) button.setAttribute("aria-disabled", "true");
+      status.textContent = name ? `Updating ${name}…` : "Checking tools…";
+      if (!name) poll();
+      const result = await request(endpoint, body);
+      draw(result);
+      if (name) status.textContent = `${name} updated.`;
+    } catch (error) {
+      try { draw(await request(endpoint)); } catch { cue.hidden = true; }
+      status.textContent = error.message;
+    } finally {
+      clearTimeout(timer);
+      timer = undefined;
+      busy = false;
+      check.disabled = false;
+      check.removeAttribute("aria-disabled");
+    }
+  }
+
+  check.addEventListener("click", () => void run({}));
+  return () => run(undefined);
+}

@@ -6,7 +6,7 @@ type InheritedLease = { state: string; path: string; owner: string; child: strin
 const inheritedLeaseKey = Symbol.for("agentkit.writer-lock.inherited-lease");
 type GlobalWithLease = typeof globalThis & { [inheritedLeaseKey]?: InheritedLease };
 
-export type WriterLock = { path: string; release: () => void; preload: string };
+export type WriterLock = { path: string; release: () => void; releaseChild: (pid: number) => void; preload: string };
 
 function processRunning(pid: number): boolean {
   try {
@@ -41,11 +41,11 @@ function installerLeasePreload(path: string, nonce: string, owner: string): stri
     const state = resolve(path, "..");
     const owner = join(path, ${JSON.stringify(owner)});
     const child = join(path, process.pid + "-${nonce}");
-    if (!existsSync(owner)) throw new Error("Agentkit writer lock owner is missing");
     writeFileSync(child, "", { flag: "wx" });
+    process.on("exit", () => rmSync(child, { force: true }));
+    if (!existsSync(owner)) throw new Error("Agentkit writer lock owner is missing");
     const lease = { state, path, owner, child };
     Object.defineProperty(globalThis, Symbol.for("agentkit.writer-lock.inherited-lease"), { value: lease, configurable: true });
-    process.on("exit", () => rmSync(child, { force: true }));
   `);
 }
 
@@ -66,6 +66,7 @@ export function acquireWriterLock(state: string): WriterLock | undefined {
             unlinkSync(join(path, owner));
             removeEmptyLock(path);
           },
+          releaseChild: pid => rmSync(join(path, `${pid}-${nonce}`), { force: true }),
           preload: installerLeasePreload(path, nonce, owner),
         };
       } catch (error) {

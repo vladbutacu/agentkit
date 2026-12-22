@@ -64,6 +64,7 @@
           <a class="btn primary" href="?view=setup" data-control-nav>Set up tools <svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a></div>
         <div class="attn">
           <div class="ln" id="codex-hook-notice" role="status" hidden><span class="st warn"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-alert"/></svg><span id="codex-hook-title"></span></span><button class="btn quiet sm" type="button" id="codex-hook-check">Check again</button></div>
+          <a class="ln st info" id="tool-update-notice" href="?view=settings&amp;section=updates&amp;focus=tools" data-control-nav hidden></a>
           <div class="ln" id="control-release-notice" hidden><span class="st info"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-sync"/></svg><span id="control-release-title"></span></span><button class="btn quiet sm" type="button" id="control-release-review">Review update</button></div>
         </div>
         <div class="tl" id="control-tool-table" hidden>
@@ -114,6 +115,11 @@
                 <div class="acts"><button class="btn primary" type="button" id="control-review-update" hidden disabled>Review installation</button><button class="btn" type="button" id="control-check-releases" disabled>Check now</button></div>
                 <p class="t-detail" id="control-update-status" role="status"></p></div>
                 <div class="rows"><div class="row inline"><label class="lab" for="control-policy"><span class="t-item">Update policy</span></label><div class="ctl"><select class="sel" id="control-policy" disabled><option value="check">Check while open</option><option value="manual">Manual checks</option><option value="automatic">Automatic updates</option></select></div></div></div></div></section>
+            <section><h2 class="t-sec" id="tool-updates-title" tabindex="-1">Tools</h2>
+              <div class="sset-b"><div class="acts"><button class="btn" type="button" id="tool-update-check" disabled>Check for tool updates</button>
+                <span class="t-detail" id="tool-update-status" role="status"></span></div>
+                <p class="t-detail" id="tool-update-platform" hidden>One-click updates are unavailable on this platform. Use the original installer.</p>
+                <div class="rows" id="tool-update-rows"></div></div></section>
             <section id="release-changes" hidden><h2 class="t-sec" id="release-changes-title">Changes</h2><div class="sset-b"><div class="notes release-markdown" id="release-notes"></div></div></section>
             <section id="control-update-scope" hidden><h2 class="t-sec">Tools included</h2><div class="sset-b"><ul class="scope" id="control-update-tools"></ul></div></section>
           </div>

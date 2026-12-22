@@ -1,3 +1,4 @@
+import { toolUpdates } from "../../src/installer/updates/tool-updates.mts";
 import type { IncomingMessage } from "node:http";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mts";
@@ -44,13 +45,14 @@ async function refreshView(context: ControlReleaseContext): Promise<Reply> {
 export async function controlReleaseRoute(request: IncomingMessage, path: string, origin: string,
   readBody: ReadBody, stateOverride?: string): Promise<Reply | undefined> {
   const method = request.method;
+  const toolRoute = path === "/api/tool-updates" && (method === "GET" || method === "POST");
   const listing = method === "GET" && path === "/api/releases";
   const policy = method === "PUT" && path === "/api/releases";
   const check = method === "POST" && path === "/api/check";
   const plan = method === "POST" && path === "/api/update/plan";
   const apply = method === "POST" && path === "/api/update/apply";
   const jobMatch = method === "GET" && /^\/api\/update\/jobs\/([a-f0-9-]{36})$/.exec(path);
-  if (!listing && !policy && !check && !plan && !apply && !jobMatch) return;
+  if (!toolRoute && !listing && !policy && !check && !plan && !apply && !jobMatch) return;
   if (method !== "GET" && request.headers.origin !== origin) {
     return { status: 403, body: { error: "Open Agentkit Control to make changes." } };
   }
@@ -63,6 +65,13 @@ export async function controlReleaseRoute(request: IncomingMessage, path: string
     return { status: 409, body: { error: "Run Agentkit setup from the permanent installation to manage updates." } };
   }
   try {
+    if (toolRoute) {
+      const input = method === "GET" ? undefined : await readBody(request);
+      if (method === "POST" && !isRecord(input)) return { status: 400, body: { error: "Use a JSON tool request." } };
+      const body = await toolUpdates(context, () => readInstallationInventory(context).tools.filter(tool => tool.enrolled).map(tool => tool.id),
+        isRecord(input) ? input : undefined);
+      return { status: "error" in body ? 400 : 200, body };
+    }
     if (listing) return await refreshView(context);
     if (jobMatch) {
       const job = readControlUpdateJob(context, jobMatch[1]);
