@@ -41,7 +41,7 @@ export function fixture(t: TestContext) {
     const reply = await controlReleaseRoute({ method: body ? "POST" : "GET", headers: { origin: source } } as IncomingMessage,
       "/api/tool-updates", origin, async () => body, state);
     assert.ok(reply);
-    return { status: reply.status, ...reply.body as { rows: Array<{ tool: string; manager: string; checkedAt?: number; path: string; id?: string; installed?: string; latest?: string; message?: string; npx?: string }>; error?: string } };
+    return { status: reply.status, ...reply.body as { manualOnly: boolean; rows: Array<{ tool: string; manager: string; manualUpdate?: boolean; checkedAt?: number; path: string; id?: string; installed?: string; latest?: string; message?: string; npx?: string }>; error?: string } };
   };
   return { root, state, bin, put, script, enroll, call };
 }
