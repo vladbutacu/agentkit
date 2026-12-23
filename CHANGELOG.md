@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/vladbutacu/agentkit/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+
+### Features
+
+* check for and install harness updates in Agentkit Control ([#148](https://github.com/vladbutacu/agentkit/issues/148)) ([6c82558](https://github.com/vladbutacu/agentkit/commit/6c82558a6653e87e4cfbaa69fec389f1aadf9a59))
+
 ## [1.0.0](https://github.com/vladbutacu/agentkit/compare/v0.29.3...v1.0.0) (2026-12-19)
 
 
