@@ -29,17 +29,17 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@opencode/plugin": "2.5.1",
-    "@opencode/theme": "2.5.1",
-    "@opentui/core": "0.9.18",
-    "@opentui/solid": "0.9.18",
-    "@playwright/test": "1.66.0",
+    "@opencode/plugin": "2.6.4",
+    "@opencode/theme": "2.6.4",
+    "@opentui/core": "0.9.19",
+    "@opentui/solid": "0.9.19",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "cross-spawn": "8.0.0",
     "esbuild": "0.28.2",
     "smol-toml": "1.9.1",
     "solid-js": "1.9.20",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "overrides": {
     "tar": "8.1.0",
