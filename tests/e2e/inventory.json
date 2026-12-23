@@ -163,6 +163,17 @@
       ]
     },
     {
+      "id": "settings.tool-updates",
+      "area": "settings",
+      "behaviour": "The Integrations notice links to available tool updates. Users can check, update and retry.",
+      "elements": [
+        "dashboard.html:a#tool-update-notice",
+        "dashboard.html:button#tool-update-check",
+        "control-updates.js:draw:button#1",
+        "control-updates.js:draw:button#2"
+      ]
+    },
+    {
       "id": "settings.updates",
       "area": "settings",
       "behaviour": "Check now, the update policy and Review installation drive the Updates tab, and release note links open.",

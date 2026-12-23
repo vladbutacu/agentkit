@@ -1,6 +1,6 @@
 import { deliveryLabels, installationHelp, toolLabel, toolMark, vaultHelp } from "./inventory-view.js";
 import { startVisualSetup } from "./control-setup.js";
-import { startReleaseControls } from "./control-updates.js";
+import { startReleaseControls, startToolUpdates } from "./control-updates.js";
 import { cacheDashboardBearer, forgetDashboardBrowser, rememberDashboardBrowser } from "./session-token.js";
 import { icon, status } from "./control-icons.js";
 import { closeSheet, openSheet, sheetPane } from "./control-sheet.js";
@@ -115,7 +115,12 @@ export function startControlUi(token, defaultView, browserAccess = true) {
   }
 
   byId("control-review-close").addEventListener("click", () => review.close());
-  review.addEventListener("close", () => { confirm = undefined; focusAfterClose?.focus(); });
+  review.addEventListener("close", () => {
+    // A close event can arrive after the next review has opened.
+    if (review.open) return;
+    confirm = undefined;
+    focusAfterClose?.focus();
+  });
   byId("control-review-confirm").addEventListener("click", async event => {
     const submit = event.currentTarget;
     if (!confirm || submit.disabled) return;
@@ -228,6 +233,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
   }
 
   const setup = startVisualSetup({ request, refreshInventory: () => actions?.refreshInventory() });
+  const refreshTools = startToolUpdates(request);
   const updates = startReleaseControls({ request, showReview });
   let hookTrust;
   let hookCheck;
@@ -493,7 +499,11 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     if (focus && previousView === "overview" && currentView === "overview" && previousTool !== currentTool) {
       if (currentTool) details.querySelector("h2")?.focus();
     } else if (showUpdates) {
-      byId("control-updates-title").focus({ preventScroll: true });
+      if (params.get("focus") === "tools") {
+        byId("tool-updates-title").focus();
+        byId("tool-updates-title").scrollIntoView({ block: "start" });
+      }
+      else byId("control-updates-title").focus({ preventScroll: true });
     } else if (focus) {
       document.getElementById("main").scrollTop = 0;
       window.scrollTo(0, 0);
@@ -502,6 +512,7 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     if (currentView === "settings") void loadSettings();
     if (!previousView || currentView === "settings" || currentView === "overview" && previousView !== currentView) {
       void updates.refresh();
+      void refreshTools();
     }
     if (currentView === "setup") {
       setupTarget = currentTool;
@@ -526,13 +537,14 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     const next = new URL(location.href);
     const selection = new URL(link.href).searchParams;
     next.search = "";
-    for (const key of ["view", "tool", "section", "tab"]) if (selection.has(key)) next.searchParams.set(key, selection.get(key));
+    for (const key of ["view", "tool", "section", "tab", "focus"]) if (selection.has(key)) next.searchParams.set(key, selection.get(key));
     go(next.href);
   });
   window.addEventListener("popstate", () => navigate(true));
   const refreshVisibleReleases = () => {
     if (document.hidden) return;
     void updates.refresh();
+    void refreshTools();
     void checkCodexHooks(true);
   };
   document.addEventListener("visibilitychange", refreshVisibleReleases);

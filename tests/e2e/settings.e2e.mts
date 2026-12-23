@@ -402,6 +402,8 @@ test("the update policy saves and shows after a reload; automatic updates ask fi
   await expect(page.getByLabel("Update policy")).toHaveValue("manual");
 
   await page.getByLabel("Update policy").selectOption("automatic");
+  // Deliver the previous dialog's delayed close after the second review is open.
+  await dialog.dispatchEvent("close");
   await dialog.getByRole("button", { name: "Apply change" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator("#control-settings-status")).toHaveText("Update policy saved.");

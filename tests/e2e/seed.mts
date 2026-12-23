@@ -11,7 +11,7 @@ import { hosts, skillNames, type Host, type TelemetryEvent } from "../../hooks/t
 import { installPaths, tools } from "../../hooks/runtime/tool-paths.mts";
 
 const environmentNames = ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "CODEX_HOME",
-  "CLAUDE_CONFIG_DIR", "VIBE_HOME", "FREEHAND_HOME", "PI_CODING_AGENT_DIR", "KIRO_HOME", "PATH"] as const;
+  "CLAUDE_CONFIG_DIR", "VIBE_HOME", "FREEHAND_HOME", "PI_CODING_AGENT_DIR", "KIRO_HOME", "NVM_DIR", "PATH"] as const;
 
 const version = "9.9.9";
 const day = 86_400_000;
@@ -122,7 +122,7 @@ export async function startControl(
       HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".local", "state"),
       XDG_DATA_HOME: join(home, ".local", "share"), CODEX_HOME: join(home, ".codex"), CLAUDE_CONFIG_DIR: join(home, ".claude"),
       VIBE_HOME: join(home, ".vibe"), FREEHAND_HOME: join(home, ".freehand"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
-      PATH: bin,
+      NVM_DIR: join(home, ".nvm"), PATH: bin,
     });
     delete process.env.KIRO_HOME;
     // Check what the product itself will resolve, after the environment is set.
