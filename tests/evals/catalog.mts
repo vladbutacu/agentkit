@@ -140,7 +140,7 @@ export function routingInventory(root: string, catalog: Catalog, shipped: readon
       roles.set(id!, role!);
     }
   }
-  const policies = new Map([...rules.matchAll(/^\| ([a-z-]+) \| ([^|]+) \| ([^|]+) \|$/gm)]
+  const policies = new Map([...rules.matchAll(/^\| ([a-z][a-z0-9-]*) \| ([^|]+) \| ([^|]+) \|$/gm)]
     .map(([, name, exclude, fallback]) => [name, { exclude: exclude!, fallback: fallback! }]));
   const files = new Set(shipped.filter(path => /^(skills|features\/obsidian)\/[^/]+\/(SKILL|references\/.+)\.md$/.test(path)));
   const routes = new Map<string, { role: string; exclude: string; companions: string[]; fallback: string; trigger: string; manual: boolean; path: string; coverage: CoverageRow }>();

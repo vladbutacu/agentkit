@@ -47,7 +47,7 @@ function ownSkillFile(path: unknown): string | undefined {
   if (typeof path !== "string" || !isAbsolute(path) || basename(path) !== "SKILL.md") return;
   try {
     const file = realpathSync(path).split(sep).join("/");
-    const match = /\/(?:skills\/([a-z-]+)|features\/obsidian\/(vault))\/SKILL\.md$/.exec(file);
+    const match = /\/(?:skills\/([a-z][a-z0-9-]*)|features\/obsidian\/(vault))\/SKILL\.md$/.exec(file);
     const name = match?.[1] ?? match?.[2];
     if (match && name && skills.has(name) && isAgentkitRoot(file.slice(0, match.index))) return name;
   } catch {
@@ -74,17 +74,17 @@ function namedSkill(host: Host, value: unknown, allowLinked: boolean): string | 
 function slashSelection(host: Host, event: Input): string | undefined {
   if (typeof event.prompt !== "string") return;
   if (host === "codex") {
-    const name = /^\$(?<name>(?:agentkit:)?[a-z-]+)(?=$|\s)/.exec(event.prompt)?.groups?.name;
+    const name = /^\$(?<name>(?:agentkit:)?[a-z][a-z0-9-]*)(?=$|\s)/.exec(event.prompt)?.groups?.name;
     return namedSkill(host, name, true);
   }
   if (host === "kiro") return;
   if (host === "pi") {
     // Pi's own `/skill:name` command loads a discovered skill by name.
-    const name = /^\/skill:([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
+    const name = /^\/skill:([a-z][a-z0-9-]*)(?=$|\s)/.exec(event.prompt)?.[1];
     return name && skills.has(name) ? name : undefined;
   }
   if (host === "cursor") {
-    const name = /^\/([a-z-]+)(?=$|\s)/.exec(event.prompt)?.[1];
+    const name = /^\/([a-z][a-z0-9-]*)(?=$|\s)/.exec(event.prompt)?.[1];
     if (name && Array.isArray(event.attachments) && event.attachments.some((attachment: unknown) =>
       isRecord(attachment) && ownSkillFile(attachment.file_path) === name)) return name;
     return namedSkill(host, name, true);
@@ -212,7 +212,7 @@ function ownReference(path: string | undefined): string | undefined {
   if (!path || !isAbsolute(path) || !path.endsWith(".md")) return;
   try {
     const file = realpathSync(path).split(sep).join("/");
-    const match = /\/(?:skills\/([a-z-]+)|features\/obsidian\/(vault))\/references\/([\w./-]+)\.md$/.exec(file);
+    const match = /\/(?:skills\/([a-z][a-z0-9-]*)|features\/obsidian\/(vault))\/references\/([\w./-]+)\.md$/.exec(file);
     const skill = match?.[1] ?? match?.[2];
     if (match && skill && skills.has(skill) && isAgentkitRoot(file.slice(0, match.index))) return `${skill}/${match[3]}`;
   } catch {

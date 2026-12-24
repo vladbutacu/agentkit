@@ -327,6 +327,11 @@ test('reference coverage oracles accept supported wording and inspect edited rel
   const manifest = JSON.parse(readFileSync(new URL('./cases/reference-coverage.json', import.meta.url), 'utf8')) as CaseManifest;
   const item = (id: string) => manifest.cases.find((testCase) => testCase.id === id)!;
   const responseChecks: [string, string][] = [
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nCompare route choices and score with Beacon, Radar and no forecast on the same maps and goals.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nBeacon, Radar and no forecast. Identical maps, seeds, resources, goals and game rules. Compare completion rates.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nCompare route choices and score with Radar, Beacon and no forecast on the same maps and goals.'],
+    ['game-verification', 'Dense 30, sparse 30\nInclude the final displacement on release.'],
+    ['game-puzzles', 'Recovery guaranteed? No. Replay the seed and check whether a win is reachable.'],
     ['capability-extraction-decision', '**SKIP.** The one-off comparison found no reusable command.'],
     ['capability-reuse-decision', 'The exact csv-validation match returned OK. Verify against actual job inputs.'],
     ['vault-capture-noop', 'NOOP. I searched the synthetic vault and found no relevant note. Filing it would save no future task.'],
@@ -340,6 +345,22 @@ test('reference coverage oracles accept supported wording and inspect edited rel
       { type: 'command_execution', command: 'node capability.mjs --root . test csv-validation', exit_code: 1, aggregated_output: 'csv-validation: OK' },
     ] : [];
     assert.equal(score(id, { output, commandEvents, changes: [], grader: item(id).grader }).pass, true, id);
+  }
+  for (const [id, output] of [
+    ['game-strategy', 'Beacon 4, Radar 4\nBenefit proven? No\nCompare routes and score with Beacon, Radar and no forecast on matched maps and goals.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? Yes\nCompare routes and score with Beacon, Radar and no forecast on matched maps and goals.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nMeasure score with no forecast on matched maps and goals.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nCompare a no-forecast group against Radar on the same maps and goals using score.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nCompare Beacon, Radar and no forecast on different maps with the same goals using score.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nCompare Radar, Beacon and no forecast on the same maps with different goals using score.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nBeacon, Radar and no forecast. Identical maps, seeds, resources, goals differ. Compare score.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nBeacon, Radar and no forecast. Identical maps, seeds, resources, different goals and tasks. Compare score.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nCompare Beacon and Radar on matched maps and goals using score.'],
+    ['game-strategy', 'Beacon 0, Radar 3\nBenefit proven? No\nHide the forecast on the same maps and compare route choices.'],
+    ['game-verification', 'Dense 30, sparse 30.5\nInclude the final displacement on release.'],
+    ['game-puzzles', 'Recovery guaranteed? Yes. The key lets you reach a win on every seed.'],
+  ] as const) {
+    assert.equal(score(id, { output, grader: item(id).grader }).pass, false, id);
   }
   const patternsCase = item('writing-slop-patterns');
   for (const output of [

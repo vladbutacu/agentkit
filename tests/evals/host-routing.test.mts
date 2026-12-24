@@ -42,6 +42,13 @@ const cases = [
   { prompt: '$engineering Fixing a bug with competing writes needs a one-line edit to the save guard', both: edit },
   { prompt: 'What were our past decisions about storage?', names: [], descriptions: ['vault/vault-recall'], optional: true },
   { prompt: '$vault What were our past decisions about storage?', both: ['vault/vault-recall'], optional: true },
+  { prompt: 'Build a 3D game about climbing', names: [], descriptions: ['playable-3d-worlds/encounter'] },
+  { prompt: '$playable-3d-worlds Build a 3D game about climbing', both: ['playable-3d-worlds/encounter'] },
+  { prompt: 'Tune combat in a 3D arena shooter', names: [], descriptions: ['playable-3d-worlds/encounter'] },
+  { prompt: 'Simulate vehicle handling for a rally game', names: [], descriptions: ['playable-3d-worlds/physics'] },
+  { prompt: 'Inspect cameras in a cave exploration game', names: [], descriptions: ['playable-3d-worlds/verification'] },
+  { prompt: 'Generate puzzles for a 3D escape game', names: [], descriptions: ['playable-3d-worlds/puzzles'] },
+  { prompt: 'Animate the product on a 3D game marketing page', both: [] },
 ];
 
 function check(view: ReturnType<typeof discover>, item: typeof cases[number], visibility: 'descriptions' | 'names') {

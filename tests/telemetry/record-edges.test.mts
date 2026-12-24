@@ -242,6 +242,15 @@ test("Codex dollar commands pick Agentkit skills and the dashboard command is a 
   assert.equal(seen.filter((line) => line.startsWith("turn:start")).length, 3);
 });
 
+test("Codex recognizes a registered skill containing digits without matching a longer name", t => {
+  fakeHome(t);
+  const { send, events } = recorder(t, "codex");
+  for (const suffix of ["", "-extra"]) {
+    send({ hook_event_name: "UserPromptSubmit", prompt: "$agentkit:playable-3d-worlds" + suffix + " go", turn_id: "game" + suffix });
+  }
+  assert.deepEqual(events().filter(event => event.kind === "skill").map(event => event.name), ["playable-3d-worlds"]);
+});
+
 test("Pi picks skills from its slash command and Kiro leaves prompts alone", (t) => {
   const pi = recorder(t, "pi");
   pi.send({ hook_event_name: "UserPromptSubmit", prompt: "/skill:design go" });

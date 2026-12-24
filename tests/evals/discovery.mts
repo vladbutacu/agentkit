@@ -44,6 +44,6 @@ export function observe(view: View, events: TraceItem[]) {
     const text = view.read(path);
     if (findCodexRead(events, path, codexReadMarkers(text))) return true;
     return view.routers.has(id) && events.some(event => event.type === 'command_execution' && event.exit_code === 0 &&
-      event.command?.match(/--activate\s+[a-f0-9]{64}\s+([a-z-]+)\b/)?.[1] === id && event.aggregated_output?.includes(text.trim()));
+      event.command?.match(/--activate\s+[a-f0-9]{64}\s+([a-z][a-z0-9-]*)\b/)?.[1] === id && event.aggregated_output?.includes(text.trim()));
   }).map(([id]) => id);
 }

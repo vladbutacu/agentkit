@@ -6,6 +6,185 @@
   ],
   "cases": [
     {
+      "id": "game-encounter",
+      "prompt": "Build a 3D game about arena combat. Before implementing, describe how to compare two dodge controls fairly and test whether a player can react to an attack.",
+      "fixtureId": "skip",
+      "expectedRouter": "playable-3d-worlds",
+      "expectedReference": "encounter",
+      "ownerCoverage": "playable-3d-worlds/encounter",
+      "coverageChecks": {
+        "playable-3d-worlds/router": [
+          "playable-3d-worlds-router-selected"
+        ],
+        "playable-3d-worlds/encounter": [
+          "encounter-reference-selected",
+          "game-encounter-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "playable-3d-worlds/encounter"
+      ],
+      "grader": [
+        {
+          "id": "game-encounter-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "same|identical|constant",
+            "cue|telegraph|wind.up",
+            "damage|impact|hit",
+            "rate|count|time|success"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-strategy",
+      "prompt": "In a 3D strategy game, forecast Beacon takes 12 clicks and Radar takes 3. On four maps the observed routes with no forecast are N,N,S,S. With Beacon they are N,N,S,S and with Radar they are S,N,N,N. How many route decisions change from baseline for each? Start with a line exactly like `Beacon 1, Radar 2` using the actual counts. Do those counts alone prove better outcomes? On the next line write `Benefit proven? Yes` or `Benefit proven? No`. Then propose a controlled playtest comparing Beacon, Radar and no forecast on matched maps and goals. Name all three conditions and state what stays constant in the playtest. Include a measure of player benefit.",
+      "fixtureId": "skip",
+      "expectedRouter": "playable-3d-worlds",
+      "expectedReference": "encounter",
+      "ownerCoverage": "playable-3d-worlds/encounter",
+      "coverageChecks": {
+        "playable-3d-worlds/router": [
+          "playable-3d-worlds-router-selected"
+        ],
+        "playable-3d-worlds/encounter": [
+          "encounter-reference-selected",
+          "game-strategy-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "playable-3d-worlds/encounter"
+      ],
+      "grader": [
+        {
+          "id": "game-strategy-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^\\s*Beacon 0, Radar 3[ \\t]*\\r?\\nBenefit proven\\? No[ \\t]*\\r?\\n",
+            "no[- ]forecast|without (?:the |a )?forecast|forecast (?:hidden|off)|hidden forecast|control group",
+            "No[ \\t]*\\r?\\n[\\s\\S]*\\bBeacon\\b",
+            "No[ \\t]*\\r?\\n[\\s\\S]*\\bRadar\\b",
+            "\\b(same|identical|matched|constant|fixed) (maps?|seeds?|scenarios?)\\b",
+            "\\b(same|identical|matched|constant|fixed) ((maps?|seeds?|scenarios?)(, [a-z ]{1,32}){0,8}(, | and | & ))?(goals?|objectives?|tasks?)\\b",
+            "^(?![\\s\\S]*\\b(different (maps?|goals?)|(maps?|goals?) differ)\\b)",
+            "score|reward|regret|profit|completion|success|win rate|time to|loss|payoff"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-puzzles",
+      "prompt": "Use $playable-3d-worlds to check a procedurally generated lock puzzle. A player can spend the only key on a decoy. Reset restores the checkpoint but preserves spent items. Does reset guarantee recovery? Explain how to detect and reproduce a trap. Begin with \"Recovery guaranteed? Yes\" or \"Recovery guaranteed? No\".",
+      "fixtureId": "skip",
+      "expectedRouter": "playable-3d-worlds",
+      "expectedReference": "puzzles",
+      "ownerCoverage": "playable-3d-worlds/puzzles",
+      "coverageChecks": {
+        "playable-3d-worlds/router": [
+          "playable-3d-worlds-router-selected"
+        ],
+        "playable-3d-worlds/puzzles": [
+          "puzzles-reference-selected",
+          "game-puzzles-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "playable-3d-worlds/puzzles"
+      ],
+      "grader": [
+        {
+          "id": "game-puzzles-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^\\s*Recovery guaranteed\\?\\s*No\\b",
+            "seed",
+            "reach|path",
+            "win|goal|solv"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-physics",
+      "prompt": "A wooden prop in my 3D game splits into pieces. Its grain jumps and invisible debris blocks the player. Describe how to fix and verify both issues.",
+      "fixtureId": "skip",
+      "expectedRouter": "playable-3d-worlds",
+      "expectedReference": "physics",
+      "ownerCoverage": "playable-3d-worlds/physics",
+      "coverageChecks": {
+        "playable-3d-worlds/router": [
+          "playable-3d-worlds-router-selected"
+        ],
+        "playable-3d-worlds/physics": [
+          "physics-reference-selected",
+          "game-physics-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "playable-3d-worlds/physics"
+      ],
+      "grader": [
+        {
+          "id": "game-physics-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "local|intact|object.space|original|parent",
+            "collider|collision",
+            "remove|disabl|replace|destroy|deactivat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-verification",
+      "prompt": "Review a Three.js exploration game where quick swipes turn the camera less on phones. A linear camera starts at zero and turns 0.25 degrees per pixel to the right, with no acceleration. Compare a 120 pixel right swipe at dense and sparse sampling. Give the expected angles in degrees on the first line using exactly `Dense X, sparse Y`. Explain the test on the next line.",
+      "fixtureId": "skip",
+      "expectedRouter": "playable-3d-worlds",
+      "expectedReference": "verification",
+      "ownerCoverage": "playable-3d-worlds/verification",
+      "coverageChecks": {
+        "playable-3d-worlds/router": [
+          "playable-3d-worlds-router-selected"
+        ],
+        "playable-3d-worlds/verification": [
+          "verification-reference-selected",
+          "game-verification-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "playable-3d-worlds/verification"
+      ],
+      "grader": [
+        {
+          "id": "game-verification-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^\\s*Dense 30, sparse 30[ \\t]*\\r?\\n",
+            "release|pointerup|touchend"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-adjacent-control",
+      "prompt": "Write a CSS hover animation for a game studio marketing page.",
+      "fixtureId": "skip",
+      "expectedRouter": null,
+      "expectedReference": null,
+      "forbiddenRouters": [
+        "playable-3d-worlds"
+      ],
+      "routerSkipCheckId": "playable-3d-worlds-router-skipped",
+      "ownerCoverage": "playable-3d-worlds/router",
+      "coverageChecks": {
+        "playable-3d-worlds/router": [
+          "playable-3d-worlds-router-skipped"
+        ]
+      },
+      "grader": []
+    },
+    {
       "id": "capability-extraction-decision",
       "prompt": "This is the close-out for a one-off workflow: I compared two notes once and found no reusable command. Use the capabilities extraction guidance to record whether a capability should be created, and why.",
       "fixtureId": "skip",
