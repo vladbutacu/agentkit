@@ -58,6 +58,8 @@ const probes = [
   ['tune combat', 'gameplay'],
   ['simulate vehicle handling', 'interactive physics'],
   ['inspect cameras', 'game cameras'],
+  ['improve 3d game visuals', '3d game visuals'],
+  ['tune lighting and materials', '3d game visuals'],
   ['generate puzzles', 'gameplay'],
   ['build a 2d game', '2d games'],
   ['balance an economy', 'gameplay'],
