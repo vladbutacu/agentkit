@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/vladbutacu/agentkit/compare/v1.2.0...v1.3.0) (2026-12-24)
+
+
+### Features
+
+* expand game development to 2D and 3D games with optional audio and genre guidance ([#152](https://github.com/vladbutacu/agentkit/issues/152)) ([81d2626](https://github.com/vladbutacu/agentkit/commit/81d26266d6419bf92693c10b0cab68a3ed50ec30))
+
 ## [1.2.0](https://github.com/vladbutacu/agentkit/compare/v1.1.0...v1.2.0) (2026-12-24)
 
 
