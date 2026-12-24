@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game development"
+  short_description: "Build, tune and playtest 2D and 3D games"
+  default_prompt: "Use $game-development to build and playtest a complete gameplay loop."

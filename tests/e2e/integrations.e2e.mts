@@ -515,6 +515,7 @@ test("the panel and the review dialog pass the accessibility scan", async ({ pag
   await open(page, app);
   await row(page, "codex").click();
   await expect(panelTitle(page)).toBeFocused();
+  await expect(panel(page)).toHaveCSS("opacity", "1");
   const serious = async () => (await new AxeBuilder({ page }).analyze()).violations
     .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
     .map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).slice(0, 3).join(", ")}`);

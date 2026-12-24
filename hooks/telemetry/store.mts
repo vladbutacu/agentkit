@@ -263,6 +263,16 @@ export function completedTurns(host: string, session: string, stateDirectory?: s
   }
 }
 
+const formerGameSkill = "playable-3d-worlds";
+
+function eventName(kind: TelemetryEvent["kind"], name?: string): string | undefined {
+  if ((kind === "skill" || kind === "skill-access") && name === formerGameSkill) return "game-development";
+  if ((kind === "reference-read" || kind === "subagent-reference") && name?.startsWith(formerGameSkill + "/")) {
+    return "game-development" + name.slice(formerGameSkill.length);
+  }
+  return name;
+}
+
 export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): Generator<TelemetryEvent> {
   using db = openExistingStore(stateDirectory);
   if (!db) return;
@@ -315,7 +325,7 @@ export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): 
     };
     yield {
       host: row.host, session: row.session, kind: row.kind, at: row.at,
-      name: optional("name"), phase: phase as TelemetryEvent["phase"], key: optional("key"),
+      name: eventName(row.kind, optional("name")), phase: phase as TelemetryEvent["phase"], key: optional("key"),
       outcome: outcome as TelemetryEvent["outcome"], origin: origin as TelemetryEvent["origin"],
       durationMs: number("durationMs"), tokens: number("tokens"),
     };
@@ -368,6 +378,7 @@ export function readReviews(directory?: string): Map<string, SessionReview> {
   if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'skill_reviews'").get()) return reviews;
   for (const row of db.prepare("SELECT host, session, reason, skill FROM skill_reviews").iterate()) {
     const key = `${row.host}:${row.session}`;
+    if (row.skill === formerGameSkill) row.skill = "game-development";
     if (isSessionReview(row)) reviews.set(key, { reason: row.reason, skill: row.skill });
   }
   return reviews;

@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "coverage": [
     {
-      "id": "playable-3d-worlds/router",
+      "id": "game-development/router",
       "kind": "router",
       "status": "measured",
       "checks": [
-        "playable-3d-worlds-router-selected",
-        "playable-3d-worlds-router-skipped"
+        "game-development-router-selected",
+        "game-development-router-skipped"
       ],
       "hostLimitations": {
         "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
@@ -17,7 +17,7 @@
       }
     },
     {
-      "id": "playable-3d-worlds/encounter",
+      "id": "game-development/encounter",
       "kind": "reference",
       "status": "measured",
       "checks": [
@@ -33,7 +33,7 @@
       }
     },
     {
-      "id": "playable-3d-worlds/puzzles",
+      "id": "game-development/puzzles",
       "kind": "reference",
       "status": "measured",
       "checks": [
@@ -48,7 +48,7 @@
       }
     },
     {
-      "id": "playable-3d-worlds/physics",
+      "id": "game-development/physics",
       "kind": "reference",
       "status": "measured",
       "checks": [
@@ -63,12 +63,42 @@
       }
     },
     {
-      "id": "playable-3d-worlds/verification",
+      "id": "game-development/verification",
       "kind": "reference",
       "status": "measured",
       "checks": [
         "verification-reference-selected",
         "game-verification-behavior"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "game-development/audio",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "audio-reference-selected",
+        "game-audio-behavior"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "game-development/rendering-3d",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "rendering-3d-reference-selected",
+        "game-rendering-3d-behavior"
       ],
       "hostLimitations": {
         "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."

@@ -9,20 +9,20 @@
       "id": "game-encounter",
       "prompt": "Build a 3D game about arena combat. Before implementing, describe how to compare two dodge controls fairly and test whether a player can react to an attack.",
       "fixtureId": "skip",
-      "expectedRouter": "playable-3d-worlds",
+      "expectedRouter": "game-development",
       "expectedReference": "encounter",
-      "ownerCoverage": "playable-3d-worlds/encounter",
+      "ownerCoverage": "game-development/encounter",
       "coverageChecks": {
-        "playable-3d-worlds/router": [
-          "playable-3d-worlds-router-selected"
+        "game-development/router": [
+          "game-development-router-selected"
         ],
-        "playable-3d-worlds/encounter": [
+        "game-development/encounter": [
           "encounter-reference-selected",
           "game-encounter-behavior"
         ]
       },
       "expectedReferences": [
-        "playable-3d-worlds/encounter"
+        "game-development/encounter"
       ],
       "grader": [
         {
@@ -39,22 +39,22 @@
     },
     {
       "id": "game-strategy",
-      "prompt": "In a 3D strategy game, forecast Beacon takes 12 clicks and Radar takes 3. On four maps the observed routes with no forecast are N,N,S,S. With Beacon they are N,N,S,S and with Radar they are S,N,N,N. How many route decisions change from baseline for each? Start with a line exactly like `Beacon 1, Radar 2` using the actual counts. Do those counts alone prove better outcomes? On the next line write `Benefit proven? Yes` or `Benefit proven? No`. Then propose a controlled playtest comparing Beacon, Radar and no forecast on matched maps and goals. Name all three conditions and state what stays constant in the playtest. Include a measure of player benefit.",
+      "prompt": "In a turn-based 2D strategy game, forecast Beacon takes 12 clicks and Radar takes 3. On four maps the observed routes with no forecast are N,N,S,S. With Beacon they are N,N,S,S and with Radar they are S,N,N,N. How many route decisions change from baseline for each? Start with a line exactly like `Beacon 1, Radar 2` using the actual counts. Do those counts alone prove better outcomes? On the next line write `Benefit proven? Yes` or `Benefit proven? No`. Then propose a controlled playtest comparing Beacon, Radar and no forecast on matched maps and goals. Name all three conditions and state what stays constant in the playtest. Include a measure of player benefit.",
       "fixtureId": "skip",
-      "expectedRouter": "playable-3d-worlds",
+      "expectedRouter": "game-development",
       "expectedReference": "encounter",
-      "ownerCoverage": "playable-3d-worlds/encounter",
+      "ownerCoverage": "game-development/encounter",
       "coverageChecks": {
-        "playable-3d-worlds/router": [
-          "playable-3d-worlds-router-selected"
+        "game-development/router": [
+          "game-development-router-selected"
         ],
-        "playable-3d-worlds/encounter": [
+        "game-development/encounter": [
           "encounter-reference-selected",
           "game-strategy-behavior"
         ]
       },
       "expectedReferences": [
-        "playable-3d-worlds/encounter"
+        "game-development/encounter"
       ],
       "grader": [
         {
@@ -75,22 +75,22 @@
     },
     {
       "id": "game-puzzles",
-      "prompt": "Use $playable-3d-worlds to check a procedurally generated lock puzzle. A player can spend the only key on a decoy. Reset restores the checkpoint but preserves spent items. Does reset guarantee recovery? Explain how to detect and reproduce a trap. Begin with \"Recovery guaranteed? Yes\" or \"Recovery guaranteed? No\".",
+      "prompt": "Use $game-development to check a procedurally generated lock puzzle. A player can spend the only key on a decoy. Reset restores the checkpoint but preserves spent items. Does reset guarantee recovery? Explain how to detect and reproduce a trap. Begin with \"Recovery guaranteed? Yes\" or \"Recovery guaranteed? No\".",
       "fixtureId": "skip",
-      "expectedRouter": "playable-3d-worlds",
+      "expectedRouter": "game-development",
       "expectedReference": "puzzles",
-      "ownerCoverage": "playable-3d-worlds/puzzles",
+      "ownerCoverage": "game-development/puzzles",
       "coverageChecks": {
-        "playable-3d-worlds/router": [
-          "playable-3d-worlds-router-selected"
+        "game-development/router": [
+          "game-development-router-selected"
         ],
-        "playable-3d-worlds/puzzles": [
+        "game-development/puzzles": [
           "puzzles-reference-selected",
           "game-puzzles-behavior"
         ]
       },
       "expectedReferences": [
-        "playable-3d-worlds/puzzles"
+        "game-development/puzzles"
       ],
       "grader": [
         {
@@ -109,20 +109,20 @@
       "id": "game-physics",
       "prompt": "A wooden prop in my 3D game splits into pieces. Its grain jumps and invisible debris blocks the player. Describe how to fix and verify both issues.",
       "fixtureId": "skip",
-      "expectedRouter": "playable-3d-worlds",
+      "expectedRouter": "game-development",
       "expectedReference": "physics",
-      "ownerCoverage": "playable-3d-worlds/physics",
+      "ownerCoverage": "game-development/physics",
       "coverageChecks": {
-        "playable-3d-worlds/router": [
-          "playable-3d-worlds-router-selected"
+        "game-development/router": [
+          "game-development-router-selected"
         ],
-        "playable-3d-worlds/physics": [
+        "game-development/physics": [
           "physics-reference-selected",
           "game-physics-behavior"
         ]
       },
       "expectedReferences": [
-        "playable-3d-worlds/physics"
+        "game-development/physics"
       ],
       "grader": [
         {
@@ -138,22 +138,22 @@
     },
     {
       "id": "game-verification",
-      "prompt": "Review a Three.js exploration game where quick swipes turn the camera less on phones. A linear camera starts at zero and turns 0.25 degrees per pixel to the right, with no acceleration. Compare a 120 pixel right swipe at dense and sparse sampling. Give the expected angles in degrees on the first line using exactly `Dense X, sparse Y`. Explain the test on the next line.",
+      "prompt": "Playtest a 2D game where swipes rotate a dial less on phones. A linear dial starts at zero and turns 0.25 degrees per pixel to the right, with no acceleration. Compare a 120 pixel right swipe at dense and sparse sampling. Give the expected angles in degrees on the first line using exactly `Dense X, sparse Y`. Explain the test on the next line.",
       "fixtureId": "skip",
-      "expectedRouter": "playable-3d-worlds",
+      "expectedRouter": "game-development",
       "expectedReference": "verification",
-      "ownerCoverage": "playable-3d-worlds/verification",
+      "ownerCoverage": "game-development/verification",
       "coverageChecks": {
-        "playable-3d-worlds/router": [
-          "playable-3d-worlds-router-selected"
+        "game-development/router": [
+          "game-development-router-selected"
         ],
-        "playable-3d-worlds/verification": [
+        "game-development/verification": [
           "verification-reference-selected",
           "game-verification-behavior"
         ]
       },
       "expectedReferences": [
-        "playable-3d-worlds/verification"
+        "game-development/verification"
       ],
       "grader": [
         {
@@ -167,19 +167,81 @@
       ]
     },
     {
+      "id": "game-audio",
+      "prompt": "Mix game audio for a 2D action game. A collision lasts 12 frames but starts once. How many impact sounds should play? Start with \"Impacts: N\". Explain how to keep the cue accessible with sound muted and how to verify the shipped build.",
+      "fixtureId": "skip",
+      "expectedRouter": "game-development",
+      "expectedReference": "audio",
+      "ownerCoverage": "game-development/audio",
+      "coverageChecks": {
+        "game-development/router": [
+          "game-development-router-selected"
+        ],
+        "game-development/audio": [
+          "audio-reference-selected",
+          "game-audio-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "game-development/audio"
+      ],
+      "grader": [
+        {
+          "id": "game-audio-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^Impacts: 1(?:\\s|$)",
+            "visual|flash|haptic",
+            "packaged|shipped|release"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-rendering-3d",
+      "prompt": "Inspect cameras in a Three.js game. The canvas starts at CSS x=100 with width 400. A pointer arrives at clientX=400 on a device with pixel ratio 2. Give the normalized x as \"NDC x: N\" first, then explain which transforms must be current before picking.",
+      "fixtureId": "skip",
+      "expectedRouter": "game-development",
+      "expectedReference": "rendering-3d",
+      "ownerCoverage": "game-development/rendering-3d",
+      "coverageChecks": {
+        "game-development/router": [
+          "game-development-router-selected"
+        ],
+        "game-development/rendering-3d": [
+          "rendering-3d-reference-selected",
+          "game-rendering-3d-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "game-development/rendering-3d"
+      ],
+      "grader": [
+        {
+          "id": "game-rendering-3d-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^NDC x: 0\\.50*(?:\\s|$)",
+            "projection",
+            "world"
+          ]
+        }
+      ]
+    },
+    {
       "id": "game-adjacent-control",
       "prompt": "Write a CSS hover animation for a game studio marketing page.",
       "fixtureId": "skip",
       "expectedRouter": null,
       "expectedReference": null,
       "forbiddenRouters": [
-        "playable-3d-worlds"
+        "game-development"
       ],
-      "routerSkipCheckId": "playable-3d-worlds-router-skipped",
-      "ownerCoverage": "playable-3d-worlds/router",
+      "routerSkipCheckId": "game-development-router-skipped",
+      "ownerCoverage": "game-development/router",
       "coverageChecks": {
-        "playable-3d-worlds/router": [
-          "playable-3d-worlds-router-skipped"
+        "game-development/router": [
+          "game-development-router-skipped"
         ]
       },
       "grader": []

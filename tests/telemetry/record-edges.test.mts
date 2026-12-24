@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { main, recordHook } from "../../hooks/telemetry/record.mts";
 import { hosts, type Host, type TelemetryEvent } from "../../hooks/telemetry/contracts.mts";
-import { readEvents } from "../../hooks/telemetry/store.mts";
+import { readEvents, readReviews, saveReview, writeEvents } from "../../hooks/telemetry/store.mts";
 import { fakeHome } from "./managed-install.mts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -242,13 +242,13 @@ test("Codex dollar commands pick Agentkit skills and the dashboard command is a 
   assert.equal(seen.filter((line) => line.startsWith("turn:start")).length, 3);
 });
 
-test("Codex recognizes a registered skill containing digits without matching a longer name", t => {
+test("Codex recognizes a registered game skill without matching a longer name", t => {
   fakeHome(t);
   const { send, events } = recorder(t, "codex");
   for (const suffix of ["", "-extra"]) {
-    send({ hook_event_name: "UserPromptSubmit", prompt: "$agentkit:playable-3d-worlds" + suffix + " go", turn_id: "game" + suffix });
+    send({ hook_event_name: "UserPromptSubmit", prompt: "$agentkit:game-development" + suffix + " go", turn_id: "game" + suffix });
   }
-  assert.deepEqual(events().filter(event => event.kind === "skill").map(event => event.name), ["playable-3d-worlds"]);
+  assert.deepEqual(events().filter(event => event.kind === "skill").map(event => event.name), ["game-development"]);
 });
 
 test("Pi picks skills from its slash command and Kiro leaves prompts alone", (t) => {
@@ -441,4 +441,22 @@ test("Cursor groups a conversation by its parent, then its own id, then the sess
   send({ hook_event_name: "sessionStart", parent_conversation_id: "parent", conversation_id: "child" });
   send({ hook_event_name: "sessionStart", conversation_id: undefined, session_id: "only-session" });
   assert.equal(new Set(events().map((event) => event.session)).size, 2);
+});
+
+test("historical game activity and assessments stay visible under the new skill", t => {
+  const directory = state(t);
+  const old = "playable-3d-worlds";
+  const session = { host: "codex", session: "prior", at: Date.now() } as const;
+  writeEvents([
+    { ...session, kind: "skill", name: old },
+    { ...session, kind: "skill-access", name: old },
+    { ...session, kind: "reference-read", name: old + "/physics" },
+    { ...session, kind: "subagent-reference", name: old + "/reviewer" },
+    { ...session, kind: "tool", name: old },
+  ], directory);
+  saveReview("codex", "prior", { reason: "skill-expected", skill: old }, directory);
+  assert.deepEqual(readEvents({}, directory).map(event => event.name), [
+    "game-development", "game-development", "game-development/physics", "game-development/reviewer", old,
+  ]);
+  assert.equal(readReviews(directory).get("codex:prior")?.skill, "game-development");
 });

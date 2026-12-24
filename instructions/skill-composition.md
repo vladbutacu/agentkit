@@ -7,8 +7,8 @@ Each router owns its triggers and exclusions. Select only matching leaves. A coo
 | Kind | Active at once | Governs | References |
 | --- | --- | --- | --- |
 | Coordinator | One | Selects the current stage | `design/feature-work` |
-| Workflow | One | Orders steps | `audit/audit`, `design/brainstorming`, `design/writing-plans`, `engineering/executing-plans`, `frontend/workflow`, `inquiry/research`, `inquiry/retro`, `playable-3d-worlds/encounter`, `repo-ops/desloppify`, `repo-ops/ship`, `vault/vault-dream` |
-| Discipline | Any | Constrains steps | `engineering/ai-engineering`, `engineering/architecture-hygiene`, `engineering/data-integrity`, `engineering/debugging`, `engineering/receiving-review`, `engineering/tdd`, `engineering/verification`, `frontend/qa-gates`, `playable-3d-worlds/physics`, `playable-3d-worlds/puzzles`, `playable-3d-worlds/verification` |
+| Workflow | One | Orders steps | `audit/audit`, `design/brainstorming`, `design/writing-plans`, `engineering/executing-plans`, `frontend/workflow`, `inquiry/research`, `inquiry/retro`, `game-development/encounter`, `repo-ops/desloppify`, `repo-ops/ship`, `vault/vault-dream` |
+| Discipline | Any | Constrains steps | `engineering/ai-engineering`, `engineering/architecture-hygiene`, `engineering/data-integrity`, `engineering/debugging`, `engineering/receiving-review`, `engineering/tdd`, `engineering/verification`, `frontend/qa-gates`, `game-development/audio`, `game-development/physics`, `game-development/puzzles`, `game-development/rendering-3d`, `game-development/verification` |
 | Mode | Any | Shapes output | `engineering/engineering-mode`, `writing/prose`, `writing/writing-for-agents` |
 | Tool | Any | Handles one job | `capabilities/extraction`, `capabilities/registry`, `capabilities/reuse`, `design/codebase-design`, `design/domain-modeling`, `design/product-discovery`, `design/to-tickets`, `engineering/branch-hygiene`, `engineering/code-review`, `engineering/incident-response`, `engineering/infrastructure-change`, `engineering/release-readiness`, `engineering/session-stats`, `frontend/search-discovery`, `frontend/specialist-map`, `inquiry/data-analysis`, `repo-ops/install-agentkit`, `repo-ops/makefile-generator`, `repo-ops/pyproject-generator`, `repo-ops/repo-bootstrap`, `vault/vault-capture`, `vault/vault-lint`, `vault/vault-prune`, `vault/vault-recall`, `vault/vault-setup`, `writing/release-notes`, `writing/support-triage` |
 
@@ -26,7 +26,7 @@ Use the leaf's specific fallback where provided. Never describe a self-check as 
 | engineering | Harmless mentions of technical subjects | Work inline and report missing independent checks |
 | frontend | Backend work without visible impact | Use local guidance and mark missing visual evidence |
 | inquiry | Questions the current code answers directly | Read accessible sources and cite gaps |
-| playable-3d-worlds | Static art, film-only shots and marketing animations | Replay available interactions and report missing player or device evidence |
+| game-development | Standalone music, static art, film-only shots and marketing animations | Replay available interactions and report missing player or device evidence |
 | repo-ops | Implicit requests | Keep manual approval and stop before unavailable privileged steps |
 | vault | Tasks without the optional vault | Report missing access and use available project evidence |
 | writing | Routine acknowledgements and code comments | Review against the brief and disclose missing independence |
