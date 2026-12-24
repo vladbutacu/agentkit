@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/vladbutacu/agentkit/compare/v1.3.0...v1.4.0) (2026-12-24)
+
+
+### Features
+
+* guide 3D game visual improvements and verify rendering in motion ([#154](https://github.com/vladbutacu/agentkit/issues/154)) ([f440509](https://github.com/vladbutacu/agentkit/commit/f440509c7603e337f330505f18786d949c66ea3b))
+
 ## [1.3.0](https://github.com/vladbutacu/agentkit/compare/v1.2.0...v1.3.0) (2026-12-24)
 
 
