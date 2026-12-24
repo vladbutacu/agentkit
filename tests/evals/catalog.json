@@ -2,6 +2,82 @@
   "schemaVersion": 1,
   "coverage": [
     {
+      "id": "playable-3d-worlds/router",
+      "kind": "router",
+      "status": "measured",
+      "checks": [
+        "playable-3d-worlds-router-selected",
+        "playable-3d-worlds-router-skipped"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "playable-3d-worlds/encounter",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "encounter-reference-selected",
+        "game-encounter-behavior",
+        "game-strategy-behavior"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "playable-3d-worlds/puzzles",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "puzzles-reference-selected",
+        "game-puzzles-behavior"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "playable-3d-worlds/physics",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "physics-reference-selected",
+        "game-physics-behavior"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
+      "id": "playable-3d-worlds/verification",
+      "kind": "reference",
+      "status": "measured",
+      "checks": [
+        "verification-reference-selected",
+        "game-verification-behavior"
+      ],
+      "hostLimitations": {
+        "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."
+      },
+      "hostSupport": {
+        "codex": "supported"
+      }
+    },
+    {
       "id": "audit/audit",
       "kind": "reference",
       "status": "measured",

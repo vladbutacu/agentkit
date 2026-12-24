@@ -54,6 +54,11 @@ const probes = [
   ['past decisions', 'past decisions'],
   ['current changes are ready to go out', 'shipping'],
   ['ui review', 'user-facing ui'],
+  ['build a 3d game', '3d games'],
+  ['tune combat', '3d games'],
+  ['simulate vehicle handling', 'interactive physics'],
+  ['inspect cameras', 'game cameras'],
+  ['generate puzzles', 'procedural puzzles'],
 ] as const;
 
 export function simulate(view: ReturnType<typeof discover>, prompt: string, visibility: 'descriptions' | 'names',

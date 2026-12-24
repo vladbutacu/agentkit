@@ -76,6 +76,7 @@ function expected(window: Window, { host, skill }: { host?: string; skill?: stri
   const references = events.filter((event) => event.kind === "reference-read" && event.name && counts(activity(event)));
   const sessionKeys = new Set(events.map((event) => `${event.host}:${event.session}`));
   return { events, sessions: active.size, perHost, skills: invocations.length, references: references.length, invocations,
+    distinctReferences: new Set(references.map((event) => event.name)).size,
     listed: skill ? new Set(events.filter((event) => activity(event) === skill).map((event) => `${event.host}:${event.session}`)).size : sessionKeys.size };
 }
 
@@ -467,7 +468,7 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
   covers("analytics.skills");
   await open(page, control.origin, control.launchUrl(), "skills");
   const rows = page.locator("#skill-rows .rw");
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(skillNames.length);
   const all = expected(rangeWindow("30"));
   for (const name of skillNames) {
     const row = rows.filter({ has: page.getByRole("button", { name, exact: true }) });
@@ -489,7 +490,7 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
   await expect(kpi(page).skills).toHaveText(String(expected(rangeWindow("30"), { skill: "frontend" }).skills));
   await page.getByRole("button", { name: "frontend", exact: true }).click();
   await expect(page.locator("#skill-filter")).toHaveValue("");
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(skillNames.length);
 
   const names = async () => (await page.locator("#reference-rows .rrow > span:first-child").allInnerTexts());
   const skills = async () => (await page.locator("#reference-rows .rrow > span:nth-child(2)").allInnerTexts());
@@ -500,7 +501,7 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
   const start = await counts();
   expect(start).toEqual(sorted(start, -1, (a, b) => a - b));
   expect(start[0]).toBeGreaterThan(0);
-  await expect(page.locator("#ref-summary")).toHaveText(new RegExp(`^${all.references > 0 ? 9 : 0} of \\d+ references read$`));
+  await expect(page.locator("#ref-summary")).toHaveText(new RegExp(`^${all.distinctReferences} of \\d+ references read$`));
   await byCount.click();
   await expect(byCount).toHaveAttribute("aria-label", "Reads, sorted ascending");
   const ascending = await counts();
