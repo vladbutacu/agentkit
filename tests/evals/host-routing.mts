@@ -55,16 +55,23 @@ const probes = [
   ['current changes are ready to go out', 'shipping'],
   ['ui review', 'user-facing ui'],
   ['build a 3d game', '3d games'],
-  ['tune combat', '3d games'],
+  ['tune combat', 'gameplay'],
   ['simulate vehicle handling', 'interactive physics'],
   ['inspect cameras', 'game cameras'],
-  ['generate puzzles', 'procedural puzzles'],
+  ['generate puzzles', 'gameplay'],
+  ['build a 2d game', '2d games'],
+  ['balance an economy', 'gameplay'],
+  ['generate terrain', 'gameplay'],
+  ['tune random loot', 'gameplay'],
+  ['mix game audio', 'game audio'],
+  ['verify game saves', 'playtest'],
 ] as const;
 
 export function simulate(view: ReturnType<typeof discover>, prompt: string, visibility: 'descriptions' | 'names',
   missingSpecialist = false) {
   const { host, delivery, vault, routers, routes, read } = view;
   const text = prompt.toLowerCase();
+  const excludedTarget = text.match(/\bfor (?:a |an )?(standalone music|static art|film-only shot|marketing animation)/)?.[1];
   const words = new Set(text.split(/\s+/));
   const selected: string[] = [];
   const opened = new Set<string>();
@@ -79,6 +86,8 @@ export function simulate(view: ReturnType<typeof discover>, prompt: string, visi
       if (!named && (!router.automatic || !visible)) continue;
       if (!route.trigger.toLowerCase().includes(phrase)) continue;
       if (text.startsWith('spell-check the phrase') && route.exclude.includes('Harmless mentions')) continue;
+      if (selected.includes(id)) continue;
+      if (excludedTarget && route.exclude.toLowerCase().includes(excludedTarget)) continue;
       selected.push(id);
       opened.add(router.path);
       if (missingSpecialist) gaps.push(route.fallback);

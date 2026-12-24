@@ -40,7 +40,7 @@ Integrations shows which tools Control detects and which have Agentkit set up.
 | [Engineering](skills/engineering/SKILL.md) | Implement, debug, review and verify changes, with targeted checks for AI behavior, data integrity and code structure |
 | [Design](skills/design/SKILL.md) | Define requirements, architecture, and plans |
 | [Frontend](skills/frontend/SKILL.md) | Build and review user interfaces |
-| [Playable 3D worlds](skills/playable-3d-worlds/SKILL.md) | Build and playtest 3D games, procedural puzzles and interactive physics |
+| [Game development](skills/game-development/SKILL.md) | Build and playtest 2D and 3D games, tune mechanics and integrate game audio |
 | [Audit](skills/audit/SKILL.md) | Review a repository from product behavior and architecture through security, AI, packaging and operations, with evidence and prevention checks |
 | [Inquiry](skills/inquiry/SKILL.md) | Investigate questions across sources |
 | [Writing](skills/writing/SKILL.md) | Write and edit documentation, copy, and release notes |

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Playable 3D worlds"
-  short_description: "Prototype, build and test interactive 3D games"
-  default_prompt: "Use $playable-3d-worlds to build and playtest one complete 3D encounter."

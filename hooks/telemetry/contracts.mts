@@ -1,4 +1,4 @@
-export const skillNames = ["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "playable-3d-worlds", "repo-ops", "vault", "writing"] as const;
+export const skillNames = ["audit", "capabilities", "design", "engineering", "frontend", "inquiry", "game-development", "repo-ops", "vault", "writing"] as const;
 export const hosts = ["claude", "codex", "cursor", "kiro", "crew", "pi", "opencode", "kilo", "vibe", "freehand"] as const;
 export const kinds = ["session", "turn", "skill", "skill-access", "command", "tool", "subagent", "reference-read", "subagent-reference", "plugin-version"] as const;
 export const phases = ["start", "end"] as const;

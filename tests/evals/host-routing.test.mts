@@ -16,6 +16,16 @@ test('audit loses its implicit match if the trigger no longer matches', () => {
   assert.deepEqual(simulate(view, prompt, 'descriptions').selected, ['engineering/data-integrity']);
 });
 
+test('general gameplay stays independent of genre and engine references', () => {
+  const view = discover(root, 'codex', 'plugin', false);
+  const router = view.read(view.routers.get('game-development')!.path);
+  const core = router.split('\n').filter(line => !line.includes('references/puzzles.md')).join('\n');
+  for (const text of [core, ...['encounter', 'verification'].map(name =>
+    view.read(view.routes.get('game-development/' + name)!.path))]) {
+    assert.doesNotMatch(text, /\b(?:puzzles?|clues?|solvability|three\.js|raycasting)\b/i);
+  }
+});
+
 const native = ['claude', 'codex', 'cursor', 'pi'];
 test('delivery coverage follows installer channels', () => {
   const installer = readFileSync(resolve(root, 'src/installer/delivery.mts'), 'utf8');
@@ -42,12 +52,28 @@ const cases = [
   { prompt: '$engineering Fixing a bug with competing writes needs a one-line edit to the save guard', both: edit },
   { prompt: 'What were our past decisions about storage?', names: [], descriptions: ['vault/vault-recall'], optional: true },
   { prompt: '$vault What were our past decisions about storage?', both: ['vault/vault-recall'], optional: true },
-  { prompt: 'Build a 3D game about climbing', names: [], descriptions: ['playable-3d-worlds/encounter'] },
-  { prompt: '$playable-3d-worlds Build a 3D game about climbing', both: ['playable-3d-worlds/encounter'] },
-  { prompt: 'Tune combat in a 3D arena shooter', names: [], descriptions: ['playable-3d-worlds/encounter'] },
-  { prompt: 'Simulate vehicle handling for a rally game', names: [], descriptions: ['playable-3d-worlds/physics'] },
-  { prompt: 'Inspect cameras in a cave exploration game', names: [], descriptions: ['playable-3d-worlds/verification'] },
-  { prompt: 'Generate puzzles for a 3D escape game', names: [], descriptions: ['playable-3d-worlds/puzzles'] },
+  { prompt: 'Build a 3D game about climbing', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: '$game-development Build a 3D game about climbing', both: ['game-development/encounter'] },
+  { prompt: 'Tune combat in a 3D arena shooter', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: 'Simulate vehicle handling for a rally game', names: [], descriptions: ['game-development/physics'] },
+  { prompt: 'Inspect cameras in a cave exploration game', names: [], descriptions: ['game-development/rendering-3d'] },
+  { prompt: 'Generate puzzles for a 3D escape game', names: [], descriptions: ['game-development/puzzles'] },
+  { prompt: 'Build a 2D game about managing a farm', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: 'Balance an economy in a turn-based strategy game', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: 'Generate terrain for an open sandbox', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: 'Tune random loot in my dungeon crawler', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: 'Mix game audio for a rhythm game', names: [], descriptions: ['game-development/audio'] },
+  { prompt: '$game-development Mix game audio for a driving simulator', both: ['game-development/audio'] },
+  { prompt: 'Verify game saves after resuming a card game', names: [], descriptions: ['game-development/verification'] },
+  { prompt: 'Build a 2D game and tune random loot', names: [], descriptions: ['game-development/encounter'] },
+  { prompt: 'Build a 2D game and mix game audio', names: [], descriptions: ['game-development/encounter', 'game-development/audio'] },
+  { prompt: 'Build a 2D game and mix game audio, no standalone music', names: [], descriptions: ['game-development/encounter', 'game-development/audio'] },
+  { prompt: 'Generate terrain for a static art print', both: [] },
+  { prompt: 'Mix game audio for a marketing animation', both: [] },
+  { prompt: 'Mix game audio for a standalone music release', both: [] },
+  { prompt: 'Mix game audio for film-only shots', both: [] },
+  { prompt: 'Compose a standalone instrumental soundtrack', both: [] },
+  { prompt: 'Create a film-only animation of a spaceship', both: [] },
   { prompt: 'Animate the product on a 3D game marketing page', both: [] },
 ];
 
