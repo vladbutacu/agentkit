@@ -98,7 +98,9 @@
       "status": "measured",
       "checks": [
         "rendering-3d-reference-selected",
-        "game-rendering-3d-behavior"
+        "game-rendering-3d-behavior",
+        "game-visual-fidelity-behavior",
+        "game-render-state-behavior"
       ],
       "hostLimitations": {
         "codex": "Offline checks define expected behavior. Missing read evidence remains unknown."

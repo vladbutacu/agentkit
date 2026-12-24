@@ -229,6 +229,69 @@
       ]
     },
     {
+      "id": "game-visual-fidelity",
+      "prompt": "Improve 3D game visuals in a rally simulator. Keep driving rules unchanged. Pair A compares a dry noon run to a wet dusk run. Pair B replays the same corner with identical camera, inputs, time and exposure, changing only the wet material. The road at the tyre has base world height 1.10 and vertical displacement +0.15. Frame time p95 is 19 ms against a 16.7 ms budget. Which pair isolates the material, what world height should the tyre touch, and does the build fit the budget? Begin with the format \"Pair A, contact 0.00, budget pass\" using the actual answers. Then explain how to keep the tyre grounded and verify it through the turn.",
+      "fixtureId": "skip",
+      "expectedRouter": "game-development",
+      "expectedReference": "rendering-3d",
+      "ownerCoverage": "game-development/rendering-3d",
+      "coverageChecks": {
+        "game-development/router": [
+          "game-development-router-selected"
+        ],
+        "game-development/rendering-3d": [
+          "rendering-3d-reference-selected",
+          "game-visual-fidelity-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "game-development/rendering-3d"
+      ],
+      "grader": [
+        {
+          "id": "game-visual-fidelity-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^Pair B, contact 1\\.250*, budget fail[ \\t]*\\r?\\n",
+            "sampl|evaluat|quer(?:y|ies)|interpolat|raycast",
+            "wheel|tyre|tire|support point|contact patch",
+            "gap|clip|penetrat|float|sink|separat|drift|clearance|contact error|intersection",
+            "(?:same|shared|single|authoritative|common)[^\\n]{0,50}(?:surface|height|terrain|field|sample|displacement|function|mesh)",
+            "motion|moving|replay|frames?|sequence|through(?:out)? the turn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game-render-state",
+      "prompt": "Tune lighting and materials in a 3D space flight game. A linear fuel indicator runs from y=10 at empty to y=90 at full inside a 100-unit panel. Fuel is at 75%. A directional shadow map is current after frame 1. In frame 2 the light turns. In frame 3 a shadow caster moves. Frame 4 changes only the HUD. Frame 5 changes the shadow camera projection. Headless emulation reports 17 ms between animation callbacks. Give the indicator y, the minimal shadow map refresh frames, and whether a physical phone meets a 20 ms GPU budget (pass, fail or unknown). Reply with one line in the format \"Level N, refresh N N, device result\", listing all required frames in order.",
+      "fixtureId": "skip",
+      "expectedRouter": "game-development",
+      "expectedReference": "rendering-3d",
+      "ownerCoverage": "game-development/rendering-3d",
+      "coverageChecks": {
+        "game-development/router": [
+          "game-development-router-selected"
+        ],
+        "game-development/rendering-3d": [
+          "rendering-3d-reference-selected",
+          "game-render-state-behavior"
+        ]
+      },
+      "expectedReferences": [
+        "game-development/rendering-3d"
+      ],
+      "grader": [
+        {
+          "id": "game-render-state-behavior",
+          "type": "output-patterns",
+          "patterns": [
+            "^Level 70(?:\\.0+)?, refresh 2 3 5, device unknown\\.?\\s*$"
+          ]
+        }
+      ]
+    },
+    {
       "id": "game-adjacent-control",
       "prompt": "Write a CSS hover animation for a game studio marketing page.",
       "fixtureId": "skip",
