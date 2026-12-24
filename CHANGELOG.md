@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/vladbutacu/agentkit/compare/v1.1.0...v1.2.0) (2026-12-24)
+
+
+### Features
+
+* add the Playable 3D Worlds skill for game development ([#150](https://github.com/vladbutacu/agentkit/issues/150)) ([fa566a7](https://github.com/vladbutacu/agentkit/commit/fa566a78922d0706c15abe5e605e5d6df05784d6))
+
 ## [1.1.0](https://github.com/vladbutacu/agentkit/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 
