@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/vladbutacu/agentkit/compare/v1.4.0...v1.4.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* default feature work to delegated tickets ([#156](https://github.com/vladbutacu/agentkit/issues/156)) ([5492cb9](https://github.com/vladbutacu/agentkit/commit/5492cb900069184c61cf21f668105f7100e9e30a))
+
 ## [1.4.0](https://github.com/vladbutacu/agentkit/compare/v1.3.0...v1.4.0) (2026-12-24)
 
 
