@@ -26,4 +26,6 @@ For a risky transition, give the owning task one concrete counterexample with th
 5. Proportion: if the plan is several times longer than the change, cut it to the decisions.
 6. The header contains a standalone `Run mode: inline.` or `Run mode: tickets.` line.
 
-The run mode names how the plan executes: `executing-plans.md` in the `engineering` skill runs it inline; `to-tickets.md` publishes it as tickets and `executing-plans.md` works the frontier. Choose tickets when the user asks for them, when implementation spans sessions, or when you will delegate implementation. Use inline mode when you will implement the work yourself in one session.
+Follow the user's choice of run mode. Otherwise, apply the ticket default for feature work in `instructions/global.md` even if the work fits in one session. Use tickets for delegated or multi-session work. Reserve inline plans for small, self-contained changes.
+
+In ticket mode, use [to-tickets](to-tickets.md) before [executing the plan](../../engineering/references/executing-plans.md). If a subagent is unavailable, keep the ticket approval gates and use the execution fallback.

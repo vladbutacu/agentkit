@@ -64,7 +64,7 @@ A read-only audit can use prevention checks to assess risk. Keep changes and set
 | UI work that falls below the feature-work trigger, including standalone polish and UI-only review | `frontend/workflow` leads |
 | A complex feature includes UI work | `feature-work` selects the stage. Apply the relevant frontend steps within that stage. Engineering owns the project test gate |
 | The user explicitly asks to ship or open a pull request | [Ship](../skills/repo-ops/references/ship.md). `branch-hygiene` covers merge, keep or discard when no pull request is wanted |
-| A plan too big for one session or one implementer | `to-tickets`, after `writing-plans`; `executing-plans` then works the frontier and ticks each ticket's criteria |
+| A ticket-mode plan, the default for feature work | `to-tickets`, after `writing-plans`; `executing-plans` then works the frontier and ticks each ticket's criteria |
 | Creating or changing a skill | `writing-for-agents`, for wording, invocation and testing the skill against a baseline |
 | A session that went wrong | `retro`, for evidence with `path:line` and setup changes |
 | A research question | `vault-recall`, then `research` |
@@ -76,6 +76,7 @@ Claude Code's own `/code-review`, `/simplify` and `deep-research` run only when 
 
 | Subagent | Dispatched by | What the separate context buys |
 | --- | --- | --- |
+| `implementer` | `executing-plans` for each ready ticket | A fresh context limited to the approved brief and assigned files |
 | `blind-reviewer` | `prose` for its final review, `desloppify` for blind scoring, `vault-lint` for its judgement checks, `brainstorming` for a cold read of a design, `executing-plans` for each task, `verification` for the integrated review before a done claim | A judgement of the artifact against a rubric, made without the author's conversation and with read-only tools |
 | `scout` | `research` for repository evidence, `retro` for session logs, `to-tickets` for the current state of the code, `vault-recall` for a wide search, `vault-prune` for claim checks across many notes, `vault-dream` for a long digest | Raw reads stay out of the caller's context, and only a cited summary returns |
 | `web-researcher` | `research` for public sources | A standalone public question returns findings with source URLs |

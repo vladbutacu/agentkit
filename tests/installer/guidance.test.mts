@@ -38,6 +38,17 @@ test("similar instructions with different actions request review without decidin
   assert.match(warnings.join("\n"), /possible conflict.*global.md.*SKILL.md/);
 });
 
+test("feature plans default to delegated tickets even within one session", () => {
+  const root = process.env.AGENTKIT_STAGE_ROOT ?? join(import.meta.dirname, "../..");
+  const rules = readFileSync(join(root, "instructions/global.md"), "utf8");
+  const plans = readFileSync(join(root, "skills/design/references/writing-plans.md"), "utf8");
+  assert.match(rules, /feature work.*default to tickets/i);
+  assert.match(rules, /standing authorization.*fresh `implementer`.*independent `blind-reviewer`/i);
+  assert.match(rules, /inline.*small, self-contained changes/i);
+  assert.match(plans, /ticket default.*instructions\/global\.md.*even if.*one session/i);
+  assert.match(plans, /unavailable.*ticket approval gates.*fallback/i);
+});
+
 test("shipped guidance has no broken links or unreachable leaves", t => {
   const root = process.env.AGENTKIT_STAGE_ROOT ?? join(import.meta.dirname, "../..");
   const sources = new Map(pluginFiles.filter(path => /^(?:instructions|skills|features\/obsidian\/vault)\/.*\.md$/.test(path))
