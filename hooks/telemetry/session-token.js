@@ -99,3 +99,16 @@ export async function exchangeDashboardCredential(location = globalThis.location
   cacheDashboardBearer(result.token, storage);
   return result.token;
 }
+
+/** Disable server actions while leaving local preferences and cached details usable.
+ * @param {Document} doc */
+export function expireSettings(doc) {
+  const notice = doc.getElementById("settings-expired");
+  if (!notice) return;
+  notice.hidden = false;
+  const review = doc.getElementById("control-review");
+  if (review instanceof HTMLDialogElement && review.open && !notice.closest("[hidden]")) review.close();
+  for (const field of doc.querySelectorAll('[data-settings-section] fieldset, #tool-update-rows button[data-action^="update:"]')) {
+    field.setAttribute("disabled", "");
+  }
+}

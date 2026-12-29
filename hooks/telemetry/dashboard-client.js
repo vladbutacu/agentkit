@@ -2,6 +2,7 @@
 import { drawSkillInsights, drawAdoptionTrend, drawDeltas, drawReferences, loadEvaluation } from "./skill-insights.js";
 import { drawHeatmap, heatLabel } from "./heatmap.js";
 import { renderInventory } from "./inventory-view.js";
+import { expireSettings } from "./session-token.js";
 import { icon } from "./control-icons.js";
 import { closeSheet, openSheet, sheetPane, useSheetDocument } from "./control-sheet.js";
 import { startVaultControls } from "./dashboard-vault.js";
@@ -168,6 +169,7 @@ async function api(path, predicate, options = {}) {
     if (rest.signal?.aborted || !(error instanceof TypeError)) throw error;
     throw new Error("Can’t reach Agentkit Control. Reopen it from the Agentkit Control shortcut.", { cause: error });
   }
+  if (path === "/api/settings" && response.status === 403) expireSettings(document);
   if ((!rest.method || rest.method === "GET") && (response.status === 401 || response.status === 403)) {
     throw new Error("This Control session expired. Reopen Agentkit Control from the shortcut.");
   }
@@ -243,7 +245,7 @@ function drawSessions(data) {
       element("span", formatNumber.format(session.turns), "mono nw"),
       element("span", session.medianTurnMs == null ? "—" : formatDuration(session.medianTurnMs), "mono nw"), icon("chev-r", "sm", document));
     row.addEventListener("click", () => {
-      for (const other of byId("sessions").querySelectorAll?.("[aria-selected]") ?? []) other.removeAttribute("aria-selected");
+      for (const other of byId("sessions").querySelectorAll("[aria-selected]")) other.removeAttribute("aria-selected");
       row.setAttribute("aria-selected", "true");
       openSession(session);
     });
@@ -263,6 +265,13 @@ let dateWindow;
 /** @type {"name"|"skill"|"count"} */
 let referenceSort = "count";
 let referenceDirection = -1;
+let referenceIndex = 0;
+let referenceQuery = "";
+let referenceFilters = "";
+
+function renderReferenceInventory() {
+  if (overview) referenceIndex = drawReferences(document, overview.references, referenceSort, referenceDirection, referenceQuery, referenceIndex);
+}
 const recentDay = () => Math.floor(Date.now() / day) * day;
 /** @param {number} at */
 const isoDay = at => new Date(at).toISOString().slice(0, 10);
@@ -288,7 +297,16 @@ function updateClientOptions(clients) {
   if (current && !control.value) void refresh(0);
 }
 
+const preset = select("range-preset");
+for (const choice of byId("range").querySelectorAll("button[data-range]")) {
+  const option = element("option", choice.textContent);
+  option.value = /** @type {string} */ (choice.getAttribute("data-range"));
+  preset.append(option);
+}
+preset.value = range;
+
 function syncFilters() {
+  preset.value = dateWindow ? "" : range;
   for (const choice of byId("range").querySelectorAll("button[data-range]")) {
     choice.setAttribute("aria-pressed", String(!dateWindow && /** @type {HTMLElement} */ (choice).dataset.range === range));
   }
@@ -361,6 +379,7 @@ async function refresh(requestedPage = page) {
   const { signal } = overviewRequest;
   byId("session-panel").setAttribute("aria-busy", "true");
   const params = filterParams();
+  const inventoryFilters = params.toString();
   params.set("page", String(requestedPage));
   const work = select("work-filter").value;
   if (work) params.set("work", work);
@@ -383,7 +402,11 @@ async function refresh(requestedPage = page) {
     write("session-count", formatNumber.format(Object.values(data.sessionHosts).reduce((sum, count) => sum + count, 0)));
     write("skill-count", formatNumber.format(data.counts.skills));
     drawSkillInsights(document, data, chooseSkill);
-    drawReferences(document, data.references, referenceSort, referenceDirection);
+    if (inventoryFilters !== referenceFilters) {
+      referenceFilters = inventoryFilters;
+      referenceIndex = 0;
+    }
+    renderReferenceInventory();
     write("command-count", formatNumber.format(data.counts.commands));
     write("subagent-count", formatNumber.format(data.counts.subagents));
     write("turn-count", formatNumber.format(data.performance.turns));
@@ -532,7 +555,7 @@ const retentionMode = () => retentionChoice;
 /** @param {"indefinite"|"limited"} mode */
 function setRetentionMode(mode) {
   retentionChoice = mode;
-  for (const choice of byId("retention-mode").querySelectorAll?.("button") ?? []) choice.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (choice).dataset.v === mode));
+  for (const choice of byId("retention-mode").querySelectorAll("button")) choice.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (choice).dataset.v === mode));
   previewCutoff();
 }
 /** @param {number|null} days */
@@ -559,7 +582,7 @@ async function loadRetention() {
     const { retentionDays } = await api("/api/settings", isRetentionSettings, { signal });
     if (signal.aborted) return;
     input("retention-days").value = retentionDays === null ? "" : String(retentionDays);
-    for (const choice of byId("retention-mode").querySelectorAll?.("button") ?? []) /** @type {HTMLButtonElement} */ (choice).disabled = false;
+    for (const choice of byId("retention-mode").querySelectorAll("button")) /** @type {HTMLButtonElement} */ (choice).disabled = false;
     setRetentionMode(retentionDays === null ? "indefinite" : "limited");
     write("control-retention", retentionText(retentionDays));
   } catch (error) {
@@ -608,6 +631,12 @@ for (const [id, filter] of /** @type {const} */ ([["open-reads", "reads-only"], 
 }
 listen(byId("filters"), "change", event => {
   const target = /** @type {HTMLElement|null} */ (event.target);
+  if (target === preset) {
+    range = preset.value;
+    dateWindow = undefined;
+    byId("range-picker").hidden = true;
+    byId("range-custom").setAttribute("aria-expanded", "false");
+  }
   if (target?.id === "range-from" || target?.id === "range-to") return;
   syncFilters();
   selectedCell = null;
@@ -640,9 +669,17 @@ for (const key of /** @type {const} */ (["name", "skill", "count"])) {
   listen(button(`ref-${key}-sort`), "click", () => {
     referenceDirection = key === referenceSort ? -referenceDirection : key === "count" ? -1 : 1;
     referenceSort = key;
-    if (overview) drawReferences(document, overview.references, referenceSort, referenceDirection);
+    referenceIndex = 0;
+    renderReferenceInventory();
   });
 }
+listen(input("reference-search"), "input", () => {
+  referenceQuery = input("reference-search").value;
+  referenceIndex = 0;
+  renderReferenceInventory();
+});
+listen(button("reference-previous"), "click", () => { referenceIndex--; renderReferenceInventory(); });
+listen(button("reference-next"), "click", () => { referenceIndex++; renderReferenceInventory(); });
 listen(byId("filters"), "submit", (event) => event.preventDefault());
 listen(byId("eval-file"), "change", () => loadEvaluation(document));
 listen(byId("action-kind"), "change", () => { if (overview) drawActions(overview); });

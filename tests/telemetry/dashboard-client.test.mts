@@ -62,6 +62,12 @@ class Element {
   addEventListener(name: string, listener: (event: any) => unknown): void {
     this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
   }
+  querySelectorAll(selector: string): Element[] {
+    if (selector === "[aria-selected]") return this.children.filter((child): child is Element => child instanceof Element && child.getAttribute("aria-selected") !== null);
+    if (selector !== "button[data-range]" && selector !== "button") throw new Error(`Unexpected selector: ${selector}`);
+    return this.children.filter((child): child is Element => child instanceof Element && (selector === "button" || !!child.dataset.range));
+  }
+  getAttribute(name: string): string | null { return this.attributes[name] ?? null; }
   querySelector(selector: string): Element {
     if (selector !== "[data-close]" && selector !== '[value="agent"]') throw new Error(`Unexpected selector: ${selector}`);
     return new Element();

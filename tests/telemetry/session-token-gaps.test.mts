@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem?(key: string): void };
 type Token = {
+  expireSettings(doc: Pick<Document, "getElementById">): void;
   cacheDashboardBearer(token: unknown, storage?: Storage): boolean;
   rememberDashboardBrowser(credential: unknown): void;
   forgetDashboardBrowser(): void;
@@ -152,4 +153,8 @@ test("an expired launch link falls back to the remembered session only on a 401"
       await assert.rejects(token.exchangeDashboardCredential(here(`#launch-${launch}`), history(), async () => reply(401), memory()), /launch link expired/);
     });
   });
+});
+
+test("expiry leaves pages without settings alone", () => {
+  assert.doesNotThrow(() => token.expireSettings({ getElementById: () => null }));
 });

@@ -20,7 +20,6 @@ const longSession = { host: "pi", session: "cc00000000000003", toolCalls: 130 } 
 let pinned = Date.now();
 const today = () => Math.floor(pinned / day) * day;
 const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
-const percentOf = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const tipDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 let telemetry = "";
@@ -109,7 +108,7 @@ test("the page clock is held at one moment, so a run across midnight UTC sees on
 test("the tabs show their own panels and keep the address", async ({ page, control }) => {
   covers("nav.links");
   await open(page, control.origin, control.launchUrl());
-  const tabs = [["overview", "Overview", "#session-chart"], ["skills", "Skills", "#skill-table"], ["sessions", "Sessions", "#session-panel"]] as const;
+  const tabs = [["overview", "Overview", "#session-chart"], ["skills", "Skills", "#skill-table"], ["references", "References", "#reference-rows"], ["sessions", "Sessions", "#session-panel"]] as const;
   const visit = async (link: (tab: string, name: string) => Locator) => {
     for (const [tab, name, probe] of [...tabs, tabs[0]]) {
       await link(tab, name).click();
@@ -120,7 +119,7 @@ test("the tabs show their own panels and keep the address", async ({ page, contr
       for (const other of tabs.filter(([id]) => id !== tab)) await expect(page.locator(`[data-analytics-tab=${other[0]}]`)).toBeHidden();
     }
   };
-  await visit((tab) => page.locator(`#rail a[data-nav="analytics/${tab}"]`));
+  await visit((tab) => page.locator(`.tabs a[data-nav="analytics/${tab}"]`));
   await page.setViewportSize({ width: 390, height: 844 });
   await visit((_tab, name) => page.getByRole("navigation", { name: "Analytics pages" }).getByRole("link", { name }));
 });
@@ -475,7 +474,7 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
     const calls = all.invocations.filter((event) => event.name === name).length;
     await expect(row.locator(".bar").first().locator(".n")).toHaveText(String(calls));
     const manual = all.invocations.filter((event) => event.name === name && event.origin === "manual").length;
-    await expect(row.locator(".bar").nth(2).locator(".n")).toHaveText(percentOf.format(manual / calls));
+    await expect(row.locator(".origin-count").first()).toHaveText(String(manual));
   }
   await expect(page.locator("#subagent-reads .empty")).toHaveText("No recorded data.");
   await expect(page.locator("#version-counts .bar")).toHaveCount(1);
@@ -492,9 +491,10 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
   await expect(page.locator("#skill-filter")).toHaveValue("");
   await expect(rows).toHaveCount(skillNames.length);
 
+  await page.getByRole("navigation", { name: "Analytics pages" }).getByRole("link", { name: "References" }).click();
   const names = async () => (await page.locator("#reference-rows .rrow > span:first-child").allInnerTexts());
   const skills = async () => (await page.locator("#reference-rows .rrow > span:nth-child(2)").allInnerTexts());
-  const counts = async () => (await page.locator("#reference-rows .rrow > span:nth-child(3)").allInnerTexts()).map(Number);
+  const counts = async () => (await page.locator("#reference-rows .reference-reads .mono").allInnerTexts()).map(Number);
   const sorted = <T,>(values: T[], direction: number, compare: (a: T, b: T) => number) => [...values].sort((a, b) => direction * compare(a, b));
   const byCount = page.locator("#ref-count-sort");
   await expect(byCount).toHaveAttribute("aria-label", "Reads, sorted descending");
@@ -523,6 +523,52 @@ test("the Skills tab ranks skills, filters by a click and sorts references", asy
   await expect(page.locator("#ref-skill-sort")).toHaveAttribute("aria-label", "Skill, sorted descending");
   const bySkillBack = await skills();
   expect(bySkillBack).toEqual(sorted(bySkillBack, -1, (a, b) => a.localeCompare(b)));
+});
+
+test("reference search, sorting and filters reset the inventory page", async ({ page, control }) => {
+  covers("analytics.skills");
+  await open(page, control.origin, control.launchUrl(), "references");
+  const search = page.locator("#reference-search");
+  const next = page.locator("#reference-next");
+  const previous = page.locator("#reference-previous");
+  const position = page.locator("#reference-page");
+  const coverage = await page.locator("#ref-summary").innerText();
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(position).toContainText("Page 2");
+  await previous.click();
+  await expect(position).toContainText("Page 1");
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(position).toContainText("Page 2");
+  await page.locator('.tabs a[data-nav="analytics/sessions"]').click();
+  const request = page.waitForResponse(response => response.url().includes("/api/overview?") && response.url().includes("work=no-evidence"));
+  await page.locator("#work-filter").selectOption("no-evidence");
+  await request;
+  await expect(page.locator("#session-panel")).toHaveAttribute("aria-busy", "false");
+  await page.locator('.tabs a[data-nav="analytics/references"]').click();
+  await expect(position).toContainText("Page 2");
+  await search.fill("no-reference-with-this-name");
+  await expect(position).toContainText("Page 1");
+  await expect(page.locator("#reference-rows .empty")).toHaveText("No references match your search.");
+  await expect(page.locator("#ref-summary")).toHaveText(coverage);
+  await search.fill("");
+  await next.click();
+  await page.locator("#ref-name-sort").click();
+  await expect(position).toContainText("Page 1");
+  await next.click();
+  await page.locator("#skill-filter").selectOption("design");
+  await expect(position).toContainText("Page 1");
+  await page.getByRole("navigation", { name: "Analytics pages" }).getByRole("link", { name: "Skills" }).click();
+  await expect(page.locator("#skill-filter")).toHaveValue("design");
+  for (const width of [375, 768, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator("#skill-table")).toBeVisible();
+    await page.getByRole("navigation", { name: "Analytics pages" }).getByRole("link", { name: "References" }).click();
+    await expect(search).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole("navigation", { name: "Analytics pages" }).getByRole("link", { name: "Skills" }).click();
+  }
 });
 
 test("the Sessions tab lists, pages and filters sessions", async ({ page, control }) => {
@@ -822,14 +868,14 @@ test("the loading, error and empty states say what is happening", async ({ page,
   await expect(page.locator("#session-chart .empty")).toHaveText("No recorded activity.");
   await expect(page.locator("#chart .empty")).toHaveText("No recorded activity.");
   await expect(page.locator("#chart-details")).toBeHidden();
-  await page.locator('#rail a[data-nav="analytics/sessions"]').click();
+  await page.locator('.tabs a[data-nav="analytics/sessions"]').click();
   await expect(page.locator("#sessions-empty")).toBeVisible();
   await expect(page.locator("#session-controls")).toBeHidden();
   await expect(page.locator("#actions-empty")).toBeVisible();
   await expect(page.locator("#heat-readout")).toHaveText("No timed turns in this period.");
   await expect(page.locator("#token-count")).toHaveText("Unavailable");
   await expect(page.locator("#failure-count")).toHaveText("—");
-  await page.locator('#rail a[data-nav="analytics/skills"]').click();
+  await page.locator('.tabs a[data-nav="analytics/skills"]').click();
   await expect(page.locator("#skill-rows .empty")).toHaveText("No recorded data.");
 });
 
@@ -883,4 +929,21 @@ test("the session assessment saves, shows on reload and counts in the summary", 
   await form.getByRole("button", { name: "Save assessment" }).click();
   await expect(page.locator("#review-status")).toHaveText("This session is no longer retained.");
   await page.unroute("**/api/review?*");
+});
+
+test("the two Skills summaries expand independently", async ({ page, control }) => {
+  covers("analytics.skills");
+  await page.route("**/api/overview?*", async route => {
+    const data = await (await route.fetch()).json();
+    const counts = [5, 4, 3, 2, 1].map(count => ({ id: String(count), count }));
+    await route.fulfill({ json: { ...data, versions: counts, subagentReads: counts } });
+  });
+  await open(page, control.origin, control.launchUrl(), "skills");
+  const agents = page.locator("#subagent-reads .bar");
+  await expect(agents).toHaveCount(3);
+  await page.locator("#subagent-expand").click();
+  await expect(agents).toHaveCount(5);
+  await expect(page.locator("#version-counts .bar")).toHaveCount(3);
+  await page.locator("#subagent-expand").click();
+  await expect(agents).toHaveCount(3);
 });

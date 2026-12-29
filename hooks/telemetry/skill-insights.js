@@ -38,26 +38,36 @@ function label(doc, tag, value, className = "") {
 /** @param {number} rate */
 function rateLevel(rate) { return rate >= .8 ? "good" : rate >= .6 ? "warn" : "bad"; }
 
-/** @param {Document} doc @param {string} id @param {{name:string,count:number}[]} rows */
-function bars(doc, id, rows) {
+/** @param {Document} doc @param {string} id @param {string} toggleId @param {{name:string,count:number}[]} rows */
+function bars(doc, id, toggleId, rows) {
   const panel = node(doc, id);
-  panel.replaceChildren();
-  if (!rows.length) panel.append(label(doc, "p", "No recorded data.", "empty"));
-  const max = Math.max(1, ...rows.map(row => row.count));
-  for (const row of rows) {
-    const line = doc.createElement("div");
-    line.className = "bar";
-    const name = label(doc, "span", row.name, "ell");
-    name.title = row.name;
-    const track = doc.createElement("span");
-    track.className = "trk";
-    track.setAttribute("aria-hidden", "true");
-    const fill = doc.createElement("i");
-    fill.style.width = `${100 * row.count / max}%`;
-    track.append(fill);
-    line.append(name, track, label(doc, "span", number.format(row.count), "n"));
-    panel.append(line);
-  }
+  const toggle = node(doc, toggleId);
+  let expanded = toggle.getAttribute("aria-expanded") === "true";
+  toggle.hidden = rows.length <= 3;
+  if (toggle.hidden) expanded = false;
+  const render = () => {
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "Show less" : "Show more";
+    panel.replaceChildren();
+    if (!rows.length) panel.append(label(doc, "p", "No recorded data.", "empty"));
+    const max = Math.max(1, ...rows.map(row => row.count));
+    for (const row of expanded ? rows : rows.slice(0, 3)) {
+      const line = doc.createElement("div");
+      line.className = "bar";
+      const name = label(doc, "span", row.name, "ell");
+      name.title = row.name;
+      const track = doc.createElement("span");
+      track.className = "trk";
+      track.setAttribute("aria-hidden", "true");
+      const fill = doc.createElement("i");
+      fill.style.width = `${100 * row.count / max}%`;
+      track.append(fill);
+      line.append(name, track, label(doc, "span", number.format(row.count), "n"));
+      panel.append(line);
+    }
+  };
+  render();
+  toggle.onclick = () => { expanded = !expanded; render(); };
 }
 
 /** @param {{id:string,count:number}[]} rows */
@@ -90,31 +100,21 @@ function skillTable(doc, data, skills, choose) {
     calls.append(callTrack, label(doc, "span", number.format(row.calls), "n"));
     const route = data.routing.find(item => item.skill === row.name && item.invocations > 0);
     const rate = doc.createElement("div");
-    rate.className = "bar";
+    rate.className = "routing-value";
+    rate.append(label(doc, "span", "Routing", "routing-label"));
     if (route) {
       const value = route.followed / route.invocations;
       rate.classList.add(rateLevel(value));
-      const track = doc.createElement("span");
-      track.className = "trk";
-      const fill = doc.createElement("i");
-      fill.style.width = `${100 * value}%`;
-      track.append(fill);
       rate.title = `${row.name} · ${route.followed} of ${route.invocations} invocations opened a reference`;
-      rate.append(track, label(doc, "span", percentage.format(value), "n"));
-    } else rate.append(doc.createElement("span"), label(doc, "span", "—", "n"));
-    const origin = doc.createElement("div");
-    origin.className = "bar";
-    origin.title = `${row.name} · ${row.manual} typed · ${row.agent} picked by model · ${row.unknown} unknown`;
-    const track = doc.createElement("span");
-    track.className = "trk";
-    for (const [part, className] of /** @type {const} */ ([[row.manual, "t"], [row.agent, "m"], [row.unknown, "u"]])) {
-      const mark = doc.createElement("i");
-      mark.className = className;
-      mark.style.width = `${100 * part / row.calls}%`;
-      track.append(mark);
-    }
-    origin.append(track, label(doc, "span", percentage.format(row.manual / row.calls), "n"));
-    line.append(name, calls, rate, origin);
+      rate.append(label(doc, "span", percentage.format(value), "n"));
+    } else rate.append(label(doc, "span", "—", "n"));
+    rate.append(label(doc, "span", route ? `${number.format(route.followed)} of ${number.format(route.invocations)}` : "No data", "sr"));
+    const origins = Object.entries({ You: row.manual, Model: row.agent, Unknown: row.unknown }).map(([source, count]) => {
+      const cell = label(doc, "span", number.format(count), "origin-count");
+      cell.setAttribute("data-label", source);
+      return cell;
+    });
+    line.append(name, calls, rate, ...origins);
     body.append(line);
   }
 }
@@ -123,8 +123,8 @@ function skillTable(doc, data, skills, choose) {
 export function drawSkillInsights(doc, data, choose) {
   const skills = rankedSkills(data.actions, "calls").filter(row => row.calls > 0);
   skillTable(doc, data, skills, choose);
-  bars(doc, "subagent-reads", countRows(data.subagentReads));
-  bars(doc, "version-counts", countRows(data.versions));
+  bars(doc, "subagent-reads", "subagent-expand", countRows(data.subagentReads));
+  bars(doc, "version-counts", "versions-expand", countRows(data.versions));
   node(doc, "read-count").textContent = `${number.format(data.references.reduce((total,row) => total + row.count, 0))} reference reads`;
   const { followed, total } = routingTotals(data);
   node(doc, "routing-rate").textContent = total ? percentage.format(followed / total) : "—";
@@ -174,34 +174,73 @@ export function drawDeltas(doc, data, previous) {
 }
 
 /** @typedef {"name"|"skill"|"count"} ReferenceSort */
+const referencePageSize = 10;
 
-/** @param {Document} doc @param {{id:string,count:number}[]} references @param {ReferenceSort} key @param {number} direction */
-export function drawReferences(doc, references, key, direction) {
+/** @param {{id:string,count:number}[]} references @param {ReferenceSort} key @param {number} direction @param {string} query @param {number} page */
+export function referencePage(references, key, direction, query, page) {
   const rows = references.map(row => {
     const slash = row.id.indexOf("/");
     return { count: row.count, skill: row.id.slice(0, slash), name: row.id.slice(slash + 1) };
   });
-  rows.sort((a,b) => direction * (key === "count" ? a.count - b.count : a[key].localeCompare(b[key])) || a.name.localeCompare(b.name));
+  const covered = rows.filter(row => row.count > 0).length;
+  const term = query.trim().toLocaleLowerCase();
+  const matches = rows.filter(row => `${row.skill}/${row.name}`.toLocaleLowerCase().includes(term));
+  matches.sort((a,b) => direction * (key === "count" ? a.count - b.count : a[key].localeCompare(b[key])) ||
+    a.name.localeCompare(b.name) || a.skill.localeCompare(b.skill));
+  const current = Math.max(0, Math.min(page, Math.ceil(matches.length / referencePageSize) - 1));
+  return { covered, total: rows.length, matches: matches.length, page: current, rows: matches.slice(current * referencePageSize, current * referencePageSize + referencePageSize) };
+}
+
+/** @param {Document} doc @param {{id:string,count:number}[]} references @param {ReferenceSort} key @param {number} direction @param {string} [query] @param {number} [page] */
+export function drawReferences(doc, references, key, direction, query = "", page = 0) {
+  const result = referencePage(references, key, direction, query, page);
   for (const column of ["name", "skill", "count"]) {
-    // aria-sort is only valid on column headers, so the state sits on the button's name instead.
     const heading = node(doc, `ref-${column}-heading`);
     const sorted = column === key ? direction < 0 ? "descending" : "ascending" : "none";
     heading.setAttribute("data-sort", sorted);
+    heading.setAttribute("aria-sort", sorted);
     const button = node(doc, `ref-${column}-sort`);
     const name = column === "name" ? "Reference" : column === "skill" ? "Skill" : "Reads";
     button.setAttribute("aria-label", sorted === "none" ? name : `${name}, sorted ${sorted}`);
   }
-  node(doc, "ref-summary").textContent = `${rows.filter(row => row.count > 0).length} of ${rows.length} references read`;
-  node(doc, "reference-rows").replaceChildren(...rows.map(item => {
+  node(doc, "ref-summary").textContent = `${result.covered} of ${result.total} references read`;
+  const body = node(doc, "reference-rows");
+  const max = Math.max(1, ...references.map(row => row.count));
+  body.replaceChildren(...result.rows.map(item => {
     const row = doc.createElement("div");
     row.className = "lrow rrow";
-    const name = label(doc, "span", item.name, "mono ell");
+    row.setAttribute("role", "row");
+    const name = label(doc, "span", item.name, "reference-name");
     name.title = `${item.skill}/${item.name}`;
-    const skill = label(doc, "span", item.skill, "t-detail ell");
+    const skill = label(doc, "span", item.skill, "t-detail");
     skill.title = item.skill;
-    row.append(name, skill, label(doc, "span", number.format(item.count), "mono nw"));
+    const reads = doc.createElement("span");
+    reads.className = "reference-reads";
+    const track = doc.createElement("span");
+    track.className = "trk";
+    track.setAttribute("aria-hidden", "true");
+    const fill = doc.createElement("i");
+    fill.style.width = `${100 * item.count / max}%`;
+    track.append(fill);
+    reads.append(track, label(doc, "span", number.format(item.count), "mono nw"));
+    for (const cell of [name, skill, reads]) cell.setAttribute("role", "cell");
+    row.append(name, skill, reads);
     return row;
   }));
+  if (!result.matches) {
+    const row = doc.createElement("div");
+    row.setAttribute("role", "row");
+    const cell = label(doc, "div", query.trim() ? "No references match your search." : "No recorded data.", "empty");
+    cell.setAttribute("role", "cell");
+    row.append(cell);
+    body.append(row);
+  }
+  const start = result.page * referencePageSize;
+  node(doc, "reference-count").textContent = result.matches ? `${start + 1} to ${start + result.rows.length} of ${result.matches}` : "0 references";
+  node(doc, "reference-page").textContent = `Page ${result.page + 1} of ${Math.max(1, Math.ceil(result.matches / referencePageSize))}`;
+  /** @type {HTMLButtonElement} */ (node(doc, "reference-previous")).disabled = result.page === 0;
+  /** @type {HTMLButtonElement} */ (node(doc, "reference-next")).disabled = start + referencePageSize >= result.matches;
+  return result.page;
 }
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */

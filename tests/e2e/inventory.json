@@ -6,6 +6,7 @@
       "behaviour": "Each rail, brand and phone-bar link opens its page, marks itself current and updates the address.",
       "elements": [
         "dashboard.html:a[data-nav=analytics/overview]",
+        "dashboard.html:a[data-nav=analytics/references]",
         "dashboard.html:a[data-nav=analytics/sessions]",
         "dashboard.html:a[data-nav=analytics/skills]",
         "dashboard.html:a[data-nav=analytics]",
@@ -135,8 +136,6 @@
       "area": "settings",
       "behaviour": "History retention switches between indefinite and set days, validates the day count and saves.",
       "elements": [
-        "dashboard-client.js:loadRetention:button#1",
-        "dashboard-client.js:setRetentionMode:button#1",
         "dashboard.html:button#save-settings",
         "dashboard.html:button[data-v=indefinite]",
         "dashboard.html:button[data-v=limited]",
@@ -170,7 +169,8 @@
         "dashboard.html:a#tool-update-notice",
         "dashboard.html:button#tool-update-check",
         "control-updates.js:draw:button#1",
-        "control-updates.js:draw:button#2"
+        "control-updates.js:setExpanded:button#1",
+        "control-updates.js:setExpanded:button#2"
       ]
     },
     {
@@ -204,6 +204,7 @@
         "dashboard.html:input#range-from",
         "dashboard.html:input#range-to",
         "dashboard.html:select#host",
+        "dashboard.html:select#range-preset",
         "dashboard.html:select#skill-filter"
       ]
     },
@@ -215,6 +216,11 @@
         "dashboard.html:button#ref-count-sort",
         "dashboard.html:button#ref-name-sort",
         "dashboard.html:button#ref-skill-sort",
+        "dashboard.html:button#reference-next",
+        "dashboard.html:button#reference-previous",
+        "dashboard.html:input#reference-search",
+        "dashboard.html:button#subagent-expand",
+        "dashboard.html:button#versions-expand",
         "skill-insights.js:drawSessions:button#1",
         "skill-insights.js:selectRange:button#1",
         "skill-insights.js:skillTable:button#1"

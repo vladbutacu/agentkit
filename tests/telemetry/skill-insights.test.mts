@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-const { rankedSkills, routingChecks, summarizeRouting } = await import(new URL("../../dist/hooks/telemetry/skill-insights.js", import.meta.url).href) as typeof import("../../hooks/telemetry/skill-insights.js");
+const { rankedSkills, referencePage, routingChecks, summarizeRouting } = await import(new URL("../../dist/hooks/telemetry/skill-insights.js", import.meta.url).href) as typeof import("../../hooks/telemetry/skill-insights.js");
 
 test("skill ranking includes unused skills and separates calls, unattributed calls and reads", () => {
   const rows = rankedSkills([
@@ -30,4 +30,19 @@ test("routing summaries keep failed and inconclusive checks separate by skill", 
     { skill: "design", pass: 1, fail: 0, inconclusive: 1 },
     { skill: "engineering", pass: 0, fail: 1, inconclusive: 0 },
   ]);
+});
+
+test("reference inventory keeps coverage independent of search and pages unread entries", () => {
+  const references = Array.from({ length: 12 }, (_, i) => ({ id: `design/ref-${String(i).padStart(2, "0")}`, count: i < 2 ? 3 : 0 }));
+  const page = referencePage(references, "count", -1, "", 1);
+  assert.equal(page.covered, 2);
+  assert.equal(page.total, 12);
+  assert.equal(page.rows.length, 2);
+  assert.equal(page.rows[0]?.name, "ref-10");
+  const search = referencePage(references, "count", -1, "ref-11", 0);
+  assert.equal(search.covered, 2);
+  assert.equal(search.total, 12);
+  assert.equal(search.matches, 1);
+  assert.equal(search.rows[0]?.count, 0);
+  assert.equal(referencePage(references, "count", -1, "missing", 8).page, 0);
 });

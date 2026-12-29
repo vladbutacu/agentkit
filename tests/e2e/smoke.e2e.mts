@@ -9,6 +9,7 @@ const pages = [
   { name: "settings updates", query: "view=settings&section=updates", heading: "Settings" },
   { name: "analytics overview", query: "view=analytics&tab=overview", heading: "Analytics" },
   { name: "analytics skills", query: "view=analytics&tab=skills", heading: "Analytics" },
+  { name: "analytics references", query: "view=analytics&tab=references", heading: "Analytics" },
   { name: "analytics sessions", query: "view=analytics&tab=sessions", heading: "Analytics" },
 ] as const;
 const sizes = [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }] as const;
@@ -61,8 +62,14 @@ test("the rail and the phone bar open each page", async ({ page, control }) => {
     await expect(page.locator(`#rail a[data-nav="${nav}"]`)).toHaveAttribute("aria-current", "page");
   }
   await page.locator('#rail a[data-nav="analytics"]').click();
-  await page.locator('#rail a[data-nav="analytics/skills"]').click();
+  await page.locator('.tabs a[data-nav="analytics/skills"]').click();
   await expect(page).toHaveURL(/tab=skills/);
+  await page.locator("#range-preset").selectOption("7");
+  await page.locator('.tabs a[data-nav="analytics/references"]').click();
+  await expect(page.locator('[data-analytics-tab="references"]')).toBeVisible();
+  await expect(page.locator("#range-preset")).toHaveValue("7");
+  await page.locator('.tabs a[data-nav="analytics/overview"]').click();
+  await expect(page.locator('#range button[data-range="7"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator("#rail .brand").click();
   await expect(page).toHaveURL(/view=overview/);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -89,4 +96,32 @@ test("the theme buttons set the theme and show the pressed one", async ({ page, 
   await page.locator('#theme button[data-v="system"]').click();
   await expect(html).not.toHaveAttribute("data-theme", /.+/);
   await expect(page).not.toHaveURL(/theme=/);
+});
+
+test("an expired session shows one recovery notice and disables update actions", async ({ page, control }) => {
+  await open(page, control.origin, control.launchUrl(), "view=settings&section=general", "dark");
+  for (const path of ["releases", "tool-updates", "control/settings", "session/remember", "settings"]) {
+    await page.route("**/api/" + path, route => route.fulfill({ status: 403, json: { error: "Open the dashboard using its launch link." } }));
+  }
+  await page.locator('[data-nav="settings/updates"]').click();
+  await expect(page.getByText(/session expired|launch link/i).filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator("#control-check-releases")).toBeDisabled();
+  await expect(page.locator("#tool-update-check")).toBeDisabled();
+  await page.locator('[data-nav="settings/general"]').click();
+  await expect(page.locator("#control-repair")).toBeDisabled();
+  await expect(page.getByText(/session expired|launch link/i).filter({ visible: true })).toHaveCount(1);
+});
+
+test("expiry during a retention save preserves local settings actions", async ({ page, control }) => {
+  await open(page, control.origin, control.launchUrl(), "view=settings&section=general", "dark");
+  await page.route("**/api/settings", route => route.request().method() === "PUT"
+    ? route.fulfill({ status: 403, json: { error: "Open the dashboard using its launch link." } }) : route.continue());
+  await page.getByRole("button", { name: "Set days" }).click();
+  await page.getByLabel("Days to keep").fill("30");
+  await page.locator("#save-settings").click();
+  await expect(page.locator("#settings-expired")).toBeVisible();
+  await expect(page.locator("#save-settings")).toBeDisabled();
+  await expect(page.locator("#control-copy-path")).toBeEnabled();
+  await page.getByRole("button", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });

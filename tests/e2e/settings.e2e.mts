@@ -58,15 +58,15 @@ test("the General and Updates tabs switch pages and keep the address", async ({ 
   const updates = page.locator('[data-settings-section="updates"]');
   await expect(general).toBeVisible();
   await expect(updates).toBeHidden();
-  await general.getByRole("link", { name: "Updates" }).click();
+  await page.getByRole("link", { name: "Updates" }).click();
   await expect(page).toHaveURL(/section=updates/);
   await expect(updates).toBeVisible();
   await expect(general).toBeHidden();
-  await expect(updates.getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
-  await updates.getByRole("link", { name: "General" }).click();
+  await expect(page.getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "General" }).click();
   await expect(page).toHaveURL(/section=general/);
   await expect(general).toBeVisible();
-  await expect(general.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(page).toHaveURL(/section=updates/);
   await expect(updates).toBeVisible();
@@ -503,4 +503,16 @@ test("Check now reports a refusal from the server", async ({ page, control }) =>
   await page.getByRole("button", { name: "Check now" }).click();
   await expect(page.locator("#control-update-status")).toContainText("Run Agentkit setup from the permanent installation");
   await expect(page.getByRole("button", { name: "Check now" })).toBeEnabled();
+});
+
+test("expiry during a service confirmation dismisses the dialog and prevents resubmission", async ({ page, control }) => {
+  covers("settings.service");
+  await fakeService(page);
+  await open(page, control, "general");
+  await page.route("**/api/control/service", route => route.fulfill({ status: 403, json: { error: "Open the dashboard using its launch link." } }));
+  await page.locator("#control-uninstall").click();
+  await page.locator("#control-review-confirm").click();
+  await expect(page.locator("#settings-expired")).toBeVisible();
+  await expect(page.locator("#control-review")).toBeHidden({ timeout: 2000 });
+  await expect(page.locator("#control-uninstall")).toBeDisabled();
 });
