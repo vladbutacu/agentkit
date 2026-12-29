@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/vladbutacu/agentkit/compare/v1.4.1...v1.5.0) (2026-12-29)
+
+
+### Features
+
+* redesign Agentkit Control settings and skill analytics ([#158](https://github.com/vladbutacu/agentkit/issues/158)) ([8fe8a9d](https://github.com/vladbutacu/agentkit/commit/8fe8a9d650efd7290d326a49b854aa67dc0c3dcd))
+
+
+### Bug Fixes
+
+* check review claims against evidence and respect user priorities ([#159](https://github.com/vladbutacu/agentkit/issues/159)) ([9f0508e](https://github.com/vladbutacu/agentkit/commit/9f0508ebaef79270fbaaea47229bd32375d1e086))
+
 ## [1.4.1](https://github.com/vladbutacu/agentkit/compare/v1.4.0...v1.4.1) (2026-12-28)
 
 
