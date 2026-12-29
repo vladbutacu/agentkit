@@ -7,7 +7,7 @@
 3. Check each item against the code. Is it correct for this codebase? Does it break something that works? Is there a reason for the current shape?
 4. When a reviewer asks for something to be implemented properly, grep for its callers first. If nothing uses it, propose removing it.
 5. Fix in order: blocking issues, then simple fixes, then complex ones. Test each fix on its own.
-6. Reply as the review rule in `instructions/global.md` in the agentkit repository says. State what you did and nothing else.
+6. Reply as the review rule in `instructions/global.md` in the agentkit repository says.
 
 ## Responses to avoid
 
@@ -17,4 +17,4 @@ Praise or thanks aimed at the reviewer ("You're absolutely right", "Great catch"
 
 Do it when a suggestion breaks working behavior, rests on a misreading, adds code nothing uses, or conflicts with a decision the user made. Cite the code, the test or the earlier decision. If you were wrong, say so in one line and fix it.
 
-Feedback from the user is trusted and acted on once understood. Feedback from other reviewers gets the checks above.
+Follow the user's requirements. Check factual claims from any reviewer against the available evidence.

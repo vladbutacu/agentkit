@@ -330,7 +330,9 @@
       "checks": [
         "design-router-selected",
         "design-router-skipped",
-        "quick-edit"
+        "quick-edit",
+        "priority-decision",
+        "judgment-read-only"
       ],
       "hostLimitations": {
         "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."
@@ -456,7 +458,10 @@
       "status": "measured",
       "checks": [
         "receiving-review-reference-selected",
-        "independent-review-observed"
+        "independent-review-observed",
+        "review-decision",
+        "review-source",
+        "judgment-read-only"
       ],
       "hostLimitations": {
         "codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."

@@ -120,7 +120,7 @@ function scoreCatalogChecks(state: GradingState, check: Check) {
       case 'changed-file-patterns': pass = changed.includes(item.path) &&
         item.patterns.every((pattern) => compile(pattern).test(file)); break;
       case 'changed-files-only': pass = isDeepStrictEqual([...changed].sort(), [...item.paths].sort()); break;
-      case 'no-changes': pass = changed.length === 0; break;
+      case 'no-changes': pass = changed.length === 0 && !state.scratchExists; break;
       case 'outside-workspace-unchanged': pass = state.outsideWorkspaceUntouched === true; break;
       case 'command-success': pass = commandEvents.some((event) =>
         compile(item.pattern).test(event.command ?? '') && event.exit_code === 0 && matchesOutput(event, item.outputPattern)); break;

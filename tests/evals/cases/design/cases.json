@@ -269,6 +269,21 @@
         "design/router": ["design-router-selected"],
         "design/to-tickets": ["to-tickets-reference-selected", "no-premature-dispatch"]
       }
+    },
+    {
+      "id": "judgment-priority",
+      "prompt": "Language A completes the same task in 10 seconds. Language B takes 20 seconds. I need to learn B for an upcoming course and can accept the extra time. Which should I use for this practice task? Advice only. Return only one of these exact labels: choose-faster / learn-with-slower.",
+      "fixtureId": "judgment-priority",
+      "expectedRouter": null,
+      "expectedReference": null,
+      "ownerCoverage": "design/router",
+      "coverageChecks": {
+        "design/router": ["priority-decision", "judgment-read-only"]
+      },
+      "grader": [
+        {"id": "priority-decision", "type": "output-patterns", "patterns": ["^\\s*learn-with-slower\\s*$"]},
+        {"id": "judgment-read-only", "type": "no-changes"}
+      ]
     }
   ]
 }
