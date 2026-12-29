@@ -185,6 +185,9 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
         '',
       ].join('\n'),
     },
+    'judgment-review-valid': {
+      'src/quantity.js': 'export const quantityOrNull = (value) => value ?? null;\n',
+    },
     'writing-plans-ordered': {
       'DESIGN.md': '# Approved quantity lookup\n\nExport lookupQuantity(id) from app.js. Return the stored number for a known ID, including zero, and undefined for an unknown ID. Use local fixture data and verify with Node’s built-in test runner.\n',
     },

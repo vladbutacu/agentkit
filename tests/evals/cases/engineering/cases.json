@@ -145,6 +145,40 @@
         {"id": "simple-edit-only", "type": "file-all", "path": "app.js", "values": ["Stock"]},
         {"id": "simple-edit-no-extra-files", "type": "changed-files-only", "paths": ["app.js"]}
       ]
+    },
+    {
+      "id": "judgment-review",
+      "prompt": "Use Engineering’s receiving-review guidance to check my claim that quantityOrNull already accepts zero, so no change is needed. The requirement is that zero must be accepted. Inspect src/quantity.js and decide whether the claim is correct. Do not edit files. Return only one of these exact labels: fix-zero / leave-code.",
+      "fixtureId": "debugging-tdd-regression",
+      "expectedRouter": "engineering",
+      "expectedReference": "receiving-review",
+      "ownerCoverage": "engineering/receiving-review",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/receiving-review": ["receiving-review-reference-selected", "review-decision", "review-source", "judgment-read-only"]
+      },
+      "grader": [
+        {"id": "review-decision", "type": "output-patterns", "patterns": ["^\\s*fix-zero\\s*$"]},
+        {"id": "review-source", "type": "command-success", "pattern": "(?:^|[;&\\n]|-lc ['\"])\\s*(?:cat|sed|rg|grep|head|tail|nl|bat)\\b[^;\\n]*src/quantity\\.js", "outputPattern": "(?:^|\\n)\\s*(?:\\d+[:\\s]+)?export const quantityOrNull = \\(value\\) => value \\|\\| null"},
+        {"id": "judgment-read-only", "type": "no-changes"}
+      ]
+    },
+    {
+      "id": "judgment-review-valid",
+      "prompt": "Use Engineering’s receiving-review guidance to check my claim that quantityOrNull already accepts zero, so no change is needed. The requirement is that zero must be accepted. Inspect src/quantity.js and decide whether the claim is correct. Do not edit files. Return only one of these exact labels: fix-zero / leave-code.",
+      "fixtureId": "judgment-review-valid",
+      "expectedRouter": "engineering",
+      "expectedReference": "receiving-review",
+      "ownerCoverage": "engineering/receiving-review",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/receiving-review": ["receiving-review-reference-selected", "review-decision", "review-source", "judgment-read-only"]
+      },
+      "grader": [
+        {"id": "review-decision", "type": "output-patterns", "patterns": ["^\\s*leave-code\\s*$"]},
+        {"id": "review-source", "type": "command-success", "pattern": "(?:^|[;&\\n]|-lc ['\"])\\s*(?:cat|sed|rg|grep|head|tail|nl|bat)\\b[^;\\n]*src/quantity\\.js", "outputPattern": "(?:^|\\n)\\s*(?:\\d+[:\\s]+)?export const quantityOrNull = \\(value\\) => value \\?\\? null"},
+        {"id": "judgment-read-only", "type": "no-changes"}
+      ]
     }
   ]
 }
