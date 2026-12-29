@@ -1,12 +1,12 @@
 import { deliveryLabels, installationHelp, toolLabel, toolMark, vaultHelp } from "./inventory-view.js";
 import { startVisualSetup } from "./control-setup.js";
 import { startReleaseControls, startToolUpdates } from "./control-updates.js";
-import { cacheDashboardBearer, forgetDashboardBrowser, rememberDashboardBrowser } from "./session-token.js";
+import { cacheDashboardBearer, expireSettings, forgetDashboardBrowser, rememberDashboardBrowser } from "./session-token.js";
 import { icon, status } from "./control-icons.js";
 import { closeSheet, openSheet, sheetPane } from "./control-sheet.js";
 
 const screens = ["overview", "analytics", "settings", "setup"];
-const analyticsTabs = ["overview", "skills", "sessions"];
+const analyticsTabs = ["overview", "skills", "references", "sessions"];
 const activeStatus = { current: ["Up to date", "ok"], missing: ["Missing", "bad"], drifted: ["Drifted", "warn"], disabled: ["Disabled", "none"], unmanaged: ["Unmanaged", "none"], unknown: ["Unknown", "none"] };
 
 const node = (tag, text, className) => {
@@ -96,6 +96,9 @@ export function startControlUi(token, defaultView, browserAccess = true) {
     if (body !== undefined) headers["content-type"] = "application/json";
     const response = await fetch(path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json();
+    if (response.status === 403 && data?.error === "Open the dashboard using its launch link.") {
+      expireSettings(document);
+    }
     if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : `Request failed (${response.status}).`);
     return data;
   }
@@ -494,16 +497,12 @@ export function startControlUi(token, defaultView, browserAccess = true) {
       if (on) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    for (const group of document.querySelectorAll(".rail .grp")) group.classList.toggle("on", group.dataset.g === currentView);
     if (currentView === "overview") drawInventory();
     if (focus && previousView === "overview" && currentView === "overview" && previousTool !== currentTool) {
       if (currentTool) details.querySelector("h2")?.focus();
-    } else if (showUpdates) {
-      if (params.get("focus") === "tools") {
-        byId("tool-updates-title").focus();
-        byId("tool-updates-title").scrollIntoView({ block: "start" });
-      }
-      else byId("control-updates-title").focus({ preventScroll: true });
+    } else if (showUpdates && params.get("focus") === "tools") {
+      byId("tool-updates-title").focus();
+      byId("tool-updates-title").scrollIntoView({ block: "start" });
     } else if (focus) {
       document.getElementById("main").scrollTop = 0;
       window.scrollTo(0, 0);

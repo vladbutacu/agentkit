@@ -11,26 +11,26 @@ const css = read("hooks/telemetry/control.css") + read("hooks/telemetry/dashboar
 const shippedUi = ["dashboard.html", "control-ui.js", "control-setup.js", "control-updates.js", "control-sheet.js", "control-icons.js",
   "inventory-view.js", "dashboard-client.js", "dashboard-start.js", "dashboard-vault.js", "skill-insights.js", "heatmap.js", "release-markdown.js"];
 
-test("Control screens: one sidebar with Analytics sub pages, one Settings button at the foot, Settings tabs in the page", () => {
+test("Control screens: one navigation rail and one tab row per page", () => {
   for (const screen of ["overview", "analytics", "settings", "setup"]) {
     assert.match(page, new RegExp(`data-control-page="${screen}"`));
   }
   assert.doesNotMatch(page, /data-control-page="updates"/);
-  const rail = page.slice(page.indexOf('<nav class="rail"'), page.indexOf("</nav>", page.indexOf('<ul class="foot">')));
+  const rail = page.slice(page.indexOf('<nav class="rail"'), page.indexOf("</nav>", page.indexOf('<nav class="rail"')));
   assert.match(rail, />Integrations<\/a>/);
-  for (const tab of ["overview", "skills", "sessions"]) assert.match(rail, new RegExp(`data-nav="analytics/${tab}"`));
-  const foot = rail.slice(rail.indexOf('<ul class="foot">'));
-  assert.match(foot, /data-nav="settings">.*Settings<\/a>/);
-  assert.doesNotMatch(rail, /data-nav="settings\//, "Settings has no sidebar sub items");
+  assert.match(rail, /data-nav="analytics">.*Analytics<\/a>/);
+  assert.match(rail, /data-nav="settings">.*Settings<\/a>/);
+  assert.doesNotMatch(rail, /data-nav="(analytics|settings)\//);
+  const tabs = page.match(/<nav class="tabs" aria-label="Analytics pages">.*?<\/nav>/s)?.[0] ?? "";
+  for (const tab of ["overview", "skills", "references", "sessions"]) assert.match(tabs, new RegExp(`data-nav="analytics/${tab}"`));
   const settings = page.slice(page.indexOf('data-control-page="settings"'), page.indexOf('data-control-page="analytics"'));
-  assert.equal([...settings.matchAll(/<h1 class="t-page"[^>]*>Settings<\/h1>/g)].length, 2, "both tabs are titled Settings");
-  assert.equal([...settings.matchAll(/<nav class="tabs" aria-label="Settings pages">/g)].length, 2);
+  assert.equal([...settings.matchAll(/<h1 class="t-page"[^>]*>Settings<\/h1>/g)].length, 1, "one shared Settings heading");
+  assert.equal([...settings.matchAll(/<nav class="tabs" aria-label="Settings pages">/g)].length, 1);
   assert.doesNotMatch(settings, /class="subtabs"|sset-h/);
-  assert.ok(rail.indexOf('<ul class="foot">') < rail.indexOf('id="control-service-line"'), "service status sits below Settings");
   assert.doesNotMatch(rail, /\?view=(tools|features|updates)/);
   assert.match(page, /<nav class="mbar"/);
   for (const section of ["general", "updates"]) assert.match(page, new RegExp(`data-settings-section="${section}"`));
-  for (const tab of ["overview", "skills", "sessions"]) assert.match(page, new RegExp(`data-analytics-tab="${tab}"`));
+  for (const tab of ["overview", "skills", "references", "sessions"]) assert.match(page, new RegExp(`data-analytics-tab="${tab}"`));
   for (const id of ["control-check-releases", "release-changes", "control-update-scope", "control-policy", "control-startup", "control-repair", "control-uninstall", "control-remember-browser", "retention-mode"]) {
     assert.match(page, new RegExp(`id="${id}"`));
   }
@@ -61,8 +61,10 @@ test("sections have no introductions and rows have no helper lines", () => {
   // State values that are data stay.
   assert.match(page, /id="control-retention"/);
   assert.match(page, /id="control-browser-status">Not remembered</);
-  assert.match(css, /\.sset\{display:grid;gap:var\(--s7\);max-width:880px\}/);
-  assert.match(css, /\.sset>section\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(settings, /<h2 class="t-sec">Preferences<\/h2>/);
+  assert.match(settings, /class="settings-heading"><h2 class="t-sec">Control service<\/h2><span class="st none" id="control-service-state"/);
+  assert.match(css, /@container updates \(max-width:720px\)/);
+  assert.match(css, /@media\(max-width:640px\)\{\s*\.sset-b.rows/);
 });
 
 test("the satin background has a value with the System theme in light and dark", () => {
@@ -346,7 +348,7 @@ test("the Custom dates popover opens under its button and closes on Esc or an ou
 });
 
 test("Refresh sits in the Analytics header, not in the filter row", () => {
-  const head = page.slice(page.indexOf('<h1 class="t-page" tabindex="-1">Analytics</h1>'), page.indexOf('<nav class="subtabs" aria-label="Analytics pages">'));
+  const head = page.slice(page.indexOf('<h1 class="t-page" tabindex="-1">Analytics</h1>'), page.indexOf('<nav class="tabs" aria-label="Analytics pages">'));
   assert.match(head, /id="refresh"/);
   const filters = page.slice(page.indexOf('<form class="filters"'), page.indexOf("</form>", page.indexOf('<form class="filters"')));
   assert.doesNotMatch(filters, /id="refresh"/);

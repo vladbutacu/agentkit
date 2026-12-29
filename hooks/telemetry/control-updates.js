@@ -1,4 +1,4 @@
-import { toolLabel } from "./inventory-view.js";
+import { toolLabel, toolMark } from "./inventory-view.js";
 import { renderReleaseMarkdown } from "./release-markdown.js";
 
 const byId = id => document.getElementById(id);
@@ -47,7 +47,7 @@ export function startReleaseControls({ request, showReview }) {
     const busy = ["queued", "running"].includes(job?.status);
     const checkedLabel = checkedAt ? `Last checked ${new Date(checkedAt).toLocaleString()}` : "No release check recorded";
     show("control-update-title", `Agentkit ${available ? latest : installed ?? ""}`.trim());
-    show("control-update-versions", `${installed ? `Installed ${installed}` : "Set up Agentkit to check for releases."} · ${checkedLabel}`);
+    show("control-update-versions", installed && checkedAt && !available ? checkedLabel : `${installed ? `Installed ${installed}` : "Set up Agentkit to check for releases."} · ${checkedLabel}`);
     if (retryVersion()) setState("warn", "Update incomplete");
     else if (available) setState("info", "Update available");
     else if (installed && checkedAt && !error && !busy) setState("ok", "Up to date");
@@ -241,8 +241,9 @@ export function startToolUpdates(request) {
   const cue = byId("tool-update-notice");
   const status = byId("tool-update-status");
   let busy = false;
+  const expanded = new Set();
 
-  function draw({ rows, attemptedAt, manualOnly, checking }) {
+  function draw({ rows, attemptedAt, manualOnly, checking }, failure) {
     const focused = list.contains(document.activeElement) ? document.activeElement.dataset.action : undefined;
     byId("tool-update-platform").hidden = !manualOnly;
     if (!checking) {
@@ -253,41 +254,76 @@ export function startToolUpdates(request) {
       if (!rows.length && attemptedAt) status.textContent = "No tools set up.";
     }
     const fragment = document.createDocumentFragment();
-    for (const item of rows) {
+    for (const [index, item] of rows.entries()) {
       const row = text("div", "");
-      row.className = "row";
-      const label = text("div", "");
-      label.className = "lab full";
+      row.className = "update-entry";
+      const cells = text("div", "");
+      cells.className = "update-cells";
       const name = toolLabel(item.tool);
-      const title = text("span", [...new Set([name, ...item.manager.split(" · ")])].filter(Boolean).join(" · "));
-      title.className = "t-item";
-      const action = `update:${item.tool}:${item.path}`;
-      if (checking && focused === action) {
-        title.tabIndex = -1;
-        title.dataset.action = action;
+      const identity = text("div", "");
+      identity.className = "nm";
+      identity.append(toolMark(document, item.tool), text("span", name));
+      cells.append(identity);
+      for (const [label, value] of [["Installer", item.manager], ["Installed", item.installed], ["Latest", item.latest]]) {
+        const cell = text("div", "");
+        cell.className = "update-value";
+        cell.append(text("span", label), text("span", value || "Unknown"));
+        cells.append(cell);
       }
-      label.append(title);
-      const versions = [item.installed && `Installed ${item.installed}`, item.latest && `Latest ${item.latest}`];
-      for (const value of [versions.filter(Boolean).join(" · "), item.path, item.checking ? "Checking…" : item.message]) {
-        if (!value) continue;
-        const detail = text("span", value);
-        detail.className = "t-detail";
-        label.append(detail);
+      const needsReview = !item.checking && !item.id && !item.manualUpdate && item.latest && item.installed !== item.latest && item.message;
+      const state = item.checking ? "Checking…" : item.failed ? "Check failed" : item.id ? "Update available"
+        : item.manualUpdate ? "Manual update" : item.manager === "Not found" ? "Not found"
+          : needsReview ? "Review needed" : item.latest && item.installed === item.latest ? "Up to date" : "Check installer";
+      const kind = item.failed ? "bad" : item.id || item.manualUpdate || needsReview ? "warn" : state === "Up to date" ? "ok" : "none";
+      const stateCell = text("div", "");
+      stateCell.className = "update-state";
+      const badge = text("span", state);
+      badge.className = `st ${kind}`;
+      stateCell.append(badge);
+      cells.append(stateCell);
+      const key = `${item.tool}:${item.path ?? ""}`;
+      const action = `update:${key}`;
+      // Keep focus on the tool while a partial check temporarily removes its update action.
+      if (checking && !item.id && focused === action) {
+        identity.tabIndex = -1;
+        identity.dataset.action = action;
+      }
+      const disclosure = text("button", "");
+      disclosure.type = "button";
+      disclosure.className = "btn quiet sm update-disclosure";
+      disclosure.dataset.action = `details:${key}`;
+      disclosure.setAttribute("aria-label", `Details for ${name} via ${item.manager}`);
+      disclosure.setAttribute("aria-controls", `tool-update-detail-${index}`);
+      const detail = text("div", "");
+      detail.className = "update-detail";
+      detail.id = `tool-update-detail-${index}`;
+      const setExpanded = () => {
+        const open = expanded.has(key);
+        disclosure.setAttribute("aria-expanded", String(open));
+        detail.hidden = !open;
+      };
+      disclosure.addEventListener("click", () => {
+        if (expanded.has(key)) expanded.delete(key);
+        else expanded.add(key);
+        setExpanded();
+      });
+      setExpanded();
+      cells.append(disclosure);
+      for (const value of [item.path, item.checking ? "Checking…" : item.message]) {
+        if (value) detail.append(text("p", value));
       }
       if (item.checkedAt) {
         const date = new Date(item.checkedAt);
         const stamp = text("time", `${item.failed ? "Last successful check" : "Checked"} ${date.toLocaleString()}`);
         stamp.dateTime = date.toISOString();
-        stamp.className = "t-detail";
-        label.append(stamp);
+        detail.append(stamp);
       }
-      row.append(label);
       if (item.npx) {
-        label.append(text("code", item.npx));
+        detail.append(text("code", item.npx));
         const copy = text("button", "Copy command");
         copy.className = "btn sm";
         copy.type = "button";
-        copy.dataset.action = "copy:" + item.tool;
+        copy.dataset.action = "copy:" + key;
         copy.setAttribute("aria-label", `Copy command for ${name}`);
         copy.addEventListener("click", async () => {
           try {
@@ -295,7 +331,7 @@ export function startToolUpdates(request) {
             status.textContent = `${name} command copied.`;
           } catch { status.textContent = "Could not copy. Select the command and copy it manually."; }
         });
-        row.append(copy);
+        detail.append(copy);
       }
       if (item.id) {
         const button = text("button", item.followsChannel ? "Update to latest" : "Update");
@@ -306,10 +342,18 @@ export function startToolUpdates(request) {
         button.addEventListener("click", () => {
           if (busy) return;
           button.textContent = "Updating…";
-          void run({ id: item.id }, name);
+          void run({ id: item.id }, name, key);
         });
-        row.append(button);
+        stateCell.append(button);
       }
+      const issue = failure?.key === key ? failure.message : item.failed || needsReview ? item.message : undefined;
+      if (issue) {
+        const error = text("p", issue);
+        error.className = item.failed || failure?.key === key ? "update-error" : "t-detail";
+        error.setAttribute("role", "status");
+        stateCell.append(error);
+      }
+      row.append(cells, detail);
       fragment.append(row);
     }
     list.replaceChildren(fragment);
@@ -319,7 +363,7 @@ export function startToolUpdates(request) {
     }
   }
 
-  async function run(body, name = "") {
+  async function run(body, name = "", key = "") {
     if (busy) return;
     busy = true;
     check.setAttribute("aria-disabled", "true");
@@ -349,7 +393,7 @@ export function startToolUpdates(request) {
       draw(result);
       if (name) status.textContent = `${name} updated.`;
     } catch (error) {
-      try { draw(await request(endpoint)); } catch { cue.hidden = true; }
+      try { draw(await request(endpoint), { key, message: error.message }); } catch { cue.hidden = true; }
       status.textContent = error.message;
     } finally {
       clearTimeout(timer);

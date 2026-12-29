@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawHeatmap } from "../../hooks/telemetry/heatmap.js";
-const { drawAdoptionTrend, drawDeltas, drawSkillInsights, loadEvaluation, routingChecks, summarizeRouting } = await import(new URL("../../dist/hooks/telemetry/skill-insights.js", import.meta.url).href) as typeof import("../../hooks/telemetry/skill-insights.js");
+const { drawAdoptionTrend, drawDeltas, drawReferences, drawSkillInsights, loadEvaluation, routingChecks, summarizeRouting } = await import(new URL("../../dist/hooks/telemetry/skill-insights.js", import.meta.url).href) as typeof import("../../hooks/telemetry/skill-insights.js");
 import { FakeDocument, FakeNode } from "./fake-dom.mts";
 
 const asDoc = (doc: FakeDocument) => doc as unknown as Document;
@@ -189,4 +189,12 @@ test("heatmap cells for a period that has not started are marked, and other keys
   assert.ok(cells.some((cell) => /Under 15s · 1 timed turn$/.test(cell.attributes["aria-label"]!)));
   await cells[0]!.fire("keydown", { key: "Home" });
   await cells[0]!.fire("keydown", { key: "Escape" });
+});
+
+test("an empty reference inventory distinguishes missing activity from a search miss", () => {
+  const doc = new FakeDocument();
+  drawReferences(asDoc(doc), [], "count", -1);
+  assert.equal(doc.node("reference-rows").children[0]?.children[0]?.textContent, "No recorded data.");
+  assert.equal(doc.node("reference-count").textContent, "0 references");
+  assert.ok(doc.node("reference-next").disabled && doc.node("reference-previous").disabled);
 });
