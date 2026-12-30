@@ -42,11 +42,12 @@
     "typescript": "7.1.2"
   },
   "overrides": {
-    "tar": "8.1.0",
+    "tar": "8.2.3",
     "glob": "14.0.7",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.31",
     "@opencode/util": {
       "cross-spawn": "7.1.2"
-    }
+    },
+    "parse5": "8.1.1"
   }
 }
