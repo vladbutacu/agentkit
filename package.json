@@ -39,7 +39,7 @@
     "esbuild": "0.28.2",
     "fast-check": "5.0.1",
     "smol-toml": "1.9.1",
-    "solid-js": "1.9.20",
+    "solid-js": "1.9.21",
     "typescript": "7.1.2"
   },
   "overrides": {
