@@ -78,6 +78,9 @@ const cases = [
   { prompt: 'Compose a standalone instrumental soundtrack', both: [] },
   { prompt: 'Create a film-only animation of a spaceship', both: [] },
   { prompt: 'Animate the product on a 3D game marketing page', both: [] },
+  { prompt: 'Change access controls on the export worker', names: [], descriptions: ['engineering/secure-design'] },
+  { prompt: '$engineering Review access controls on the export worker', both: ['engineering/secure-design'] },
+  { prompt: 'Spell-check the phrase "access controls" only', both: [] },
 ];
 
 function check(view: ReturnType<typeof discover>, item: typeof cases[number], visibility: 'descriptions' | 'names') {

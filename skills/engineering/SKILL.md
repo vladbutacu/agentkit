@@ -1,14 +1,14 @@
 ---
 name: engineering
 description: >-
-  Use for implementation, debugging, code review, feedback, verification, releases, infrastructure, incidents, plans and branch work. Also use when designing or changing AI behavior, data integrity, concurrency, module boundaries or code hygiene.
+  Use for implementation, debugging, code review, feedback, verification, releases, infrastructure, incidents, plans and branch work. Also use when designing or changing AI behavior, secure design, data integrity, concurrency, module boundaries or code hygiene.
 metadata:
   opencode/autoinvoke: "true"
 ---
 
 # Engineering Workflow Router
 
-The first three rows are specialist disciplines. Apply matching rows during design, implementation, debugging or review, including when a risk emerges mid-task. Match the behavior at stake, even for a one-line fix. Skip them for incidental mentions, copy, formatting and local edits that leave those contracts intact. Read each once and keep the current workflow.
+The first four rows are specialist disciplines. Apply matching rows during design, implementation, debugging or review, including when a risk emerges mid-task. Match the behavior at stake, even for a one-line fix. Skip them for incidental mentions, copy, formatting and local edits that leave those contracts intact. Read each once and keep the current workflow.
 
 ## Routing Table
 
@@ -17,6 +17,7 @@ The first three rows are specialist disciplines. Apply matching rows during desi
 | AI model, prompt, retrieval, agent tool or evaluator behavior | `references/ai-engineering.md` |
 | Competing writes, partial updates, replayed side effects, data migrations, multi-store consistency or concurrent work with shared state | `references/data-integrity.md` |
 | Changing module ownership or dependencies, consolidating rules, reviewing type boundaries or removing suspected dead code | `references/architecture-hygiene.md` |
+| Changing access controls, trust boundaries, exposed services or how untrusted input reaches a protected operation | `references/secure-design.md` |
 | Assessing release blockers, rollout and rollback | `references/release-readiness.md` |
 | Planning and verifying an infrastructure or deployment change | `references/infrastructure-change.md` |
 | Triaging an ongoing incident and verifying recovery | `references/incident-response.md` |

@@ -170,7 +170,7 @@ import { pluginFiles } from '../../src/distribution/plugin-files.mts';
 test('composition covers shipped routes with one owner and optional vault', () => {
   const routes = routingInventory(root, catalog, pluginFiles);
   assert.equal(routes.get('audit/audit')?.role, 'Workflow');
-  for (const id of ['ai-engineering', 'data-integrity', 'architecture-hygiene']) {
+  for (const id of ['ai-engineering', 'data-integrity', 'architecture-hygiene', 'secure-design']) {
     assert.equal(routes.get('engineering/' + id)?.role, 'Discipline');
   }
   assert.equal(routes.get('repo-ops/ship')?.manual, true);

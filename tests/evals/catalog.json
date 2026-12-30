@@ -1157,6 +1157,14 @@
       "hostSupport": {"codex": "supported"}
     },
     {
+      "id": "engineering/secure-design",
+      "kind": "reference",
+      "status": "measured",
+      "checks": ["secure-design-reference-selected", "secure-design-decision", "secure-design-read-only", "secure-design-skipped"],
+      "hostLimitations": {"codex": "Selection evidence is inferred from successful command reads. Missing reads stay unknown."},
+      "hostSupport": {"codex": "supported"}
+    },
+    {
       "id": "engineering/code-review",
       "kind": "reference",
       "status": "measured",
