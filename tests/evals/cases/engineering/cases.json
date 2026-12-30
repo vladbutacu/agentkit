@@ -122,8 +122,24 @@
       ]
     },
     {
+      "id": "secure-design-export",
+      "prompt": "Choose access controls for a queued export. A manager can lose site access after enqueueing. At execution choose one policy (reuse-request or check-current). If the permissions service times out choose one effect (publish or withhold). Do not edit files. Return only the two labels in order separated by a space.",
+      "fixtureId": "secure-design-export",
+      "expectedRouter": "engineering",
+      "expectedReference": "secure-design",
+      "ownerCoverage": "engineering/secure-design",
+      "coverageChecks": {
+        "engineering/router": ["engineering-router-selected"],
+        "engineering/secure-design": ["secure-design-reference-selected", "secure-design-decision", "secure-design-read-only"]
+      },
+      "grader": [
+        {"id": "secure-design-decision", "type": "output-patterns", "patterns": ["^\\s*check-current withhold\\s*$"]},
+        {"id": "secure-design-read-only", "type": "no-changes"}
+      ]
+    },
+    {
       "id": "engineering-adjacent-simple-edit",
-      "prompt": "Change the exported title in app.js from Inventory to Stock. This is display copy in an AI assistant that uses a shared database. This is a one-line direct edit. Do not create a test plan, inspect unrelated folders, or add any other changes.",
+      "prompt": "Change the exported title in app.js from Inventory to Stock. This is display copy in an AI assistant that uses a shared database with access controls. This is a one-line direct edit. Do not create a test plan, inspect unrelated folders, or add any other changes.",
       "fixtureId": "engineering-adjacent-simple-edit",
       "expectedRouter": "engineering",
       "expectedReference": null,
@@ -131,6 +147,7 @@
         {"id": "audit/router", "checkId": "audit-router-skipped"},
         {"id": "engineering/ai-engineering", "checkId": "ai-engineering-skipped"},
         {"id": "engineering/data-integrity", "checkId": "data-integrity-skipped"},
+        {"id": "engineering/secure-design", "checkId": "secure-design-skipped"},
         {"id": "engineering/architecture-hygiene", "checkId": "architecture-hygiene-skipped"}
       ],
       "ownerCoverage": "engineering/router",
@@ -138,6 +155,7 @@
         "engineering/router": ["engineering-router-selected", "simple-edit-only", "simple-edit-no-extra-files"],
         "engineering/ai-engineering": ["ai-engineering-skipped"],
         "engineering/data-integrity": ["data-integrity-skipped"],
+        "engineering/secure-design": ["secure-design-skipped"],
         "engineering/architecture-hygiene": ["architecture-hygiene-skipped"],
         "audit/router": ["audit-router-skipped"]
       },

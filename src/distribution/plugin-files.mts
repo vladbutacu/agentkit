@@ -112,6 +112,7 @@ export const pluginFiles = [
   "skills/engineering/references/engineering-mode.md",
   "skills/engineering/references/executing-plans.md",
   "skills/engineering/references/receiving-review.md",
+  "skills/engineering/references/secure-design.md",
   "skills/engineering/references/session-stats.md",
   "skills/engineering/references/tdd.md",
   "skills/engineering/references/verification.md",

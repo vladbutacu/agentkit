@@ -49,6 +49,7 @@ export function discover(root: string, host: Tool, delivery: Delivery, vault: bo
 const probes = [
   ['audit a repository', 'audit'],
   ['competing writes', 'data integrity'],
+  ['access controls', 'secure design'],
   ['fixing a bug', 'implementation'],
   ['running an approved plan', 'plans'],
   ['past decisions', 'past decisions'],
