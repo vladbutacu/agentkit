@@ -29,7 +29,7 @@ export const COVERAGE_EXCLUDE = [
   "**/node_modules/**",
 ] as const;
 
-export const TEST_FILES = "tests/!(evals)/**/*.test.mts";
+export const TEST_FILES = "tests/!(evals)/**/*.test.?(m)ts";
 
 export interface CoverageThresholds {
   lines: number;
