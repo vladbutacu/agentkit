@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/vladbutacu/agentkit/compare/v1.5.0...v1.6.0) (2026-12-30)
+
+
+### Features
+
+* apply secure design checks to changes in access and trust boundaries ([#168](https://github.com/vladbutacu/agentkit/issues/168)) ([08418b4](https://github.com/vladbutacu/agentkit/commit/08418b4fbe908df3a82dc44196cd567aff4cc991))
+
 ## [1.5.0](https://github.com/vladbutacu/agentkit/compare/v1.4.1...v1.5.0) (2026-12-29)
 
 
