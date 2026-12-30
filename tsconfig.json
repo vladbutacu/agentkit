@@ -58,7 +58,7 @@
     "features/obsidian/scripts/vault-prune.mts"
   ],
   "include": [
-    "tests/**/*.mts"
+    "tests/**/*.mts", "tests/**/*.test.ts"
   ],
   "exclude": ["tests/evals"]
 }
