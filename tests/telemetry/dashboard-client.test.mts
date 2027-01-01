@@ -7,6 +7,14 @@ import { test, type TestContext } from "node:test";
 import { startDashboard } from "../../hooks/telemetry/dashboard.mts";
 const { startDashboardClient } = await import(new URL("../../dist/hooks/telemetry/dashboard-client.js", import.meta.url).href) as typeof import("../../hooks/telemetry/dashboard-client.js");
 import { isOverviewResponse, isSessionResponse } from "../../hooks/telemetry/contracts.mts";
+
+test("Pi adoption preserves small rates and distinguishes empty periods", async () => {
+  const { formatPiRate } = await import("../../hooks/telemetry/contracts.mts");
+  assert.equal(formatPiRate(3, 1040), "0.29%");
+  assert.equal(formatPiRate(0, 20), "0%");
+  assert.equal(formatPiRate(0, 0), "Unavailable");
+  assert.equal(formatPiRate(1, 100000), "<0.01%");
+});
 import { writeEvents } from "../../hooks/telemetry/store.mts";
 
 test("overview response rejects invalid counters", () => {

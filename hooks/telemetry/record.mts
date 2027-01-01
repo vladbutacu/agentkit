@@ -8,6 +8,7 @@ import { isDashboardCommand } from "./commands.mts";
 import { fromFreehand, fromVibe } from "./host-events.mts";
 import { hash, completedTurns, latestTurnKey, recordCodexActivation, skillOperationKey, writeEvents } from "./store.mts";
 import { skillNames, type Host, type TelemetryEvent, type EventContext } from "./contracts.mts";
+import { recordDelegation, recordingEnabled } from "./delegation.mts";
 
 type Input = Record<string, unknown>;
 type Activity = Omit<TelemetryEvent, "at" | "host" | "session">;
@@ -408,6 +409,7 @@ function activities(host: Host, kind: string, event: Input, session: string, kir
 }
 
 export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDirectory }: { at?: number; stateDirectory?: string } = {}): void {
+  if (!recordingEnabled()) return;
   const payload = host === "vibe" ? fromVibe(raw) : host === "freehand" ? fromFreehand(raw) : raw;
   if (!isRecord(payload) || typeof payload.hook_event_name !== "string") return;
   const event = payload.hook_event_name;
@@ -416,6 +418,40 @@ export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDir
   const identifier = id(host === "cursor" ? payload.parent_conversation_id ?? payload.conversation_id ?? payload.session_id : payload.session_id);
   if (!identifier) return;
   const session = hash(host, identifier);
+  // Model request hooks identify the acting subagent explicitly. Lifecycle hooks can carry
+  // the parent's model, so only a completed child request supplies model evidence.
+  if (host === "codex") {
+    const agent = id(payload.agent_id);
+    const key = agent && hash(session, agent);
+    try {
+      if (kind === "PostModelRequest") {
+        if (key && payload.status === "completed")
+          recordDelegation({ host, session, key, delegate: "native", phase: "start", reply: true, turn: id(payload.turn_id),
+            observedModel: typeof payload.model === "string" ? payload.model : undefined, at }, stateDirectory);
+      } else if (key && (kind === "SubagentStart" || kind === "SubagentStop")) {
+        recordDelegation({ host, session, key, delegate: "native", phase: kind === "SubagentStart" ? "start" : "end",
+          outcome: kind === "SubagentStop" ? subagentOutcome(payload.status) : undefined,
+          durationMs: kind === "SubagentStop" ? reportedDuration(payload) : undefined, at }, stateDirectory);
+      }
+    } catch {
+      // Delegation recording must not prevent the existing lifecycle telemetry.
+    }
+    if (kind === "PostModelRequest") return;
+  }
+  if (host === "cursor" && (kind === "SubagentStart" || kind === "SubagentStop")) {
+    const agent = id(payload.subagent_id);
+    if (agent) {
+      try {
+        recordDelegation({ host, session, key: hash(session, agent), delegate: "native",
+          phase: kind === "SubagentStart" ? "start" : "end",
+          requestedModel: kind === "SubagentStart" && typeof payload.subagent_model === "string" ? payload.subagent_model : undefined,
+          outcome: kind === "SubagentStop" ? subagentOutcome(payload.status) : undefined,
+          durationMs: kind === "SubagentStop" ? reportedDuration(payload) : undefined, at }, stateDirectory);
+      } catch {
+        // Delegation recording must not prevent the existing lifecycle telemetry.
+      }
+    }
+  }
   const toolEvent = kind === "PreToolUse" || kind === "PostToolUse" || kind === "PostToolUseFailure";
   // Kiro's hooks carry no turn or agent type. A prompt opens a turn, and later events join the latest open one.
   // Vibe's tool hooks carry no turn either, though its agent hooks do. Freehand has no turn id at all: a turn is the
@@ -473,7 +509,7 @@ export async function main(args: readonly string[] = process.argv, source: Sourc
     const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
     process.stdout.write(readFileSync(join(root, path), "utf8") + workspaceMarkers(name));
     const session = id(process.env.CODEX_THREAD_ID);
-    if (session) {
+    if (session && recordingEnabled()) {
       try { recordCodexActivation(hash("codex", session), turnKey, name, Date.now(), pluginVersion("codex"), actorKey); }
       catch { console.error("Could not record the Codex skill activation."); }
     }

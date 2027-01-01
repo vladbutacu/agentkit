@@ -426,6 +426,13 @@ test("dragging across a chart zooms to those days, and the keyboard picks one da
   await expect(page.locator("#trend-title")).toHaveText("Skill invocations per hour");
 });
 
+async function expandSessionTools(page: Page) {
+  const tools = page.locator("details.session-tools");
+  await expect(tools).not.toHaveAttribute("open");
+  await tools.locator("summary").press("Enter");
+  await expect(tools).toHaveAttribute("open", "");
+}
+
 test("no two chart labels overlap at desktop and phone widths", async ({ page, control }) => {
   covers("analytics.filters", "analytics.sessions");
   const groups: Record<string, [string, string]> = {
@@ -450,6 +457,7 @@ test("no two chart labels overlap at desktop and phone widths", async ({ page, c
     for (const range of ["30", "7", "1", "all"] as const) {
       for (const tab of ["overview", "sessions"]) {
         await open(page, control.origin, control.launchUrl(), tab);
+        if (tab === "sessions") await expandSessionTools(page);
         await page.locator(`#range button[data-range="${range}"]`).click();
         await expect(kpi(page).sessions).toHaveText(String(expected(rangeWindow(range)).sessions));
         for (const [name, [owner, selector]] of Object.entries(groups).filter(([, [owner]]) => owner === tab)) {
@@ -628,6 +636,7 @@ test("the Sessions tab lists, pages and filters sessions", async ({ page, contro
 test("the activity breakdown filters by activity type", async ({ page, control }) => {
   covers("analytics.sessions");
   await open(page, control.origin, control.launchUrl(), "sessions");
+  await expandSessionTools(page);
   const bars = page.locator("#actions .bar");
   const want = expected(rangeWindow("30"));
   const kinds = (kind: string, origin?: string) => new Set(want.events.filter((event) => event.kind === kind && event.name && (!origin || event.origin === origin)).map((event) => event.name)).size;
@@ -657,6 +666,7 @@ test("the activity breakdown filters by activity type", async ({ page, control }
 test("a heatmap cell selects the sessions behind it, and the chip clears it", async ({ page, control }) => {
   covers("analytics.sessions");
   await open(page, control.origin, control.launchUrl(), "sessions");
+  await expandSessionTools(page);
   const cells = page.locator(".heat-cell");
   const columns = 30;
   await expect(cells).toHaveCount(6 * columns);
@@ -720,6 +730,7 @@ test("a heatmap cell selects the sessions behind it, and the chip clears it", as
 test("a routing results file adds a summary, and a bad file says why", async ({ page, control }) => {
   covers("analytics.sessions");
   await open(page, control.origin, control.launchUrl(), "sessions");
+  await expandSessionTools(page);
   const check = (outcome: string, coverageId: string) => ({ category: "selection", expected: "audit", observed: "design", coverageId, outcome, direction: "required" });
   const report = { schemaVersion: 1, trials: [{ caseId: "case-1", checks: [check("pass", "audit/a"), check("fail", "audit/b"), check("inconclusive", "design/c"), { ...check("pass", "x"), category: "other" }] }] };
   await page.locator("#eval-file").setInputFiles({ name: "results.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(report)) });
@@ -874,6 +885,7 @@ test("the loading, error and empty states say what is happening", async ({ page,
   await page.locator('.tabs a[data-nav="analytics/sessions"]').click();
   await expect(page.locator("#sessions-empty")).toBeVisible();
   await expect(page.locator("#session-controls")).toBeHidden();
+  await expandSessionTools(page);
   await expect(page.locator("#actions-empty")).toBeVisible();
   await expect(page.locator("#heat-readout")).toHaveText("No timed turns in this period.");
   await expect(page.locator("#token-count")).toHaveText("Unavailable");
@@ -949,4 +961,61 @@ test("the two Skills summaries expand independently", async ({ page, control }) 
   await expect(page.locator("#version-counts .bar")).toHaveCount(3);
   await page.locator("#subagent-expand").click();
   await expect(agents).toHaveCount(3);
+});
+
+test("delegation navigation shows precise weekly adoption and separate historical runs", async ({ page, control }) => {
+  covers("analytics.delegations");
+  await page.route("**/api/overview?*", async route => {
+    const data = await (await route.fetch()).json();
+    const week = { at: Date.UTC(2026, 11, 21), partial: true, sessions: 1040, replySessions: 3,
+      attempts: 4, failures: 1, incomplete: 0, unlinked: 0, medianMs: 1000 };
+    const model = { delegate: "native", requested: null, observed: null, count: 1,
+      successes: 0, failures: 0, endedUnknown: 1, incomplete: 0, medianMs: null };
+    await route.fulfill({ json: { ...data, delegationWeeks: [week, { ...week, at: week.at - 604800000, partial: false }],
+      delegationModels: [model, { ...model, historical: true }] } });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, control.origin, control.launchUrl());
+  await expect(page.locator("#delegation-rate")).toBeHidden();
+  await page.getByRole("link", { name: "Delegation", exact: true }).click();
+  await expect(page.locator("#delegation-rate")).toHaveText("0.29%");
+  await expect(page.locator("#delegation-scale")).toContainText("1%", { timeout: 1500 });
+  await expect(page.locator("#delegation-count")).toContainText("3 of 1,040 Codex sessions");
+  await expect(page.locator("#delegation-count")).toContainText("partial", { timeout: 1500 });
+  await expect(page.locator("#delegation-chart")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator("#delegation-chart [role=listitem]").first()).toContainText("partial");
+  await expect(page.locator("#delegation-chart [role=listitem]")).toHaveCount(2);
+  await expect(page.locator("#delegation-chart")).toContainText("partial");
+  await expect(page.locator("#delegation-models")).toContainText("Unknown");
+  await expect(page.locator("#delegation-history")).toContainText("1 run");
+  await expect(page.locator("#skill-filter")).toBeHidden();
+  await page.getByText("Weekly run details", { exact: true }).click();
+  const region = page.getByRole("region", { name: "Weekly run details" });
+  await region.press("ArrowRight");
+  await expect.poll(() => region.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+  await page.goBack();
+  await expect(page.locator("#delegation-rate")).toBeHidden();
+});
+
+test("every Analytics tab fits on a phone without sideways scrolling", async ({ page, control }) => {
+  covers("nav.links");
+  await open(page, control.origin, control.launchUrl(), "sessions");
+  const tabs = page.getByRole("navigation", { name: "Analytics pages" });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(tabs.getByRole("link", { name: "Task review" })).toBeInViewport({ ratio: 1 });
+    expect(await tabs.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  }
+});
+
+test("tablet session values line up with their headings", async ({ page, control }) => {
+  covers("analytics.sessions");
+  await page.setViewportSize({ width: 768, height: 900 });
+  await open(page, control.origin, control.launchUrl(), "sessions");
+  const header = page.locator("#session-panel .shd");
+  const first = page.locator("#sessions .srow").first();
+  await expect(first).toBeVisible();
+  const positions = (row: Locator) => row.locator("span").evaluateAll(cells =>
+    cells.map(cell => Math.round(cell.getBoundingClientRect().left)));
+  expect(await positions(first)).toEqual((await positions(header)).slice(0, 6));
 });

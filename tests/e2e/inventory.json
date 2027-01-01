@@ -209,6 +209,16 @@
       ]
     },
     {
+      "id": "analytics.delegations",
+      "area": "analytics",
+      "behaviour": "Delegation shows weekly Pi adoption and separates tracked models from historical native runs. Keyboard users can expand and scroll weekly details.",
+      "elements": [
+        "dashboard.html:a[data-nav=analytics/delegation]",
+        "dashboard.html:div#delegation-chart",
+        "dashboard.html:div.heat-wrap"
+      ]
+    },
+    {
       "id": "analytics.skills",
       "area": "analytics",
       "behaviour": "The skills table, references sort buttons and chart points select a skill or range.",
@@ -241,6 +251,7 @@
         "dashboard.html:input#eval-file",
         "dashboard.html:select#action-kind",
         "dashboard.html:select#work-filter",
+        "dashboard.html:summary",
         "heatmap.js:restore:button#1"
       ]
     },

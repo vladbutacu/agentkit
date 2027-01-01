@@ -119,7 +119,7 @@
 
       <section data-control-page="analytics" hidden>
         <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1><button class="btn quiet sm refresh" type="button" id="refresh"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button></div>
-        <nav class="tabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=references" data-control-nav data-nav="analytics/references">References</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a><a href="?view=analytics&amp;tab=review" data-control-nav data-nav="analytics/review">Task review</a></nav>
+        <nav class="tabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=delegation" data-control-nav data-nav="analytics/delegation">Delegation</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=references" data-control-nav data-nav="analytics/references">References</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a><a href="?view=analytics&amp;tab=review" data-control-nav data-nav="analytics/review">Task review</a></nav>
         <form class="filters" id="filters" aria-label="Analytics filters">
           <label class="fl"><span class="t-detail">Client</span><select class="sel" id="host"><option value="">All clients</option></select></label>
           <label class="fl"><span class="t-detail">Skill</span><select class="sel" id="skill-filter"><option value="">All skills</option><option>audit</option><option>capabilities</option><option>design</option><option>engineering</option><option>frontend</option><option>inquiry</option><option>game-development</option><option>repo-ops</option><option>vault</option><option>writing</option></select></label>
@@ -151,6 +151,24 @@
               <section class="blk" aria-labelledby="trend-title"><h2 class="t-sec" id="trend-title">Skill invocations per day</h2><div class="chart" id="chart"></div>
                 <div class="vh" id="chart-details"><table><caption>Skill activity by period, UTC</caption><thead><tr><th scope="col">Period start (UTC)</th><th scope="col">Invocations</th><th scope="col">File reads</th><th scope="col">Session coverage</th><th scope="col">Turn coverage</th></tr></thead><tbody id="chart-table"></tbody></table></div></section>
             </div>
+          </div>
+
+          <div data-analytics-tab="delegation" hidden>
+            <section id="delegation-adoption" class="blk delegation-adoption" aria-labelledby="delegation-title">
+              <div class="delegation-heading"><h2 class="t-sec" id="delegation-title">Pi adoption</h2><strong id="delegation-rate" class="t-num"></strong></div>
+              <p class="t-detail" id="delegation-count"></p>
+              <div class="delegation-scale" id="delegation-scale" aria-hidden="true" hidden><span>0%</span><span id="delegation-limit"></span></div>
+              <div id="delegation-chart" class="delegation-chart" role="list" aria-label="Weekly Pi adoption" tabindex="0"></div>
+              <details id="delegation-details" class="delegation-details"><summary>Weekly run details</summary>
+                <div class="heat-wrap" role="region" aria-label="Weekly run details" tabindex="0"><table class="evtable delegation-table" aria-label="Weekly run details"><thead><tr><th scope="col">Week of (UTC)</th><th scope="col">Attempts</th><th scope="col">Failures</th><th scope="col">Incomplete</th><th scope="col">Unlinked</th><th scope="col">Median duration</th></tr></thead><tbody id="delegation-weeks"></tbody></table></div>
+              </details>
+            </section>
+            <section class="blk" aria-labelledby="delegation-models-title"><h2 class="t-sec" id="delegation-models-title">Delegation models</h2>
+              <div class="heat-wrap" role="region" aria-label="Model usage table" tabindex="0"><table class="evtable delegation-table" aria-labelledby="delegation-models-title"><thead><tr><th scope="col">Delegate</th><th scope="col">Requested model</th><th scope="col">Observed model</th><th scope="col">Runs</th><th scope="col">Outcomes</th><th scope="col">Median duration</th></tr></thead><tbody id="delegation-models"></tbody></table></div>
+            </section>
+            <section class="blk" id="delegation-history-section" aria-labelledby="delegation-history-title"><h2 class="t-sec" id="delegation-history-title">Historical native runs</h2>
+              <p class="t-detail" id="delegation-history"></p>
+            </section>
           </div>
 
           <div data-analytics-tab="skills" hidden>
@@ -221,33 +239,8 @@
               <div id="turn-summaries"></div>
             </section>
           </div>
-          <div data-analytics-tab="sessions" hidden>
-            <div class="two">
-              <section class="blk" id="session-panel" tabindex="-1" aria-labelledby="sessions-title"><h2 class="t-sec" id="sessions-title">Sessions</h2>
-                <div class="acts"><label class="sr" for="work-filter">Session evidence</label><select class="sel" id="work-filter"><option value="">All sessions</option><option value="no-call">All work without a skill call</option><option value="reads-only">Skill file read only</option><option value="no-evidence">No skill evidence</option></select><span class="chip" id="session-chip" hidden><span id="session-filter"></span><button type="button" id="clear-cell" aria-label="Clear time filter"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></span></div>
-                <div class="shd" aria-hidden="true"><span>Session</span><span>Client</span><span>Last active</span><span>Turns</span><span>Median</span><span></span></div>
-                <div id="sessions"></div>
-                <p class="t-detail" id="sessions-empty">No sessions in this view.</p>
-                <div class="pager" id="session-controls" hidden><button class="btn sm" type="button" id="session-previous">Newer</button><span class="t-detail" id="session-page" aria-live="polite"></span><button class="btn sm" type="button" id="session-next">Older</button></div></section>
-              <div class="stack">
-                <section class="blk" id="diagnostics" aria-labelledby="work-title"><h2 class="t-sec" id="work-title">Work without a skill call</h2>
-                  <div><div class="lrow dg"><span>Sessions with a file read but no skill call</span><a href="#session-panel" id="open-reads" class="nw">Review <span id="reads-only"></span></a></div>
-                  <div class="lrow dg"><span>Sessions with no skill evidence</span><a href="#session-panel" id="open-neither" class="nw">Review <span id="no-evidence"></span></a></div>
-                  <div class="lrow dg"><span id="review-summary">No sessions reviewed yet.</span></div>
-                  <ul id="expected-skills" class="t-detail"></ul>
-                  <div class="lrow dg"><span>Routing evaluations</span><label class="btn sm"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-external"/></svg>Open results.json<input type="file" class="sr" id="eval-file" accept=".json,application/json"></label></div></div>
-                  <p class="t-detail" id="eval-status" role="status"></p>
-                  <table class="evtable" id="eval-summary" hidden><caption class="sr">Imported routing checks by skill</caption><thead><tr><th scope="col">Skill</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-skills"></tbody></table>
-                  <table class="evtable" id="eval-reference-summary" hidden><caption>Checks by reference and case</caption><thead><tr><th scope="col">Reference</th><th scope="col">Case</th><th scope="col">Direction</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-reference-rows"></tbody></table>
-                  <div id="eval-results"></div></section>
-                <section class="blk" id="usage-panel" aria-labelledby="actions-title"><h2 class="t-sec" id="actions-title">Activity breakdown</h2>
-                  <div class="acts"><label class="sr" for="action-kind">Activity type</label><select class="sel" id="action-kind"><option value="">All activity</option><option value="skill">Skill uses</option><option value="manual">Manual skill uses</option><option value="agent">Agent-selected skill uses</option><option value="skill-access">Skill reads</option><option value="command">Commands</option><option value="subagent">Subagents</option></select><span class="t-detail"><b id="command-count"></b> commands</span></div>
-                  <div id="actions" class="bars"></div><p class="t-detail" id="actions-empty">No Agentkit activity in this view.</p></section>
-              </div>
-            </div>
-            <div class="refs">
-              <section class="blk" aria-labelledby="heat-title"><h2 class="t-sec" id="heat-title">Turn recording</h2><div id="heat-chart"></div><p class="t-detail" id="heat-readout" aria-live="polite"></p></section>
-              <section class="blk" aria-labelledby="metrics-title"><h2 class="t-sec" id="metrics-title">Session metrics</h2>
+          <div data-analytics-tab="sessions" class="session-layout" hidden>
+              <section class="blk session-metrics" aria-labelledby="metrics-title"><h2 class="t-sec" id="metrics-title">Session metrics</h2>
                 <dl class="metrics">
                   <div><dt class="t-detail">Turn endings</dt><dd class="t-item ell" id="turn-count"></dd></div>
                   <div><dt class="t-detail">Median turn</dt><dd class="t-item ell" id="turn-median"></dd><dd class="t-detail" id="timing-coverage"></dd></div>
@@ -256,20 +249,33 @@
                   <div><dt class="t-detail">Failures</dt><dd class="t-item ell" id="failure-count"></dd></div>
                   <div><dt class="t-detail">Reported tokens</dt><dd class="t-item ell" id="token-count"></dd><dd class="t-detail" id="token-coverage"></dd></div>
                 </dl></section>
-              <section class="blk" aria-labelledby="coverage-title"><h2 class="t-sec" id="coverage-title">What each host reports</h2>
-                <dl class="cov">
-                  <div><dt class="t-item">Claude Code</dt><dd class="t-detail">Direct skill invocations, slash commands, tool and subagent events.</dd></div>
-                  <div><dt class="t-item">Codex</dt><dd class="t-detail">Explicit selections, router activations and skill file reads.</dd></div>
-                  <div><dt class="t-item">Cursor</dt><dd class="t-detail">Some explicit selections and skill file reads. Automatic picks are not reported. Tool durations, failures and subagent events depend on the host.</dd></div>
-                  <div><dt class="t-item">Kiro</dt><dd class="t-detail">Sessions, turns, tool calls and subagent events, plus skill file reads.</dd></div>
-                  <div><dt class="t-item">Kiro Crew</dt><dd class="t-detail">Dashboard chat start and latest user activity from local session headers, when available.</dd></div>
-                  <div><dt class="t-item">Pi</dt><dd class="t-detail">Local session starts, plus turns, tool events and skill file reads from the extension.</dd></div>
-                  <div><dt class="t-item">OpenCode</dt><dd class="t-detail">Sessions, turns, tool events and its own skill activations, plus skill file reads.</dd></div>
-                  <div><dt class="t-item">Kilo</dt><dd class="t-detail">Sessions, turns, tool events and its own skill activations, plus skill file reads.</dd></div>
-                  <div><dt class="t-item">Mistral Vibe</dt><dd class="t-detail">Sessions, turns and tool events from its hooks, plus skill file reads.</dd></div>
-                  <div><dt class="t-item">Freehand</dt><dd class="t-detail">Sessions, shell calls and turns from its hooks, plus skill file reads. Print mode reports no turn end.</dd></div>
-                </dl></section>
-            </div>
+              <section class="blk session-list" id="session-panel" tabindex="-1" aria-labelledby="sessions-title"><h2 class="t-sec" id="sessions-title">Sessions</h2>
+                <div class="acts"><label class="sr" for="work-filter">Session evidence</label><select class="sel" id="work-filter"><option value="">All sessions</option><option value="no-call">All work without a skill call</option><option value="reads-only">Skill file read only</option><option value="no-evidence">No skill evidence</option></select><span class="chip" id="session-chip" hidden><span id="session-filter"></span><button type="button" id="clear-cell" aria-label="Clear time filter"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></span></div>
+                <div class="shd" aria-hidden="true"><span>Session</span><span>Client</span><span>Last active</span><span>Turns</span><span>Actions</span><span>Median turn</span><span></span></div>
+                <div id="sessions"></div>
+                <p class="t-detail" id="sessions-empty">No sessions in this view.</p>
+                <div class="pager" id="session-controls" hidden><button class="btn sm" type="button" id="session-previous">Newer</button><span class="t-detail" id="session-page" aria-live="polite"></span><button class="btn sm" type="button" id="session-next">Older</button></div></section>
+            <section class="blk session-review" id="diagnostics" aria-labelledby="work-title"><h2 class="t-sec" id="work-title">Session review</h2>
+                  <div><div class="lrow dg"><span>Sessions with a file read but no skill call</span><a href="#session-panel" id="open-reads" class="nw">Review <span id="reads-only"></span></a></div>
+                  <div class="lrow dg"><span>Sessions with no skill evidence</span><a href="#session-panel" id="open-neither" class="nw">Review <span id="no-evidence"></span></a></div>
+                  <div class="lrow dg"><span id="review-summary">No sessions reviewed yet.</span></div>
+                  <ul id="expected-skills" class="t-detail"></ul>
+                </section>
+            <details class="session-tools">
+              <summary>Activity, turn recording and routing evaluations</summary>
+              <div class="session-tool-grid">
+                <section class="blk" id="usage-panel" aria-labelledby="actions-title"><h2 class="t-sec" id="actions-title">Activity breakdown</h2>
+                  <div class="acts"><label class="sr" for="action-kind">Activity type</label><select class="sel" id="action-kind"><option value="">All activity</option><option value="skill">Skill uses</option><option value="manual">Manual skill uses</option><option value="agent">Agent-selected skill uses</option><option value="skill-access">Skill reads</option><option value="command">Commands</option><option value="subagent">Subagents</option></select><span class="t-detail"><b id="command-count"></b> commands</span></div>
+                  <div id="actions" class="bars"></div><p class="t-detail" id="actions-empty">No Agentkit activity in this view.</p></section>
+              <section class="blk" aria-labelledby="heat-title"><h2 class="t-sec" id="heat-title">Turn recording</h2><div id="heat-chart"></div><p class="t-detail" id="heat-readout" aria-live="polite"></p></section>
+            <section class="blk" aria-labelledby="evaluation-title"><h2 class="t-sec" id="evaluation-title">Routing evaluations</h2>
+                  <div class="lrow dg"><span>Results file</span><label class="btn sm"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-external"/></svg>Open results.json<input type="file" class="sr" id="eval-file" accept=".json,application/json"></label></div>
+                  <p class="t-detail" id="eval-status" role="status"></p>
+                  <table class="evtable" id="eval-summary" hidden><caption class="sr">Imported routing checks by skill</caption><thead><tr><th scope="col">Skill</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-skills"></tbody></table>
+                  <table class="evtable" id="eval-reference-summary" hidden><caption>Checks by reference and case</caption><thead><tr><th scope="col">Reference</th><th scope="col">Case</th><th scope="col">Direction</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-reference-rows"></tbody></table>
+                  <div id="eval-results"></div></section>
+              </div>
+            </details>
           </div>
         </div>
       </section>
