@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0](https://github.com/vladbutacu/agentkit/compare/v1.6.0...v1.7.0) (2027-01-01)
+
+
+### Features
+
+* measure required reference coverage in Agentkit Analytics ([#173](https://github.com/vladbutacu/agentkit/issues/173)) ([84264d7](https://github.com/vladbutacu/agentkit/commit/84264d7cd585f448c7b26327ce9bb0cec0f757a2))
+* require React Bits demo review for matching frontend effects ([#171](https://github.com/vladbutacu/agentkit/issues/171)) ([58e4ac9](https://github.com/vladbutacu/agentkit/commit/58e4ac94380c647194f09cbf2dd12520f920df02))
+* track Pi adoption and subagent models in Analytics and streamline Sessions ([#176](https://github.com/vladbutacu/agentkit/issues/176)) ([17716a2](https://github.com/vladbutacu/agentkit/commit/17716a2630ea777d8554bd0ae3c71d7625aef3a0))
+
+
+### Bug Fixes
+
+* choose regression tests by the failure they expose ([#175](https://github.com/vladbutacu/agentkit/issues/175)) ([d5b4b3e](https://github.com/vladbutacu/agentkit/commit/d5b4b3ebec2030ca8d545e32b07b1e826fd1fc6d))
+
 ## [1.6.0](https://github.com/vladbutacu/agentkit/compare/v1.5.0...v1.6.0) (2026-12-30)
 
 
