@@ -15,6 +15,8 @@ Choose checks by impact. Combine applicable rows and honor explicit repository a
 
 Establish a baseline where needed to distinguish regressions. Install dependencies only when required checks need missing or stale dependencies. Start with the narrowest informative check. Reject checks that cannot detect the claimed failure. Run any required local gate on the integrated result before claiming completion.
 
+Before claiming a speedup, time the same workload before and after under comparable conditions. Break out time spent on expensive setup and repeated checks. Distinguish time to focused feedback from time to complete the full gate.
+
 Record the command, inputs, output and exit status. Count a check once, including when a gate already ran it. Reuse evidence only after confirming the same relevant files (including staged, unstaged and untracked content), dependencies, toolchain, environment, arguments and gate scope. Rerun affected checks when any input changes or cannot be verified.
 
 For a repeatable comparison across handoffs, run `node "<Agentkit package>/hooks/runtime/workspace.mjs" evidence record "<nonsecret command, exit, toolchain and environment>" <files...>` from the checkout root. Save the digest with the result. Repeat with the digest in place of `record`. It checks only the supplied inputs, files and index entries. It cannot prove a command ran.
@@ -44,4 +46,4 @@ Codex reviewer role instructions do not enforce a read-only filesystem boundary.
 
 ## Report
 
-Say what you ran and what it showed. Name anything you skipped or could not check.
+Say what you ran, what passed or failed and whether the result covers a focused check or the full gate. Name anything you skipped or could not check.
