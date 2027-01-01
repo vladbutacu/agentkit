@@ -6,7 +6,7 @@ import { icon, status } from "./control-icons.js";
 import { closeSheet, openSheet, sheetPane } from "./control-sheet.js";
 
 const screens = ["overview", "analytics", "settings", "setup"];
-const analyticsTabs = ["overview", "skills", "references", "sessions", "review"];
+const analyticsTabs = ["overview", "delegation", "skills", "references", "sessions", "review"];
 const activeStatus = { current: ["Up to date", "ok"], missing: ["Missing", "bad"], drifted: ["Drifted", "warn"], disabled: ["Disabled", "none"], unmanaged: ["Unmanaged", "none"], unknown: ["Unknown", "none"] };
 
 const node = (tag, text, className) => {
@@ -486,6 +486,8 @@ export function startControlUi(token, defaultView, browserAccess = true) {
       ? analyticsTabs.includes(params.get("tab")) ? params.get("tab") : "overview" : "";
     currentTab = section;
     const review = currentView === "analytics" && section === "review";
+    const skillFilter = document.getElementById("skill-filter")?.closest("label");
+    if (skillFilter) skillFilter.hidden = currentView === "analytics" && section === "delegation";
     for (const id of ["filters","refresh","notice"]) {
       const control = document.getElementById(id);
       if (control) control.hidden = review;

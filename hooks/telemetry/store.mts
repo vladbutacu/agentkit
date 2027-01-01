@@ -170,7 +170,7 @@ function connectStore(path: string, timeout: number): DatabaseSync {
   }
 }
 
-function openExistingStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "agentkit", "telemetry")):
+export function openExistingStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "agentkit", "telemetry")):
   DatabaseSync | undefined {
   if (!lstatIfPresent(directory)) return undefined;
   requirePrivateState(directory, true);
@@ -205,6 +205,9 @@ function retentionDays(db: DatabaseSync): number | null {
 function prune(db: DatabaseSync): void {
   if (retentionDays(db) === null) return;
   db.prepare(`DELETE FROM events WHERE at < max(0, ? - (SELECT retention_days FROM settings WHERE id = 1) * ${day})`).run(Date.now());
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'delegations'").get()) {
+    db.prepare(`DELETE FROM delegations WHERE at < max(0, ? - (SELECT retention_days FROM settings WHERE id = 1) * ${day})`).run(Date.now());
+  }
 }
 
 export function writeEvents(events: readonly TelemetryEvent[], stateDirectory?: string): void {
@@ -422,7 +425,11 @@ export function readClients(stateDirectory?: string): Host[] {
   if (!db) return [];
   const retention = retentionDays(db);
   const cutoff = retention === null ? 0 : Math.max(0, Date.now() - retention * day);
-  return db.prepare("SELECT DISTINCT host FROM events WHERE at >= ? ORDER BY host").all(cutoff)
+  const sources = ["SELECT DISTINCT host FROM events WHERE at >= ?"];
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='delegations'").get()) {
+    sources.push("SELECT DISTINCT host FROM delegations WHERE at >= ?");
+  }
+  return db.prepare(sources.join(" UNION ") + " ORDER BY host").all(...sources.map(() => cutoff))
     .map(row => row.host).filter(isTelemetryHost);
 }
 

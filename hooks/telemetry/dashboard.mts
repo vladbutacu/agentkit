@@ -13,6 +13,7 @@ import { dashboardInstallationStateDirectory, dashboardServiceDirectory, request
 import { nativeSessionReader, sessionEvents, type SessionRoots } from "./native-sessions.mts";
 import { sessionRoots, readInstallationInventory } from "./inventory.mts";
 import { readCodexHookTrust, type CodexHookTrust } from "./codex-hooks.mts";
+import { readDelegations, weeklyDelegations, recordedCodexWeeks, firstPiDelegation, delegationModels, withHistoricalNative } from "./delegation.mts";
 import { readClients, readReviews, saveReview, readRetention, setRetention, iterateEvents } from "./store.mts";
 import { CoverageActivity, isRecordedRead } from "./coverage.mts";
 import { turnReviewRoute } from "./turn-review-routes.mts";
@@ -471,7 +472,16 @@ export async function startDashboard({ sessionRoots: roots, stateDirectory, inst
         const overview = summarize(sessionEvents(native, { host: selectedHost, since, until, turnDurationsOnly: true }, stateDirectory), filter, readReviews(stateDirectory), catalog,
           scopes => iterateEvents({ turns: scopes, until: since }, stateDirectory));
         if (!overview) return json(response, 400, { error: "Choose a valid chart bucket and duration band." });
-        return json<OverviewResponse>(response, 200, { ...overview, partialHistory: partial, availableClients: [...new Set([...readClients(stateDirectory), ...native.map(event => event.host)])].sort() });
+        const hosts = selectedHost === "codex" ? ["codex", "pi"] as const : selectedHost ? [selectedHost] : undefined;
+        const runs = readDelegations({ since, until, hosts }, stateDirectory);
+        const showPi = !selectedHost || selectedHost === "pi" || selectedHost === "codex";
+        const firstPi = showPi ? firstPiDelegation(stateDirectory) : undefined;
+        const retention = firstPi === undefined ? null : readRetention(stateDirectory);
+        const start = retention === null ? since : Math.max(since ?? 0, Date.now() - retention * day);
+        const delegationWeeks = !showPi ? undefined : firstPi === undefined ? [] :
+          weeklyDelegations(runs, recordedCodexWeeks({ since, until }, stateDirectory), firstPi, { since: start, until });
+        const models = delegationModels(withHistoricalNative(runs, { since, until, host: selectedHost }, stateDirectory));
+        return json<OverviewResponse>(response, 200, { ...overview, delegationWeeks, delegationModels: models, partialHistory: partial, availableClients: [...new Set([...readClients(stateDirectory), ...native.map(event => event.host)])].sort() });
       }
 
       const session = location.searchParams.get("session");

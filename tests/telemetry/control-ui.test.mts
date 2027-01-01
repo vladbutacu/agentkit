@@ -41,9 +41,9 @@ test("Control screens: one navigation rail and one tab row per page", () => {
   for (const id of ["filters", "chart", "skill-rows", "reference-rows", "heat-chart", "sessions", "eval-file"]) {
     assert.match(telemetry, new RegExp(`id="${id}"`));
   }
-  // The reference sections stay visible side by side below the session lists.
-  const refs = telemetry.slice(telemetry.indexOf('<div class="refs">'));
-  for (const title of ["Turn recording", "Session metrics", "What each host reports"]) assert.match(refs, new RegExp(`>${title}<`));
+  const sessions = telemetry.slice(telemetry.indexOf('data-analytics-tab="sessions"'));
+  for (const title of ["Turn recording", "Session metrics", "Session review", "Routing evaluations"]) assert.match(sessions, new RegExp(`>${title}<`));
+  assert.doesNotMatch(sessions, /What each host reports/);
 });
 
 test("sections have no introductions and rows have no helper lines", () => {
@@ -76,12 +76,16 @@ test("the satin background has a value with the System theme in light and dark",
   assert.match(css, /body\{background:\s*radial-gradient/);
 });
 
-test("the shipped UI has no collapsible sections", () => {
+test("only analytics supporting details use disclosures", () => {
   for (const file of shippedUi) {
     const source = read(`hooks/telemetry/${file}`);
-    assert.doesNotMatch(source, /<details|<summary|createElement\("details"\)|createElement\("summary"\)|HTMLDetailsElement/, file);
+    const checked = file === "dashboard.html"
+      ? source.replace(/<details class="session-tools">[\s\S]*?<\/details>/, "")
+        .replace(/<details id="delegation-details" class="delegation-details">[\s\S]*?<\/details>/, "")
+      : source;
+    assert.doesNotMatch(checked, /<details|<summary|createElement\("details"\)|createElement\("summary"\)|HTMLDetailsElement/, file);
   }
-  assert.doesNotMatch(css, /\bdetails\b|\bsummary\b/);
+  assert.match(page, /<details class="session-tools">\s*<summary>/);
 });
 
 test("Custom dates is a popover anchored under the time range control", () => {
@@ -104,11 +108,10 @@ test("chart data is also a visually hidden table for screen readers", () => {
   assert.match(css, /\.vh\{position:absolute!important;width:1px;height:1px;[^}]*clip-path:inset\(50%\)/);
 });
 
-test("every telemetry host has a name, a chart colour, a report line and a logo", async () => {
+test("every telemetry host has a name, a chart colour and a logo", async () => {
   const { toolLabel, toolMark } = await import("../../hooks/telemetry/inventory-view.js");
   const client = read("hooks/telemetry/dashboard-client.js");
   const insights = read("hooks/telemetry/skill-insights.js");
-  const coverage = page.slice(page.indexOf('id="coverage-title"'), page.indexOf("</dl>", page.indexOf('id="coverage-title"')));
   const images: string[] = [];
   const fakeDocument = { createElement: () => ({ append(child: { src?: string }) { if (child.src) images.push(child.src); }, setAttribute() {}, className: "", classList: { remove() {} }, firstElementChild: null }) } as unknown as Document;
   for (const host of hosts) {
@@ -116,7 +119,6 @@ test("every telemetry host has a name, a chart colour, a report line and a logo"
     assert.notEqual(name, host, `${host} has a display name`);
     assert.match(client, new RegExp(`${host}: "`), `dashboard-client names ${host}`);
     assert.match(insights, new RegExp(`${host}: "`), `skill-insights names ${host}`);
-    assert.match(coverage, new RegExp(`<dt class="t-item">${toolLabel(host === "kiro" ? "kiro" : host)}</dt>`), `What each host reports covers ${host}`);
     assert.match(css, new RegExp(`\\.${host}\\{--c:var\\(--c\\d+\\)\\}`), `${host} has a chart colour`);
   }
   for (const tool of [...hosts, "kiro-cli", "kiro-ide", "freehand", "vibe", "crew"]) {

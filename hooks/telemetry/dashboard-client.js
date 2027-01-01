@@ -7,7 +7,7 @@ import { icon } from "./control-icons.js";
 import { closeSheet, openSheet, sheetPane, useSheetDocument } from "./control-sheet.js";
 import { startTurnReview } from "./turn-review-ui.js";
 import { startVaultControls } from "./dashboard-vault.js";
-import { skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
+import { formatPiRate, skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
 
 /** @typedef {import("./contracts.mjs").OverviewResponse} OverviewResponse */
 /** @typedef {import("./contracts.mjs").SessionSummary} SessionSummary */
@@ -216,6 +216,7 @@ function drawActions({ actions, reportsAgentSelections }) {
     const tip = `${formatDecimal.format(shownCount * 100 / total)}% of the ${plural(total, "observation")} in this view`;
     const label = element("span", name, "ell");
     label.title = `${name} · ${meta}`;
+    if (!filter.value) label.append(element("small", kinds[kind], "activity-kind"));
     const track = element("span", "", "trk");
     track.setAttribute("aria-hidden", "true");
     const fill = element("i");
@@ -243,9 +244,13 @@ function drawSessions(data) {
     const id = element("span", session.session.slice(0, 8), "ell mono");
     id.title = session.session;
     if (select("work-filter").value) id.title += ` · ${session.review ? reviewLabel(session.review) : session.reads ? "Skill file read" : "No skill evidence"}`;
-    row.append(id, element("span", hostNames[session.host], "t-detail ell"), element("span", when(session.last), "t-detail nw"),
-      element("span", formatNumber.format(session.turns), "mono nw"),
-      element("span", session.medianTurnMs == null ? "—" : formatDuration(session.medianTurnMs), "mono nw"), icon("chev-r", "sm", document));
+    const client = element("span", hostNames[session.host], "t-detail ell session-client");
+    const last = element("span", when(session.last), "t-detail nw session-last");
+    const turns = element("span", formatNumber.format(session.turns), "mono session-turns");
+    const activity = element("span", formatNumber.format(session.actions), "mono session-activity");
+    const median = element("span", session.medianTurnMs == null ? "—" : formatDuration(session.medianTurnMs), "mono nw session-median");
+    row.setAttribute("aria-description", `${plural(session.turns, "turn")}, ${plural(session.actions, "Agentkit action")}, median turn ${session.medianTurnMs == null ? "unavailable" : median.textContent}`);
+    row.append(id, client, last, turns, activity, median, icon("chev-r", "sm", document));
     row.addEventListener("click", () => {
       for (const other of byId("sessions").querySelectorAll("[aria-selected]")) other.removeAttribute("aria-selected");
       row.setAttribute("aria-selected", "true");
@@ -374,6 +379,99 @@ async function previousPeriod(signal) {
   catch { return undefined; }
 }
 
+/** @param {OverviewResponse} data */
+function renderDelegations(data) {
+  /** @param {string} id @param {(string | number)[][]} rows @param {number} columns @param {string} empty */
+  function fill(id, rows, columns, empty) {
+    const body = document.getElementById(id);
+    if (!body) return;
+    if (!rows.length) {
+      const row = element("tr");
+      const cell = element("td", empty);
+      cell.colSpan = columns;
+      row.append(cell);
+      body.replaceChildren(row);
+      return;
+    }
+    body.replaceChildren(...rows.map(values => {
+      const row = element("tr");
+      row.append(...values.map(value => element("td", String(value))));
+      return row;
+    }));
+  }
+  const adoption = document.getElementById("delegation-adoption");
+  if (adoption) adoption.hidden = data.delegationWeeks === undefined;
+  const weeks = data.delegationWeeks ?? [];
+  const scale = document.getElementById("delegation-scale");
+  if (scale) scale.hidden = !weeks.length;
+  const peak = weeks.reduce((max, week) => week.sessions ? Math.max(max, 100 * week.replySessions / week.sessions) : max, 0);
+  const limit = [1, 5, 10, 25, 50, 100].find(tick => tick >= peak) ?? 100;
+  const axis = document.getElementById("delegation-limit");
+  if (axis) axis.textContent = `${limit}%`;
+  const latest = weeks[0];
+  const sessions = latest?.sessions ?? 0;
+  const replies = latest?.replySessions ?? 0;
+  const rate = document.getElementById("delegation-rate");
+  const count = document.getElementById("delegation-count");
+  if (rate) rate.textContent = formatPiRate(replies, sessions);
+  if (count) count.textContent = latest && sessions ? `${replies.toLocaleString()} of ${sessions.toLocaleString()} Codex sessions received a Pi reply · week of ${new Date(latest.at).toISOString().slice(0, 10)}${latest.partial ? " (partial)" : ""}` :
+    latest ? "No recorded Codex sessions in the latest tracked week." : "No tracked weeks in this range.";
+  const chart = document.getElementById("delegation-chart");
+  if (chart) {
+    const rows = weeks.map(week => {
+      const row = element("div");
+      row.className = "delegation-week";
+      row.setAttribute("role", "listitem");
+      const date = new Date(week.at).toISOString().slice(0, 10);
+      const label = element("span", week.partial ? date + " · partial" : date);
+      const track = element("span");
+      track.className = "delegation-track";
+      track.setAttribute("aria-hidden", "true");
+      const bar = element("span");
+      bar.className = "delegation-bar";
+      bar.style.width = `${week.sessions ? 100 * week.replySessions / week.sessions * 100 / limit : 0}%`;
+      track.append(bar);
+      const value = element("span", week.sessions ? `${formatPiRate(week.replySessions, week.sessions)} · ${formatNumber.format(week.replySessions)}/${formatNumber.format(week.sessions)}` : "No sessions");
+      value.className = "delegation-value";
+      row.append(label, track, value);
+      return row;
+    });
+    chart.hidden = !rows.length;
+    chart.replaceChildren(...rows);
+  }
+  const details = document.getElementById("delegation-details");
+  if (details) details.hidden = !weeks.length;
+  fill("delegation-weeks", weeks.map(week => [
+    new Date(week.at).toISOString().slice(0, 10) + (week.partial ? " (partial)" : ""),
+    week.attempts, week.failures, week.incomplete, week.unlinked,
+    week.medianMs === null ? "Unavailable" : formatDuration(week.medianMs)
+  ]), 6, "No Pi activity recorded in this range.");
+  const models = data.delegationModels ?? [];
+  /** @param {Pick<typeof models[number], "successes" | "failures" | "endedUnknown" | "incomplete">} model */
+  function outcomes(model) {
+    return [[model.successes, "succeeded"], [model.failures, "failed"],
+      [model.endedUnknown, "outcome unknown"], [model.incomplete, "incomplete"]]
+      .filter(([count]) => count).map(([count, label]) => `${formatNumber.format(Number(count))} ${label}`).join(", ");
+  }
+  /** @param {typeof models[number]} model */
+  function modelRow(model) {
+    return [model.delegate === "pi" ? "Pi" : "Native", model.requested ?? "Unknown", model.observed ?? "Unknown",
+      formatNumber.format(model.count), outcomes(model), model.medianMs === null ? "Unknown" : formatDuration(model.medianMs)];
+  }
+  fill("delegation-models", models.filter(model => !model.historical).map(modelRow), 6, "No tracked delegations in this range.");
+  const historical = models.filter(model => model.historical);
+  const historyBody = document.getElementById("delegation-history");
+  const historySection = document.getElementById("delegation-history-section");
+  if (historySection) historySection.hidden = !historical.length;
+  if (historyBody) {
+    const totals = historical.reduce((sum, row) => ({
+      count: sum.count + row.count, successes: sum.successes + row.successes, failures: sum.failures + row.failures,
+      endedUnknown: sum.endedUnknown + row.endedUnknown, incomplete: sum.incomplete + row.incomplete
+    }), { count: 0, successes: 0, failures: 0, endedUnknown: 0, incomplete: 0 });
+    historyBody.textContent = `${plural(totals.count, "run")} · ${outcomes(totals)}`;
+  }
+}
+
 async function refresh(requestedPage = page) {
   if (!active || document.getElementById("filters")?.hidden) return;
   overviewRequest?.abort();
@@ -402,6 +500,7 @@ async function refresh(requestedPage = page) {
     overview = data;
     updateClientOptions(data.availableClients);
     write("session-count", formatNumber.format(Object.values(data.sessionHosts).reduce((sum, count) => sum + count, 0)));
+    renderDelegations(data);
     write("skill-count", formatNumber.format(data.counts.skills));
     drawSkillInsights(document, data, chooseSkill);
     if (inventoryFilters !== referenceFilters) {

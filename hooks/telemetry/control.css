@@ -196,14 +196,10 @@ main{min-width:0}
 .heat i[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
 .lrow{display:grid;gap:var(--s3);align-items:center;padding:var(--s3) 0}
 .lrow+.lrow{border-top:1px solid var(--rule)}
-.srow{grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) 3rem 4rem 16px;color:inherit;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--rule);border-radius:0;cursor:pointer;padding:var(--s3) var(--s2);margin:0 calc(var(--s2) * -1);width:calc(100% + var(--s4))}
+.srow{color:inherit;text-align:left;background:none;border:0;border-top:1px solid var(--rule);cursor:pointer}
 .srow:hover{background:var(--sunk)}.srow[aria-selected=true]{background:var(--sunk);box-shadow:inset 3px 0 0 var(--accent-bg)}
-.srow>:nth-child(4),.srow>:nth-child(5){text-align:right}
-.shd{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) 3rem 4rem 16px;gap:var(--s3);color:var(--faint);font-size:13px;padding:0 0 var(--s2)}
-.shd>:nth-child(4),.shd>:nth-child(5){text-align:right}
 .dg{grid-template-columns:minmax(0,1fr) auto}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:var(--s4) var(--s5)}.metrics>div{min-width:0}
-.cov{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:var(--s4) var(--s5)}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin-top:var(--s3)}
 .chip{display:inline-flex;align-items:center;gap:var(--s2);min-height:28px;padding:0 var(--s2) 0 var(--s3);border-radius:14px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--rule);font-size:13px}
 .chip button{display:inline-grid;place-items:center;width:22px;height:22px;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:50%;padding:0}
@@ -277,11 +273,6 @@ dialog.dlg::backdrop{background:var(--backdrop)}
   .scrim{display:none!important}
   .cols{columns:1}
   .wrap{padding-top:var(--s5)}
-  .srow,.shd{grid-template-columns:minmax(0,1fr) auto 16px}
-  .shd{display:none}
-  .srow>:nth-child(2){grid-column:1;grid-row:2}.srow>:nth-child(3){grid-column:2;grid-row:1}.srow>:nth-child(4),.srow>:nth-child(5){display:none}
-  .srow>:nth-child(6){grid-column:3;grid-row:1/3}
-  .srow>:nth-child(1){grid-column:1;grid-row:1}
   .filters .fl{flex:1 1 100%}.filters .fl .sel{width:100%}.filters .seg{width:100%}.filters .seg button{flex:1;padding:0 var(--s2)}
   .bar{grid-template-columns:minmax(0,7rem) minmax(0,1fr) 3rem}
   .heat .hr{grid-template-columns:2.6rem repeat(24,minmax(0,1fr));gap:2px}.heat .hr>span:not(:first-child){font-size:0}
@@ -332,8 +323,6 @@ body{background:
 .prow{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);min-height:44px}
 .prow .lab{display:grid;gap:2px;min-width:0}
 .psec.danger>h3{color:var(--bad)}
-/* Analytics reference sections sit side by side on wide screens. */
-.refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:var(--s6) var(--s7);margin-top:var(--s7);align-items:start}
 /* Custom date popover: floats over the page, so nothing below it moves. */
 .filters,.flt{position:relative}
 .pop{position:absolute;z-index:30;right:0;top:calc(100% + 8px);padding:var(--s4);border-radius:var(--r-card);background:var(--raised);box-shadow:0 0 0 1px var(--rule),var(--shadow-dlg)}
@@ -395,6 +384,10 @@ body{background:
 .tabs a:hover{color:var(--ink)}
 .tabs a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--c4)}
 @media (max-width:560px){.tabs{font-size:13px;gap:var(--s3)}.tabs[aria-label="Analytics pages"]{justify-content:space-between}}
+@media (max-width:460px){
+  .tabs[aria-label="Analytics pages"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--s2)}
+  .tabs[aria-label="Analytics pages"] a{padding:var(--s3) 0;text-align:center}
+}
 /* Type hierarchy: page title, then section heading (serif, 22/600), then row label (sans, 14.5/400),
    then value or state (13, muted). Weight steps down with each level; spacing separates sections. */
 .t-item{font-size:14.5px;color:var(--ink)}

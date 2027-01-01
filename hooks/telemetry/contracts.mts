@@ -56,7 +56,20 @@ export type Coverage = CoverageCounts & {
 };
 export type ActivityBucket = { coverage?: { session: CoverageRatio; turn: CoverageRatio }; at: number; count: number; sessions: number; invokingSessions: number; calls: number; reads: number; hostSessions: Record<Host, number>; routeStarts: number; routed: number };
 
+export type DelegationWeek = {
+  at: number; partial: boolean; sessions: number; replySessions: number; attempts: number; failures: number;
+  incomplete: number; unlinked: number; medianMs: number | null;
+};
+export function formatPiRate(replies: number, sessions: number): string {
+  if (!sessions) return "Unavailable";
+  const percent = 100 * replies / sessions;
+  if (percent > 0 && percent < 0.01) return "<0.01%";
+  return `${Number(percent.toFixed(2))}%`;
+}
 export type OverviewResponse = {
+  delegationWeeks?: DelegationWeek[];
+  delegationModels?: { delegate: "pi" | "native"; requested: string | null; observed: string | null; count: number;
+    successes: number; failures: number; endedUnknown: number; incomplete: number; medianMs: number | null; historical?: true }[];
   partialHistory?: boolean;
   availableClients: Host[];
   sessionHosts: Record<Host, number>;
@@ -147,6 +160,17 @@ function validCoverageRows(value: unknown): boolean {
 
 export function isOverviewResponse(value: unknown): value is OverviewResponse {
   if (!object(value)) return false;
+  if (value.delegationModels !== undefined && (!Array.isArray(value.delegationModels) ||
+      !value.delegationModels.every(row => object(row) && (row.delegate === "pi" || row.delegate === "native") &&
+        (row.historical === undefined || row.historical === true && row.delegate === "native") &&
+        (row.requested === null || typeof row.requested === "string") &&
+        (row.observed === null || typeof row.observed === "string") &&
+        ["count", "successes", "failures", "endedUnknown", "incomplete"].every(key => safeInteger(row[key])) &&
+        (row.medianMs === null || number(row.medianMs) && row.medianMs >= 0)))) return false;
+  if (value.delegationWeeks !== undefined && (!Array.isArray(value.delegationWeeks) ||
+      !value.delegationWeeks.every(row => object(row) && isTelemetryTimestamp(row.at) && typeof row.partial === "boolean" &&
+        ["sessions", "replySessions", "attempts", "failures", "incomplete", "unlinked"].every(key => safeInteger(row[key])) &&
+        Number(row.replySessions) <= Number(row.sessions) && (row.medianMs === null || number(row.medianMs) && row.medianMs >= 0)))) return false;
   if (!object(value.coverage) || ![value.coverage.skills, value.coverage.roles, value.coverage.versions].every(validCoverageRows) || !validCoverage(value.coverage)) return false;
   const counts = value.counts;
   const performance = value.performance;

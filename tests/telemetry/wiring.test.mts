@@ -13,7 +13,7 @@ const expected = {
   claude: ["SessionStart", "SessionEnd", "UserPromptSubmit", "UserPromptExpansion", "Stop", "StopFailure",
     "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop"],
   codex: ["SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "Interrupt",
-    "PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"],
+    "PreToolUse", "PostToolUse", "PostModelRequest", "SubagentStart", "SubagentStop"],
   cursor: ["sessionStart", "sessionEnd", "beforeSubmitPrompt", "stop", "postToolUse",
     "postToolUseFailure", "subagentStart", "subagentStop"],
 } as const;

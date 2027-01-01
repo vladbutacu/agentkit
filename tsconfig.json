@@ -36,6 +36,8 @@
     "hooks/engineering/kiro-mode.mts",
     "hooks/kilo/server.mts",
     "hooks/pi/extension.mts",
+    "hooks/pi/delegate.mts",
+    "hooks/pi/delegate-observer.mts",
     "hooks/telemetry/record.mts",
     "hooks/telemetry/coverage.mts",
     "hooks/telemetry/dashboard.mts",

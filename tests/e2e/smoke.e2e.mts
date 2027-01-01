@@ -8,6 +8,7 @@ const pages = [
   { name: "settings general", query: "view=settings&section=general", heading: "Settings" },
   { name: "settings updates", query: "view=settings&section=updates", heading: "Settings" },
   { name: "analytics overview", query: "view=analytics&tab=overview", heading: "Analytics" },
+  { name: "analytics delegation", query: "view=analytics&tab=delegation", heading: "Analytics" },
   { name: "analytics skills", query: "view=analytics&tab=skills", heading: "Analytics" },
   { name: "analytics references", query: "view=analytics&tab=references", heading: "Analytics" },
   { name: "analytics sessions", query: "view=analytics&tab=sessions", heading: "Analytics" },
