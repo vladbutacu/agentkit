@@ -275,7 +275,7 @@ test("a Linux worker is started through systemd-run and other systems spawn a de
   dispatchControlMaintenance(missing, "remove", "darwin");
   await reported;
   console.error = log;
-  assert.deepEqual(messages, ["Could not start Agentkit Control maintenance."]);
+  assert.match(String(messages[0]), /Node.*ENOENT.*Restart Control/);
 });
 
 test("Linux maintenance repairs and removes only an owned service and restores a disabled startup", async (t) => {

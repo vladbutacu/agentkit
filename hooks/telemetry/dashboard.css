@@ -231,6 +231,7 @@
 #turn-review .turn-check{display:flex;align-items:center;gap:var(--s2)}
 #turn-review :is(#turn-groups,#turn-optionals,#turn-checks,#turn-read-judgments){display:grid;gap:var(--s2)}
 #turn-review :is(#turn-groups,#turn-checks) fieldset{min-width:0;border:1px solid var(--rule);border-radius:var(--r-ctl);padding:var(--s3)}
+#turn-review>.acts{align-items:flex-end}
 #turn-review .field{gap:var(--s1)}
 #turn-review :is(select,input){max-width:100%}
 #turn-review #turn-summaries{display:grid;gap:var(--s3);overflow-wrap:anywhere}

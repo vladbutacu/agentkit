@@ -262,8 +262,8 @@ function saveJob(context: Context, job: Job) {
   replaceJobFile(pending, path);
 }
 
-export function failQueuedVaultJob(context: Context, id: string): void {
-  if (readVaultJob(context, id)?.status === "queued") saveJob(context, { id, status: "failed", outcome: "interrupted" });
+export function failQueuedVaultJob(context: Context, id: string, message?: string): void {
+  if (readVaultJob(context, id)?.status === "queued") saveJob(context, { id, status: "failed", outcome: "interrupted", message });
 }
 
 export async function runVaultJob(context: Context, id: string, apply: (choice: ControlChoice) => Promise<Outcome> | Outcome) {

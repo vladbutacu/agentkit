@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readInstallationInventory } from "../../../hooks/telemetry/inventory.mts";
+import { controlLaunchError } from "../../../hooks/runtime/process.mts";
 import { isRecord } from "../../../hooks/runtime/value.mts";
 import { controlServiceAction } from "../control-service.mts";
 import { dispatchControlWorker } from "../control-worker-dispatch.mts";
@@ -137,10 +138,11 @@ export function acceptControlUpdatePlan(context: ControlReleaseContext, id: stri
   } finally { lock.release(); }
 }
 
-function failQueuedJob(context: ControlReleaseContext, id: string): void {
+function failQueuedJob(context: ControlReleaseContext, id: string, error?: NodeJS.ErrnoException): void {
   const job = readControlUpdateJob(context, id);
   if (job?.status === "queued") writeControlUpdateJob(context, {
-    ...job, status: "failed", updatedAt: Date.now(), message: "The Control update worker could not start.",
+    ...job, status: "failed", updatedAt: Date.now(),
+    message: error ? controlLaunchError(error) : "The Control update worker could not start.",
   });
 }
 
@@ -170,9 +172,9 @@ export function startControlUpdateJob(context: ControlReleaseContext, job: Contr
         ...(paths.kiroCliProfile ? { KIRO_HOME: paths.kiroCliProfile } : {}),
         ...(process.env.KIRO_AGENT_CONFIG_DIR ? { KIRO_AGENT_CONFIG_DIR: resolve(process.env.KIRO_AGENT_CONFIG_DIR) } : {}),
       });
-      dispatchControlWorker(paths, "update", [worker, context.repo, state, job.id], { id: job.id, onError: () => {
+      dispatchControlWorker(paths, "update", [worker, context.repo, state, job.id], { id: job.id, onError: (error) => {
         try {
-          failQueuedJob(context, job.id);
+          failQueuedJob(context, job.id, error);
           rmSync(directory, { force: true, recursive: true });
         } catch { /* The next status request can report a failed launch. */ }
       } });

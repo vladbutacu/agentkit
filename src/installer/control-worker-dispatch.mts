@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { controlServiceDefinition } from "./control-service.mts";
 import { controlTaskXml } from "./control-task-xml.mts";
 import { run } from "./installer-commands.mts";
+import { controlWorkerNode } from "../../hooks/runtime/process.mts";
 import type { InstallPaths } from "./paths.mts";
 import type { Command } from "./schedule.mts";
 
@@ -39,14 +40,14 @@ function dispatchWindows(paths: InstallPaths, kind: WorkerKind, args: string[], 
 }
 
 export function dispatchControlWorker(paths: InstallPaths, kind: WorkerKind, args: string[],
-  options: { platform?: NodeJS.Platform; command?: Command; id?: string; env?: string[]; onError?: () => void } = {}): void {
+  options: { platform?: NodeJS.Platform; command?: Command; id?: string; env?: string[]; onError?: (error: NodeJS.ErrnoException) => void } = {}): void {
   const { platform = process.platform, command = run, id = randomUUID(), env = [], onError = () => {} } = options;
   if (platform === "win32") return dispatchWindows(paths, kind, args, id, command);
   if (platform === "linux") {
-    command("systemd-run", ["--user", "--collect", "--quiet", ...env, "--", process.execPath, ...args]);
+    command("systemd-run", ["--user", "--collect", "--quiet", ...env, "--", controlWorkerNode(), ...args]);
     return;
   }
-  const child = spawn(process.execPath, args, { cwd: paths.state, detached: true, stdio: ["ignore", "ignore", "inherit"] });
+  const child = spawn(controlWorkerNode(), args, { cwd: paths.state, detached: true, stdio: ["ignore", "ignore", "inherit"] });
   child.once("error", onError);
   child.unref();
 }

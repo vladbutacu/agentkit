@@ -214,16 +214,38 @@ test("starting a job copies the worker and its environment into a private folder
   }
 });
 
-test("a worker that cannot be launched fails the queued job and cleans up", { skip: process.platform !== "darwin" }, async (t) => {
+test("Control launches the update worker after Homebrew replaces the running Node", { skip: process.platform !== "darwin" }, async (t) => {
+  const kit = prepared(t);
+  const { receipt } = fakeWorker(kit);
+  const job = queue(kit);
+  const prefix = realpathSync(kit.root);
+  const old = join(prefix, "Cellar/node/26.15.1_2/bin/node");
+  const replacement = join(prefix, "Cellar/node/26.15.1_3");
+  mkdirSync(join(replacement, "bin"), { recursive: true });
+  mkdirSync(join(prefix, "opt"));
+  symlinkSync(replacement, join(prefix, "opt/node"));
+  const original = process.execPath;
+  writeFileSync(join(replacement, "bin/node"), `#!/bin/sh\nexec "${original}" "$@"\n`, { mode: 0o755 });
+  process.execPath = old;
+  try { startControlUpdateJob(kit.context, job); }
+  finally { process.execPath = original; }
+  await until(() => existsSync(receipt) || readControlUpdateJob(kit.context, job.id)?.status === "failed", "the worker launch");
+  assert.ok(existsSync(receipt), "the replacement Node must run the worker");
+});
+
+test("a missing Node fails the queued job and cleans up without following another formula", { skip: process.platform !== "darwin" }, async (t) => {
   const kit = prepared(t);
   fakeWorker(kit);
   const job = queue(kit);
   const original = process.execPath;
-  Object.defineProperty(process, "execPath", { value: join(kit.root, "no-such-node"), configurable: true, writable: true });
-  t.after(() => { Object.defineProperty(process, "execPath", { value: original, configurable: true, writable: true }); });
+  const prefix = realpathSync(kit.root);
+  mkdirSync(join(prefix, "opt/node/bin"), { recursive: true });
+  symlinkSync(original, join(prefix, "opt/node/bin/node"));
+  process.execPath = join(prefix, "Cellar/node/removed/bin/node");
+  t.after(() => { process.execPath = original; });
   startControlUpdateJob(kit.context, job);
   await until(() => readControlUpdateJob(kit.context, job.id)?.status === "failed", "the launch failure");
-  assert.match(readControlUpdateJob(kit.context, job.id)?.message ?? "", /could not start/);
+  assert.match(readControlUpdateJob(kit.context, job.id)?.message ?? "", /Node.*ENOENT.*[Rr]estart Control/);
   await until(() => readdirSync(join(kit.context.state, "control-update-worker")).length === 0, "the worker folder to be removed");
 });
 
