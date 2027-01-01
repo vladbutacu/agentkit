@@ -154,7 +154,7 @@ function shellWords(segment: string, literals: Map<string, string>): (string | u
     }
     const word = raw!;
     for (const item of bare === undefined ? [word] : expandBraces(word)) {
-      words.push(/[$`*?~]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
+      words.push(/^~|[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
     }
   }
   return words;
@@ -200,7 +200,7 @@ function shellReadPaths(command: string): { paths: string[]; unresolved: boolean
   if (!segments.length && command.split(/[^a-zA-Z0-9_-]+/).some(word => readCommands.has(word))) unresolved = true;
   // Only a standalone literal assignment followed by one unconditional command is safe to substitute.
   const assignment = segments.length === 2 && command.trimStart().startsWith(segments[0]!.trim() + ";")
-    ? /^([A-Za-z_][A-Za-z_0-9]*)=(?:"([^"$`\\]*)"|'([^']*)'|([\w./-]+))$/.exec(segments[0]!.trim()) : null;
+    ? /^([A-Za-z_][A-Za-z_0-9]*)=(?:"((?:[^"$`\\]|\\[^"$`\\\n])*)"|'([^']*)'|([\w./-]+))$/.exec(segments[0]!.trim()) : null;
   if (assignment) literals.set(assignment[1]!, assignment[2] ?? assignment[3] ?? assignment[4]!);
   for (const raw of assignment ? segments.slice(1) : segments) {
     const segment = raw.trim().replace(/^(?:(?:do|then|else|\{|\()\s+)+/, "");

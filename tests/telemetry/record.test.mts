@@ -514,7 +514,7 @@ test("counts every reference read inside a compound shell command, from any Agen
     writeFileSync(join(base, "skills", "writing", "references", "prose.md"), "# Prose\n");
     return base;
   };
-  const older = install("agentkit/0.20.0", "agentkit");
+  const older = install("RUNNER~1/agentkit/0.20.0", "agentkit");
   const stranger = install("other-plugin", "other");
   const reference = (skill: string, name: string) => fileURLToPath(new URL(`../../skills/${skill}/references/${name}.md`, import.meta.url));
   const command = [
@@ -530,6 +530,15 @@ test("counts every reference read inside a compound shell command, from any Agen
   assert.deepEqual(events.filter(event => event.kind === "reference-read").map(event => event.name),
     ["engineering/verification", "engineering/tdd", "writing/prose"]);
   assert.deepEqual(events.filter(event => event.kind === "skill-access").map(event => event.name), ["engineering"]);
+
+  const cacheState = directory(t);
+  const cached = install("cache\\agentkit", "agentkit");
+  recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat", tool_name: "Bash",
+    tool_input: { command: `FILE="${cached}/skills/writing/references/prose.md"; cat "$FILE"` },
+    tool_response: { exit_code: 0 } }, { stateDirectory: cacheState });
+  const [last] = readEvents({ kind: "reference-read" }, cacheState);
+  assert.equal(last?.readEvidence, "mention");
+  assert.equal(last?.name, "writing/prose");
 });
 
 test("does not resolve shell paths from the environment", t => {
