@@ -16,6 +16,20 @@ test("task review hides activity until expectations are saved and preserves the 
   await page.goto(`${control.origin}/?view=analytics&tab=review${new URL(control.launchUrl()).hash}`);
   await expect(page.getByRole("heading",{name:"Review completed tasks"})).toBeVisible();
   await expect(page.locator("#filters")).toBeHidden();
+  await page.evaluate(() => document.fonts.ready);
+  const bottoms = () => page.locator("#turn-cohort, #turn-sample, #turn-refresh").evaluateAll(
+    controls => controls.map(control => Math.round(control.getBoundingClientRect().bottom))
+  );
+  const desktop = page.viewportSize()!;
+  expect(new Set(await bottoms()).size).toBe(1);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [cohort, sample, summaries] = await bottoms();
+    expect(sample).toBe(cohort);
+    expect(summaries).toBeGreaterThan(sample!);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize(desktop);
   await page.getByRole("button",{name:"Review summaries"}).click();
   await expect(page.locator("#turn-status")).toHaveText("No blind assessments yet.");
   await page.getByRole("button",{name:"Sample a turn"}).click();

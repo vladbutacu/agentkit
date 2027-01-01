@@ -1,7 +1,29 @@
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { spawnSync as crossSpawnSync } from "cross-spawn";
+
+export function homebrewLink(binary: string): string | undefined {
+  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(binary);
+  return cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : undefined;
+}
+
+export function controlWorkerNode(): string {
+  const current = process.execPath;
+  const link = homebrewLink(current);
+  if (!link || existsSync(current)) return current;
+  // After an upgrade, accept only a replacement from the same Homebrew prefix and formula.
+  try {
+    const replacement = realpathSync(link);
+    if (homebrewLink(replacement) === link) return replacement;
+  } catch { /* Let spawn report the missing runtime. */ }
+  return current;
+}
+
+export function controlLaunchError(error: NodeJS.ErrnoException): string {
+  const reason = error.code ? ` (${error.code})` : "";
+  return `Control could not start Node${reason}. Restart Control and try again.`;
+}
 
 export function executable(command: string, searchPath = process.env.PATH): string | undefined {
   const extensions = process.platform === "win32" && !/\.[^/\\]+$/.test(command)

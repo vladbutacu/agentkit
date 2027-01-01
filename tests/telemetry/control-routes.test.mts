@@ -103,8 +103,10 @@ test("a worker that exits cleanly leaves the job alone, and a spawn error fails 
   children[0]!.emit("exit", 0);
   assert.equal(((await call(state, "GET", `/api/jobs/${clean}`))?.body as { status: string }).status, "queued");
   const broken = await start();
-  children[1]!.emit("error", new Error("spawn failed"));
-  assert.equal(((await call(state, "GET", `/api/jobs/${broken}`))?.body as { status: string }).status, "failed");
+  children[1]!.emit("error", Object.assign(new Error("spawn failed"), { code: "ENOENT" }));
+  const failed = (await call(state, "GET", `/api/jobs/${broken}`))?.body as { status: string; message: string };
+  assert.equal(failed.status, "failed");
+  assert.match(failed.message, /Node.*ENOENT.*Restart Control/);
 });
 
 test("plan and job errors become 409 answers that name no internals", { skip: process.platform === "win32" && "private directory modes do not exist on Windows" }, async (t) => {

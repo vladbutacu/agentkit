@@ -1,4 +1,4 @@
-import { executable } from "../../hooks/runtime/process.mts";
+import { executable, homebrewLink } from "../../hooks/runtime/process.mts";
 import { resolved } from "./files.mts";
 
 /**
@@ -9,7 +9,6 @@ import { resolved } from "./files.mts";
  */
 export function stableNode(execPath = process.execPath, onPath = executable("node")): string {
   const current = resolved(execPath);
-  const cellar = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(current);
-  const candidates = [onPath, cellar ? `${cellar[1]}/opt/${cellar[2]}/bin/node` : undefined];
+  const candidates = [onPath, homebrewLink(current)];
   return candidates.find((candidate): candidate is string => Boolean(candidate) && resolved(candidate!) === current) ?? execPath;
 }

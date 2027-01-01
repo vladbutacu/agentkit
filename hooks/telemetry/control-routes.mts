@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
+import { controlLaunchError, controlWorkerNode } from "../runtime/process.mts";
 import { VaultJobError, acceptVaultPlan, createInstallerPlan, createVaultPlan, failQueuedVaultJob, parseControlChoice, readVaultJob, vaultJobContext } from "../runtime/control-jobs.mts";
 import { isRecord } from "../runtime/value.mts";
 import { managedInstallationRoot } from "./inventory.mts";
@@ -33,10 +34,10 @@ export async function controlRoute(request: IncomingMessage, path: string, origi
     }
     if (choice) return { status: 200, body: "action" in choice ? createInstallerPlan(context, choice) : createVaultPlan(context, choice) };
     const job = acceptVaultPlan(context, apply!.id, apply!.revision);
-    const child = spawn(process.execPath, [join(repo, "hooks", "runtime", "install.mjs"), "--run-control-job", job.id],
+    const child = spawn(controlWorkerNode(), [join(repo, "hooks", "runtime", "install.mjs"), "--run-control-job", job.id],
       { cwd: repo, detached: true, windowsHide: true, stdio: "ignore" });
-    const failIfUnstarted = () => {
-      try { failQueuedVaultJob(context, job.id); } catch { /* A later read can report the timeout. */ }
+    const failIfUnstarted = (error?: NodeJS.ErrnoException) => {
+      try { failQueuedVaultJob(context, job.id, error && controlLaunchError(error)); } catch { /* A later read can report the timeout. */ }
     };
     child.once("error", failIfUnstarted);
     child.once("exit", (code) => { if (code !== 0) failIfUnstarted(); });

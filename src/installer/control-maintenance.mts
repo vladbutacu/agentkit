@@ -1,4 +1,5 @@
 import { dirname, join, resolve } from "node:path";
+import { controlLaunchError } from "../../hooks/runtime/process.mts";
 import { controlServiceAction, readControlServiceSettings, setControlServiceStartup } from "./control-service.mts";
 import { deleteControlWorkerTask, dispatchControlWorker } from "./control-worker-dispatch.mts";
 import { run } from "./installer-commands.mts";
@@ -38,7 +39,7 @@ export function dispatchControlMaintenance(paths: InstallPaths, action: ControlM
   const args = [entry, "--maintenance", action, paths.state];
   dispatchControlWorker(paths, "maintenance", args, {
     platform, command, env: [`--setenv=XDG_CONFIG_HOME=${paths.config}`, `--setenv=XDG_DATA_HOME=${dirname(paths.data)}`],
-    onError: () => console.error("Could not start Agentkit Control maintenance."),
+    onError: error => console.error(controlLaunchError(error)),
   });
 }
 
