@@ -105,14 +105,22 @@ test("interrupted real migration releases waiting legacy and upgraded writers", 
   const path = join(dir, "telemetry.sqlite");
   legacyStore(dir).close();
   const store = new URL("../../hooks/telemetry/store.mts", import.meta.url).href;
-  const launch = (script: string, arg: string) => {
+  const launch = async (name: string, marker: string, script: string, arg: string) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", script, arg], { stdio: "pipe" });
     t.after(() => { if (child.exitCode === null) child.kill(); });
-    const exit = once(child, "exit");
-    const ready = once(child.stdout, "data");
-    return { child, exit, ready };
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    const closed = once(child, "close");
+    const checkExit = async () => {
+      const [code, signal] = await closed;
+      if (code !== 0) assert.fail(`${name} exited with ${signal ?? code}\n${stderr}`);
+    };
+    const ready = await Promise.race([once(child.stdout, "data"), checkExit()]);
+    assert.ok(ready, `${name} exited before reporting ${marker}\n${stderr}`);
+    assert.equal(String(ready[0]), marker, name);
+    return { child, checkExit };
   };
-  const crash = launch(`
+  const crash = await launch("migrator", "locked", `
     import { DatabaseSync } from 'node:sqlite';
     import { writeSync, readSync } from 'node:fs';
     import { writeEvents } from ${JSON.stringify(store)};
@@ -128,8 +136,7 @@ test("interrupted real migration releases waiting legacy and upgraded writers", 
     };
     writeEvents([{at:2,host:'codex',session:'s',kind:'skill',key:'once'}], process.argv[1]);
   `, dir);
-  assert.equal(String((await crash.ready)[0]), "locked");
-  const legacy = launch(`
+  const legacy = await launch("legacy writer", "busy", `
     import { DatabaseSync } from 'node:sqlite';
     import { writeSync, readSync } from 'node:fs';
     const db = new DatabaseSync(process.argv[1], {timeout:0});
@@ -143,31 +150,31 @@ test("interrupted real migration releases waiting legacy and upgraded writers", 
     insert.run();
     db.close();
   `, path);
-  assert.equal(String((await legacy.ready)[0]), "busy");
-  const modern = launch(`
+  const modern = await launch("upgraded writer", "busy", `
     import { writeSync } from 'node:fs';
     import { writeEvents } from ${JSON.stringify(store)};
     import { DatabaseSync } from 'node:sqlite';
     const exec = DatabaseSync.prototype.exec;
-    let signalled = false;
     DatabaseSync.prototype.exec = function(sql) {
+      if (sql !== 'BEGIN IMMEDIATE') return exec.call(this, sql);
+      DatabaseSync.prototype.exec = exec;
+      // Probe the lock immediately so signalling the parent leaves the retry budget intact.
+      const { timeout } = this.prepare('PRAGMA busy_timeout').get();
+      exec.call(this, 'PRAGMA busy_timeout=0');
       try { return exec.call(this, sql); }
       catch (error) {
-        if (!signalled && sql === 'BEGIN IMMEDIATE' && (error.errcode & 255) === 5) {
-          signalled = true;
-          writeSync(1, 'busy');
-        }
+        if ((error.errcode & 255) === 5) writeSync(1, 'busy');
         throw error;
+      } finally {
+        exec.call(this, 'PRAGMA busy_timeout=' + timeout);
       }
     };
     for (let i=0;i<5;i++) writeEvents([{at:2,host:'codex',session:'s',kind:'skill',key:'once',turnKey:'t'}],process.argv[1]);
   `, dir);
-  assert.equal(String((await modern.ready)[0]), "busy");
   crash.child.stdin.write("x");
-  assert.deepEqual(await crash.exit, [0, null]);
+  await crash.checkExit();
   legacy.child.stdin.write("x");
-  assert.deepEqual(await legacy.exit, [0, null]);
-  assert.deepEqual(await modern.exit, [0, null]);
+  await Promise.all([legacy.checkExit(), modern.checkExit()]);
   assert.deepEqual(readEvents({}, dir).map(e => e.key), ["seed", "once", "legacy"]);
 });
 
