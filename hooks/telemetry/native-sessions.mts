@@ -95,7 +95,7 @@ export function nativeSessionReader(limit = 4096) {
 
 // Preserve the store's chronological order without materializing its entire history.
 export function* sessionEvents(native: TelemetryEvent[], filters: {
-  host?: Host; session?: string; since?: number; until?: number; descending?: boolean;
+  host?: Host; session?: string; since?: number; until?: number; descending?: boolean; turnDurationsOnly?: boolean;
 }, stateDirectory?: string) {
   const extra = native.filter(e => (!filters.host || e.host === filters.host) &&
     (filters.session === undefined || e.session === filters.session) &&

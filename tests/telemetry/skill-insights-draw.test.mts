@@ -1,3 +1,4 @@
+import { coverageFixture } from "./coverage-fixture.mts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawHeatmap } from "../../hooks/telemetry/heatmap.js";
@@ -9,29 +10,25 @@ const noHosts = { claude: 0, codex: 0, cursor: 0, kiro: 0, crew: 0, pi: 0, openc
 
 function overview(extra: Record<string, unknown> = {}): any {
   return {
-    actions: [], routing: [], subagentReads: [], versions: [], references: [], sessionHosts: { ...noHosts },
+    coverage: coverageFixture(), actions: [], routing: [], subagentReads: [], versions: [], references: [], sessionHosts: { ...noHosts },
     counts: { skills: 0 }, series: [], availableClients: [], intervalDays: 1, seriesIntervalMs: 86_400_000, ...extra,
   };
 }
 
-test("the skill table colours each routing rate and marks skills without routing data", () => {
+test("the skill table shows session and turn coverage without threshold colors", () => {
   const doc = new FakeDocument();
-  const actions = ["design", "audit", "frontend", "writing"].map((name) => ({ kind: "skill", name, count: 4, origins: { manual: 1, agent: 1, unknown: 2 } }));
-  const routing = [
-    { skill: "design", invocations: 10, followed: 9 },
-    { skill: "audit", invocations: 10, followed: 7 },
-    { skill: "frontend", invocations: 10, followed: 1 },
-    { skill: "writing", invocations: 0, followed: 0 },
-  ];
-  drawSkillInsights(asDoc(doc), overview({ actions, routing, counts: { skills: 16 } }), () => {});
+  const actions = ["design", "audit", "frontend", "writing"].map(name => ({ kind: "skill", name, count: 4 }));
+  const counts = coverageFixture(17, 30);
+  const skills = ["design", "audit", "frontend"].map(id => ({ ...counts, id }));
+  drawSkillInsights(asDoc(doc), overview({ actions, coverage: { ...counts, skills } }), () => {});
   const rows = doc.node("skill-rows").children;
-  const rate = (name: string) => rows.find((row) => row.children[0]!.textContent === name)!.children[2]!;
-  assert.ok(rate("design").classes.has("good"));
-  assert.ok(rate("audit").classes.has("warn"));
-  assert.ok(rate("frontend").classes.has("bad"));
-  assert.equal(rate("writing").children[1]!.textContent, "—");
+  const rate = (name: string) => rows.find(row => row.children[0]!.textContent === name)!.children[2]!;
+  assert.equal(rate("design").classes.has("good"), false);
+  assert.equal(rate("audit").classes.has("warn"), false);
+  assert.equal(rate("frontend").classes.has("bad"), false);
+  assert.equal(rate("writing").children[0]!.textContent, "No data");
   assert.equal(doc.node("routing-rate").textContent, "56.7%");
-  assert.equal(doc.node("routing-count").textContent, "17 of 30 tracked invocations");
+  assert.equal(doc.node("routing-count").textContent, "17 of 30 skill and session pairs");
 });
 
 test("the side lists order ties by name and the session split names the client", () => {
@@ -39,7 +36,7 @@ test("the side lists order ties by name and the session split names the client",
   drawSkillInsights(asDoc(doc), overview({ subagentReads: [{ id: "b", count: 1 }, { id: "a", count: 1 }], versions: [{ id: "2.0.0", count: 3 }] }), () => {});
   assert.deepEqual(doc.node("subagent-reads").children.map((row) => row.children[0]!.textContent), ["a", "b"]);
   assert.equal(doc.node("routing-rate").textContent, "—");
-  assert.equal(doc.node("routing-count").textContent, "No tracked invocations");
+  assert.equal(doc.node("routing-count").textContent, "No invoked sessions");
   assert.equal(doc.node("session-breakdown").textContent, "No sessions in this view");
   drawSkillInsights(asDoc(doc), overview({ sessionHosts: { ...noHosts, codex: 3 } }), () => {});
   assert.equal(doc.node("session-breakdown").textContent, "All in Codex");
@@ -56,7 +53,7 @@ test("a page without a control the drawing needs fails by naming it", () => {
 test("change badges show direction for sessions and for the routing rate", () => {
   const doc = new FakeDocument();
   const withSessions = (count: number, followed: number, invocations: number) => overview({
-    sessionHosts: { ...noHosts, codex: count }, counts: { skills: count }, routing: invocations ? [{ skill: "design", invocations, followed }] : [],
+    sessionHosts: { ...noHosts, codex: count }, counts: { skills: count }, coverage: coverageFixture(followed, invocations),
   });
   drawDeltas(asDoc(doc), withSessions(10, 5, 10), undefined);
   assert.equal(doc.node("sessions-delta").hidden, true);
@@ -64,7 +61,7 @@ test("change badges show direction for sessions and for the routing rate", () =>
   assert.equal(doc.node("sessions-delta").textContent, "−50%");
   assert.equal(doc.node("sessions-delta").className, "delta down");
   assert.equal(doc.node("routing-delta").textContent, "−30 pt");
-  assert.equal(doc.node("routing-delta").className, "delta down");
+  assert.equal(doc.node("routing-delta").className, "delta");
   drawDeltas(asDoc(doc), withSessions(30, 9, 10), withSessions(20, 8, 10));
   assert.equal(doc.node("sessions-delta").textContent, "+50%");
   assert.equal(doc.node("sessions-delta").className, "delta up");
@@ -136,7 +133,7 @@ function series(count: number, step: number, values: { calls: number; routeStart
 
 test("a single bucket draws flat lines, and a routing start adds the routing sparkline", () => {
   const doc = new FakeDocument();
-  const data = overview({ availableClients: ["claude"], series: series(1, 86_400_000, [{ calls: 28, routeStarts: 2, routed: 1 }]) });
+  const data = overview({ availableClients: ["claude"], series: series(1, 86_400_000, [{ calls: 28, routeStarts: 2, routed: 1 }]).map(p => ({ ...p, coverage: { session: { matched: 1, total: 2 }, turn: { matched: 0, total: 0 } } })) });
   drawAdoptionTrend(asDoc(doc), data, "", () => {});
   assert.equal(doc.node("chart").find((node) => node.tagName === "button").length, 1);
   const labels = doc.node("chart").children[0]!.children.map((span) => span.textContent);
@@ -197,4 +194,33 @@ test("an empty reference inventory distinguishes missing activity from a search 
   assert.equal(doc.node("reference-rows").children[0]?.children[0]?.textContent, "No recorded data.");
   assert.equal(doc.node("reference-count").textContent, "0 references");
   assert.ok(doc.node("reference-next").disabled && doc.node("reference-previous").disabled);
+});
+
+test("skill rows include completed turns whose activation precedes the window", () => {
+  const doc = new FakeDocument();
+  const c = coverageFixture();
+  const skill = { ...c, id: "engineering", turn: { matched: 1, total: 1 } };
+  drawSkillInsights(asDoc(doc), overview({ coverage: { ...c, skills: [skill] } }), () => {});
+  assert.equal(doc.node("skill-rows").children[0]?.children[0]?.textContent, "engineering");
+});
+
+test("coverage sparklines preserve populated buckets across missing denominators", () => {
+  const doc = new FakeDocument();
+  const points = series(5, 86_400_000, [{ calls: 0 }, { calls: 1 }, { calls: 1 }, { calls: 0 }, { calls: 1 }]);
+  const data = overview({ series: points.map((point, i) => ({ ...point, coverage: {
+    session: { matched: i === 1 ? 1 : 0, total: i % 3 === 0 ? 0 : 1 },
+    turn: { matched: i === 1 ? 1 : 0, total: i % 3 === 0 ? 0 : 1 },
+  } })) });
+  drawAdoptionTrend(asDoc(doc), data, "", () => {});
+  assert.equal(doc.node("routing-spark").children[0]?.find(node => node.tagName === "path").length, 2);
+  assert.equal(doc.node("turn-coverage-spark").children[0]?.find(node => node.tagName === "path").length, 2);
+});
+
+test("older selection reports preserve unknown direction in the reference table", async () => {
+  const doc = new FakeDocument();
+  const check = { category: "selection", coverageId: "design/feature-work", expected: "design", observed: "design", outcome: "pass" };
+  const report = { schemaVersion: 1, trials: [{ caseId: "legacy", checks: [check] }] };
+  picker(doc, { size: 256, text: async () => JSON.stringify(report) });
+  await loadEvaluation(asDoc(doc));
+  assert.equal(doc.node("eval-reference-rows").children[0]?.children[2]?.textContent, "unknown");
 });

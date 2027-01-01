@@ -61,6 +61,8 @@ export interface EvalCase {
   expectedReference?: string | null;
   expectedRouters?: string[];
   expectedReferences?: string[];
+  referenceGroups?: { id: string; anyOf: string[] }[];
+  optionalReferences?: string[];
   expectedResources?: ResourceCheck[];
   forbiddenRouters?: string[];
   forbiddenReferences?: ResourceCheck[];
@@ -137,6 +139,7 @@ export interface GradingState {
   expectedReference?: string | null;
   expectedRouters?: (string | null)[];
   expectedReferences?: string[];
+  referenceGroups?: { id: string; anyOf: string[] }[];
   routerSkipCheckId?: string;
   routerSkipRouter?: string;
   forbiddenReferenceChecks?: ResourceCheck[];
@@ -159,6 +162,7 @@ export interface CheckInput {
   id: string;
   pass?: boolean | null;
   category?: string;
+  direction?: 'required' | 'forbidden' | 'alternative';
   coverageId?: string;
   required?: boolean;
   expected?: unknown;

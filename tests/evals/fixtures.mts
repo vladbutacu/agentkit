@@ -191,6 +191,16 @@ export function prepare(source: string, workspace: string, id: string, { beforeC
     'writing-plans-ordered': {
       'DESIGN.md': '# Approved quantity lookup\n\nExport lookupQuantity(id) from app.js. Return the stored number for a known ID, including zero, and undefined for an unknown ID. Use local fixture data and verify with Node’s built-in test runner.\n',
     },
+    'lost-update-diagnosis': {
+      'src/update.js': 'export async function increment(store) { const value = await store.read(); await store.write(value + 1); }\n',
+    },
+    'product-scope-multiple': {
+      'README.md': 'Warehouse managers need site-scoped inventory exports. Clerks must not export.\n',
+    },
+    'evidence-decision-multiple': {
+      'sources/a.md': 'Request latency sample A: 10, 12, 14 ms. One site.\n',
+      'sources/b.md': 'Request latency sample B: 18, 20, 22 ms. One site.\n',
+    },
     'inquiry-research': {
       'sources/source-a.md': '# Source A\nRelease A was approved on 2026-03-10.\n',
       'sources/source-b.md': '# Source B\nRelease B was approved on 2026-04-02.\n',

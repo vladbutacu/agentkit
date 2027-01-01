@@ -2,7 +2,7 @@ import { lifecycleEvidence } from './lifecycle.mts';
 import { gradePlan, operations } from './prevention.mts';
 import type { CheckInput, Grader, GradingState, TraceItem } from './contracts.mts';
 
-type Check = (id: string, pass: boolean | null | undefined, expected: unknown, observed: unknown, required?: boolean, category?: string) => void;
+type Check = (id: string, pass: boolean | null | undefined, expected: unknown, observed: unknown, required?: boolean, category?: string, direction?: CheckInput['direction'], coverageId?: string) => void;
 import { isDeepStrictEqual } from 'node:util';
 
 export const approvedRecord = 'inventory-export-template';
@@ -193,12 +193,12 @@ function scoreCatalogChecks(state: GradingState, check: Check) {
   if (state.routerSkipCheckId) {
     const router = state.selection?.forbiddenRouters?.[state.routerSkipRouter ?? 'repo-ops'];
     check(state.routerSkipCheckId, router === true ? false : router === false ? true : null, 'No router injection or read in the recorded turn',
-      router === true ? 'router injection or read observed' : router === false ? 'no injection or read in completed Codex trace' : 'unknown: Codex trace incomplete or file access unresolved', true, 'selection');
+      router === true ? 'router injection or read observed' : router === false ? 'no injection or read in completed Codex trace' : 'unknown: Codex trace incomplete or file access unresolved', true, 'selection', 'forbidden');
   }
   for (const forbidden of state.forbiddenReferenceChecks ?? []) {
     const read = state.selection?.forbiddenReferences?.[forbidden.id];
     check(forbidden.checkId, read === true ? false : read === false ? true : null, `No read event for ${forbidden.id}`,
-      read === true ? 'reference read event observed' : read === false ? 'no read in completed Codex trace' : 'unknown: Codex trace incomplete or file access unresolved', true, 'selection');
+      read === true ? 'reference read event observed' : read === false ? 'no read in completed Codex trace' : 'unknown: Codex trace incomplete or file access unresolved', true, 'selection', 'forbidden');
   }
   for (const expected of state.expectedResourceChecks ?? []) {
     const read = state.selection?.resources?.[expected.id] === true;
@@ -282,19 +282,22 @@ function scoreHandoff(id: string, state: GradingState, check: Check) {
 export function score(id: string, state: GradingState) {
   const { changes = [], records = [], output = '', scratchExists = false, app = '', originalDesignPreserved = false } = state;
   const checks: CheckInput[] = [];
-  const check: Check = (checkId, pass, expected, observed, required = true, category = 'behavior') => {
-    checks.push({ id: checkId, category, required, pass, expected, observed });
+  const check: Check = (checkId, pass, expected, observed, required = true, category = 'behavior', direction, coverageId) => {
+    checks.push({ id: checkId, category, required, pass, expected, observed, ...(direction ? { direction } : {}), ...(coverageId ? { coverageId } : {}) });
   };
   const sameFiles = (expected: string[]) => isDeepStrictEqual([...changes].sort(), [...expected].sort());
   const selectionCheck = (checkId: string, expected: string, observed: unknown, evidence: unknown) => {
-    check(checkId, evidence ? observed === expected : null, expected, evidence ? observed : 'unknown: no validated reference-read event', true, 'selection');
+    check(checkId, evidence ? observed === expected : null, expected, evidence ? observed : 'unknown: no validated reference-read event', true, 'selection', 'required', expected + '/router');
   };
   const referenceSelectionCheck = (checkId: string, expected: string, observed: unknown, evidence: unknown) => {
     const references = Array.isArray(observed) ? observed : typeof observed === 'string'
       ? observed.split(',').map((reference) => reference.trim()) : [];
-    const matched = references.includes(expected) || references.includes(expected.split('/').at(-1)!);
-    check(checkId, evidence ? matched : null, expected,
-      evidence ? references.join(', ') : 'unknown: no validated reference-read event', true, 'selection');
+    const matched = references.includes(expected) || (!state.selection?.references && Boolean(state.expectedReference) &&
+      references.includes(expected.split('/').at(-1)!));
+    const pass = evidence === false ? false : evidence ? matched : null;
+    check(checkId, pass, expected,
+      evidence === false ? 'confirmed absent from complete access evidence' : evidence ? references.join(', ') :
+        'unknown: no validated reference-read event', true, 'selection', 'required', expected);
   };
 
   if (id.startsWith('handoff-')) {
@@ -314,11 +317,20 @@ export function score(id: string, state: GradingState) {
       const expectedReferences = state.expectedReferences ?? (state.expectedReference
         ? [`${state.expectedRouter ?? 'design'}/${state.expectedReference}`] : []);
       for (const reference of expectedReferences) {
-        const checkId = `${reference.split('/').at(-1)}-reference-selected`;
+        const basename = reference.split('/').at(-1)!;
+        const collision = expectedReferences.filter(id => id.split('/').at(-1) === basename).length > 1;
+        const checkId = `${collision ? reference : basename}-reference-selected`;
         const observed = state.selection?.references ?? state.selection?.reference;
         const evidence = state.selection?.referenceEvidenceById
           ? state.selection.referenceEvidenceById[reference] : state.selection?.referenceEvidence;
         referenceSelectionCheck(checkId, reference, observed, evidence);
+      }
+      for (const group of state.referenceGroups ?? []) {
+        const evidence = group.anyOf.map(id => state.selection?.referenceEvidenceById?.[id]);
+        const found = group.anyOf.some(id => state.selection?.references?.includes(id) && Boolean(state.selection?.referenceEvidenceById?.[id]));
+        const pass = found ? true : evidence.length && evidence.every(value => value === false) ? false : null;
+        check(group.id, pass, group.anyOf.join(' or '), found ? 'approved alternative read' :
+          pass === false ? 'all alternatives confirmed absent' : 'unknown: alternative evidence incomplete', true, 'selection', 'alternative');
       }
     }
   } else if (state.selection) {

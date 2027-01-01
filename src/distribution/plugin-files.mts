@@ -47,6 +47,7 @@ export const pluginFiles = [
   "hooks/telemetry/release-markdown.js",
   "hooks/telemetry/heatmap.js",
   "hooks/telemetry/skill-insights.js",
+  "hooks/telemetry/turn-review-ui.js",
   "hooks/telemetry/dashboard-client.js",
   "hooks/telemetry/dashboard-start.js",
   "hooks/telemetry/session-token.js",

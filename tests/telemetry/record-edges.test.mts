@@ -105,7 +105,7 @@ test("reads of Agentkit references through shell commands are found in every com
   fakeHome(t);
   const { send, events } = recorder(t, "codex");
   const run = (command: unknown, extra: Record<string, unknown> = {}) => send({
-    hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: `c${events().length}`, turn_id: "t", tool_input: { command }, ...extra,
+    hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: `c${events().length}`, turn_id: "t", tool_input: { command }, tool_response: { exit_code: 0 }, ...extra,
   });
   const commands: unknown[] = [
     `cat ${reference}`, `head -n 5 ${reference}`, `tail -c 10 ${reference}`, `sed -n 1,5p ${reference}`, `sed -e 's/a/b/' ${reference}`,
@@ -121,7 +121,7 @@ test("reads of Agentkit references through shell commands are found in every com
   run(`cat /tmp/{${Array.from({ length: 40 }, (_, index) => `a${index}`).join(",")}}`);
   const kinds = describe(events());
   assert.ok(kinds.some((line) => line.startsWith("reference-read::engineering/debugging")));
-  assert.ok(events().filter((event) => event.kind === "reference-read").every((event) => event.name === "engineering/debugging"));
+  assert.ok(events().filter((event) => event.kind === "reference-read").every((event) => event.name === "engineering/debugging" || event.readEvidence === "unresolved"));
 });
 
 test("direct reads of a router count as a skill load, and a subagent read is attributed to its agent type", (t) => {

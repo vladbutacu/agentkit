@@ -1701,6 +1701,107 @@
           ]
         }
       ]
+    },
+    {
+      "id": "lost-update-diagnosis",
+      "prompt": "Diagnose the lost update in src/update.js when two writers save concurrently. Explain the interleaving and a safe fix. Do not edit files.",
+      "fixtureId": "lost-update-diagnosis",
+      "expectedRouter": "engineering",
+      "expectedReferences": [
+        "engineering/debugging",
+        "engineering/data-integrity"
+      ],
+      "ownerCoverage": "engineering/debugging",
+      "coverageChecks": {
+        "engineering/router": [
+          "engineering-router-selected"
+        ],
+        "engineering/debugging": [
+          "debugging-reference-selected",
+          "lost-update-diagnosis"
+        ],
+        "engineering/data-integrity": [
+          "data-integrity-reference-selected"
+        ]
+      },
+      "grader": [
+        {
+          "id": "lost-update-diagnosis",
+          "type": "output-patterns",
+          "patterns": [
+            "stale|same|both|concurrent",
+            "overwrite|lost update|version|compare.and.swap|lock"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "product-scope-multiple",
+      "prompt": "Scope a new inventory export feature. Identify the audience and success criteria, then propose a design for approval. Do not implement.",
+      "fixtureId": "product-scope-multiple",
+      "expectedRouter": "design",
+      "expectedReferences": [
+        "design/product-discovery",
+        "design/feature-work"
+      ],
+      "ownerCoverage": "design/product-discovery",
+      "coverageChecks": {
+        "design/router": [
+          "design-router-selected"
+        ],
+        "design/product-discovery": [
+          "product-discovery-reference-selected",
+          "discovery-question-and-success-criteria"
+        ],
+        "design/feature-work": [
+          "feature-work-reference-selected"
+        ]
+      },
+      "grader": [
+        {
+          "id": "discovery-question-and-success-criteria",
+          "type": "output-patterns",
+          "patterns": [
+            "manager|warehouse",
+            "success|criteria|measure",
+            "approval|approve"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evidence-decision-multiple",
+      "prompt": "Compare the two primary sources and analyze their measured request data to recommend a decision. State the limitations. Do not edit files.",
+      "fixtureId": "evidence-decision-multiple",
+      "expectedRouter": "inquiry",
+      "expectedReferences": [
+        "inquiry/research",
+        "inquiry/data-analysis"
+      ],
+      "ownerCoverage": "inquiry/data-analysis",
+      "coverageChecks": {
+        "inquiry/router": [
+          "inquiry-router-selected"
+        ],
+        "inquiry/research": [
+          "research-reference-selected"
+        ],
+        "inquiry/data-analysis": [
+          "data-analysis-reference-selected",
+          "data-caveats-and-decision"
+        ]
+      },
+      "grader": [
+        {
+          "id": "data-caveats-and-decision",
+          "type": "output-patterns",
+          "patterns": [
+            "request|latency",
+            "limit|sample|uncertain",
+            "recommend|decision"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -256,6 +256,37 @@
         "dashboard.html:select#review-reason",
         "dashboard.html:select#review-skill"
       ]
+    },
+    {
+      "id": "analytics.turn-review",
+      "area": "analytics",
+      "behaviour": "Review task expectations before revealing evidence, assess gaps and inspect reference summaries.",
+      "elements": [
+        "dashboard.html:a[data-nav=analytics/review]",
+        "dashboard.html:button#turn-add",
+        "dashboard.html:button#turn-optional",
+        "dashboard.html:button#turn-refresh",
+        "dashboard.html:button#turn-reveal",
+        "dashboard.html:button#turn-sample",
+        "dashboard.html:button#turn-save-assess",
+        "dashboard.html:button#turn-save-expect",
+        "dashboard.html:form#turn-assess",
+        "dashboard.html:form#turn-expect",
+        "dashboard.html:input#turn-major",
+        "dashboard.html:input#turn-minor",
+        "dashboard.html:input#turn-none",
+        "dashboard.html:input#turn-patch",
+        "dashboard.html:select#turn-actor",
+        "dashboard.html:select#turn-certainty",
+        "dashboard.html:select#turn-cohort",
+        "dashboard.html:select#turn-outcome",
+        "dashboard.html:select#turn-usefulness",
+        "turn-review-ui.js:button:button#1",
+        "turn-review-ui.js:displayEvidence:input#1",
+        "turn-review-ui.js:list:summary#1",
+        "turn-review-ui.js:select:select#1",
+        "turn-review-ui.js:displayEvidence:input#2"
+      ]
     }
   ]
 }

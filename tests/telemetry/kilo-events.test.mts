@@ -77,3 +77,14 @@ test("a failed Kilo subagent session records its end as an error", async (t) => 
   const ended = readEvents({}, store).filter((event) => event.kind === "subagent" && event.phase === "end");
   assert.deepEqual(ended.map((event) => event.outcome), ["failure"]);
 });
+
+test("Kilo message identity survives adapter restarts and absent message IDs stay inferred", async t => {
+  const { store } = sandbox(t);
+  for (const messageID of ["first", "second", undefined]) {
+    const hooks = await plugin.server({ client: { session: { get: async () => ({ data: {} }) } } } as never) as Record<string, (...args: never[]) => Promise<void>>;
+    await hooks["chat.message"]?.({ sessionID: "existing", messageID } as never, { parts: [] } as never);
+  }
+  const turns = readEvents({}, store).filter(e => e.kind === "turn");
+  assert.equal(new Set(turns.map(e => e.turnKey)).size, 3);
+  assert.deepEqual(turns.map(e => e.attribution), ["native", "native", "inferred"]);
+});

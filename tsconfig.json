@@ -37,6 +37,7 @@
     "hooks/kilo/server.mts",
     "hooks/pi/extension.mts",
     "hooks/telemetry/record.mts",
+    "hooks/telemetry/coverage.mts",
     "hooks/telemetry/dashboard.mts",
     "hooks/telemetry/dashboard-client.js",
     "hooks/engineering/session-stats.mts",

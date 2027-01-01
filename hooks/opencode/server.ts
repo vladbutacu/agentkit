@@ -24,7 +24,7 @@ interface OpenCodeContext {
 
 type Payload = Record<string, unknown>;
 type Record_ = (host: 'opencode', payload: Payload) => void;
-type Session = { parentID?: string; cwd?: string; turn?: string; ended?: boolean };
+type Session = { knownRoot?: boolean; parentID?: string; cwd?: string; turn?: string; inferred?: boolean; ended?: boolean };
 
 const eventTypes = [
   'session.created', 'session.deleted', 'session.archived', 'session.skill.activated',
@@ -60,16 +60,16 @@ function analytics(subscribe: ((signal: AbortSignal) => AsyncIterable<unknown>) 
     try {
       const root = rootOf(id);
       const info = sessions.get(root);
-      recordHook?.('opencode', { session_id: root, ...(info?.cwd ? { cwd: info.cwd } : {}), ...(root === id ? {} : { agent_id: id }),
-        ...(info?.turn ? { turn_id: info.turn } : {}), ...payload });
+      recordHook?.('opencode', { session_id: root, ...(info?.cwd ? { cwd: info.cwd } : {}), ...(root === id ? (info?.knownRoot ? { actor_role: "parent" } : {}) : { agent_id: id }),
+        turn_id: info?.turn, inferred_turn: info?.inferred, ...payload });
     } catch {
       // OpenCode keeps control when recording fails.
     }
   };
-  const open = (id: string, parentID?: string, cwd?: string) => {
+  const open = (id: string, parentID?: string, cwd?: string, created = false) => {
     if (sessions.has(id)) return sessions.get(id)!;
     if (sessions.size > 1000) sessions.clear();
-    const info: Session = { ...(parentID ? { parentID } : {}), ...(cwd ? { cwd } : {}) };
+    const info: Session = { ...(created && !parentID ? { knownRoot: true } : {}), ...(parentID ? { parentID } : {}), ...(cwd ? { cwd } : {}) };
     sessions.set(id, info);
     send(id, parentID ? { hook_event_name: 'SubagentStart' } : { hook_event_name: 'SessionStart' });
     return info;
@@ -92,7 +92,7 @@ function analytics(subscribe: ((signal: AbortSignal) => AsyncIterable<unknown>) 
     const toolKey = `${id}:${call}`;
     switch (type) {
       case 'session.created':
-        open(id, text(data.parentID), text(object(data.location)?.directory) ?? text(object(event.location)?.directory));
+        open(id, text(data.parentID), text(object(data.location)?.directory) ?? text(object(event.location)?.directory), true);
         break;
       case 'session.deleted':
       case 'session.archived':
@@ -101,7 +101,9 @@ function analytics(subscribe: ((signal: AbortSignal) => AsyncIterable<unknown>) 
       case 'session.execution.started': {
         // A session that began before the plugin subscribed has no `session.created`, so it opens here.
         const info = open(id, undefined, text(object(event.location)?.directory));
-        info.turn = text(event.id) ?? `turn-${created}`;
+        const execution = text(event.id);
+        info.turn = execution ?? `turn-${created}`;
+        info.inferred = !execution;
         if (!info.parentID) send(id, { hook_event_name: 'UserPromptSubmit' });
         break;
       }
@@ -135,7 +137,7 @@ function analytics(subscribe: ((signal: AbortSignal) => AsyncIterable<unknown>) 
         const tool = tools.get(toolKey);
         tools.delete(toolKey);
         send(id, { hook_event_name: type === 'session.tool.failed' ? 'PostToolUseFailure' : 'PostToolUse', tool_name: tool?.name,
-          tool_use_id: call, tool_input: tool?.input,
+          tool_use_id: call, tool_input: tool?.input, tool_response: { truncated: data.truncated, metadata: data.metadata },
           ...(created !== undefined && tool?.at !== undefined && created >= tool.at ? { duration_ms: created - tool.at } : {}) });
         break;
       }

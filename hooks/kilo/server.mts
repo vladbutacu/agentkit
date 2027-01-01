@@ -1,14 +1,14 @@
 import { engineeringContext } from "../engineering/context.mts";
 import { errorText } from "../runtime/value.mts";
 
-type Session = { sessionID: string };
+type Session = { sessionID: string; messageID?: string };
 type Part = { type: string; text?: string; synthetic?: boolean; ignored?: boolean };
 type Input = {
   client: { session: { get(input: { path: { id: string } }): Promise<{ data?: { parentID?: string | null } }> } };
   directory?: string;
 };
 type Payload = Record<string, unknown>;
-type Info = { parentID?: string; cwd?: string; turns: number; ended?: boolean };
+type Info = { knownRoot?: boolean; parentID?: string; cwd?: string; turn?: string; inferred?: boolean; ended?: boolean };
 
 const object = (value: unknown): Payload | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Payload : undefined;
 const text = (value: unknown) => typeof value === "string" && value ? value : undefined;
@@ -39,17 +39,17 @@ function analytics(directory: string | undefined) {
       const root = rootOf(id);
       const info = sessions.get(root);
       const cwd = info?.cwd ?? directory;
-      recordHook?.("kilo", { session_id: root, ...(cwd ? { cwd } : {}), ...(root === id ? {} : { agent_id: id }),
-        ...(info?.turns ? { turn_id: `turn-${info.turns}` } : {}), ...payload });
+      recordHook?.("kilo", { session_id: root, ...(cwd ? { cwd } : {}), ...(root === id ? (info?.knownRoot ? { actor_role: "parent" } : {}) : { agent_id: id }),
+        turn_id: info?.turn, inferred_turn: info?.inferred, ...payload });
     } catch {
       // Kilo keeps control when recording fails.
     }
   };
-  const open = (id: string, parentID?: string, cwd?: string) => {
+  const open = (id: string, parentID?: string, cwd?: string, created = false) => {
     const known = sessions.get(id);
     if (known) return known;
     if (sessions.size > 1000) sessions.clear();
-    const info: Info = { turns: 0, ...(parentID ? { parentID } : {}), ...(cwd ? { cwd } : {}) };
+    const info: Info = { ...(created && !parentID ? { knownRoot: true } : {}), ...(parentID ? { parentID } : {}), ...(cwd ? { cwd } : {}) };
     sessions.set(id, info);
     send(id, { hook_event_name: parentID ? "SubagentStart" : "SessionStart" });
     return info;
@@ -69,11 +69,11 @@ function analytics(directory: string | undefined) {
     tools.set(toolKey(session, call), { input: object(args), at: Date.now() });
     send(session, { hook_event_name: "PreToolUse", tool_name: tool, tool_use_id: call, tool_input: object(args) });
   };
-  const end = (session: string, call: string, tool: unknown, args: unknown, failed: boolean) => {
+  const end = (session: string, call: string, tool: unknown, args: unknown, failed: boolean, response?: Payload) => {
     const started = tools.get(toolKey(session, call));
     tools.delete(toolKey(session, call));
     send(session, { hook_event_name: failed ? "PostToolUseFailure" : "PostToolUse", tool_name: tool, tool_use_id: call,
-      tool_input: started?.input ?? object(args), ...(started ? { duration_ms: Date.now() - started.at } : {}) });
+      tool_input: started?.input ?? object(args), tool_response: response, ...(started ? { duration_ms: Date.now() - started.at } : {}) });
   };
   const guard = <A extends unknown[]>(run: (...args: A) => void) => async (...args: A) => {
     try { await ready; run(...args); } catch { /* Recording must never reach Kilo. */ }
@@ -84,7 +84,9 @@ function analytics(directory: string | undefined) {
       const id = text(object(input)?.sessionID);
       if (!id) return;
       const info = open(id);
-      info.turns++;
+      const message = text(object(input)?.messageID);
+      info.turn = message ?? crypto.randomUUID();
+      info.inferred = !message;
       if (!info.parentID) send(id, { hook_event_name: "UserPromptSubmit" });
     }),
     before: guard((input: unknown, output: unknown) => {
@@ -97,7 +99,7 @@ function analytics(directory: string | undefined) {
       const call = object(input);
       const session = text(call?.sessionID);
       const id = text(call?.callID);
-      if (session && id) end(session, id, call?.tool, call?.args ?? object(output)?.args, false);
+      if (session && id) end(session, id, call?.tool, call?.args ?? object(output)?.args, false, { truncated: object(output)?.truncated, metadata: object(output)?.metadata });
     }),
     event: guard((input: unknown) => {
       const event = object(object(input)?.event);
@@ -106,7 +108,7 @@ function analytics(directory: string | undefined) {
         case "session.created": {
           const info = object(properties?.info);
           const id = text(info?.id);
-          if (id) open(id, text(info?.parentID), text(info?.directory));
+          if (id) open(id, text(info?.parentID), text(info?.directory), true);
           break;
         }
         case "session.idle":
@@ -165,8 +167,8 @@ async function server({ client, directory }: Input, loadContext = engineeringCon
     event: record.event,
     "tool.execute.before": record.before,
     "tool.execute.after": record.after,
-    "chat.message": async ({ sessionID }: Session, { parts }: { parts: readonly Part[] }) => {
-      await record.prompt({ sessionID });
+    "chat.message": async ({ sessionID, messageID }: Session, { parts }: { parts: readonly Part[] }) => {
+      await record.prompt({ sessionID, messageID });
       const prompt = parts.filter((part) => part.type === "text" && !part.synthetic && !part.ignored)
         .map((part) => part.text ?? "").join("\n");
       await loadContext("kilo", { session_id: sessionID, prompt }, "UserPromptSubmit").catch((error) => {

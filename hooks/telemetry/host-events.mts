@@ -36,12 +36,13 @@ export function fromVibe(payload: unknown): Input | undefined {
     if (name === "UserPromptSubmit") result.hook_event_name = "SubagentStart";
     else if (name === "Stop") result.hook_event_name = "SubagentStop";
   }
-  if (name === "UserPromptSubmit" || name === "Stop") result.turn_id = payload.turn_id;
+  result.turn_id = payload.turn_id;
   if (name === "PostToolUse") {
     result.tool_name = vibeToolName(payload.tool_name);
     result.tool_use_id = payload.tool_call_id;
     result.tool_input = payload.tool_input;
     if (payload.tool_status === "failure") result.hook_event_name = "PostToolUseFailure";
+    else if (payload.tool_status === "success") result.tool_response = { exit_code: 0 };
   }
   return result;
 }
