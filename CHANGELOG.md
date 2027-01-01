@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/vladbutacu/agentkit/compare/v1.7.0...v1.7.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* recover Control workers after Homebrew Node upgrades and align the Cohort dropdown ([#177](https://github.com/vladbutacu/agentkit/issues/177)) ([3e6f489](https://github.com/vladbutacu/agentkit/commit/3e6f4897a1bceef4271e790285d7f8bfbd4c3e5d))
+
 ## [1.7.0](https://github.com/vladbutacu/agentkit/compare/v1.6.0...v1.7.0) (2027-01-01)
 
 
