@@ -9,7 +9,7 @@ A fix that targets a symptom hides the defect and adds a second one.
 3. **Instrument the boundaries.** When the failure crosses components, log what enters and leaves each one and run once. The evidence shows which boundary breaks. Guessing does not.
 4. **Compare with working code.** Find a similar case that works and list every difference, however small.
 5. **One hypothesis.** State it as "the cause is X because Y". Make the smallest change that tests it, one variable at a time. If it fails, form a new hypothesis. Do not stack fixes.
-6. **Fix at the root.** Write the failing test first (`tdd.md`), apply one fix, confirm the test passes and the suite is green. Where the bad value entered, validate it there and at each layer it passes through.
+6. **Fix at the root.** [Get a failing test first](tdd.md), apply one fix, confirm the test passes and the suite is green. Where the bad value entered, validate it there and at each layer it passes through.
 
 ## Stop rule
 
