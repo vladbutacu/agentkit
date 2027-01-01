@@ -1,3 +1,4 @@
+import { coverageFixture } from "./coverage-fixture.mts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +11,7 @@ import { writeEvents } from "../../hooks/telemetry/store.mts";
 
 test("overview response rejects invalid counters", () => {
   const valid = {
+    coverage: coverageFixture(),
     assessments: { reviewed: 0, expected: {}, unnecessary: 0, unobservable: 0, uncertain: 0 },
     availableClients: ["claude"],
     sessionHosts: { codex: 1, claude: 0, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 }, routing: [], references: [], versions: [], subagentReads: [],

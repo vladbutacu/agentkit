@@ -34,12 +34,17 @@ test("the Pi extension records sessions, turns, tools, skill reads and subagents
   emit("tool_execution_end", { toolCallId: "call-1", toolName: "read", isError: false, durationMs: 4 }, ctx);
   emit("tool_execution_start", { toolCallId: "call-2", toolName: "subagent", args: { agent: "scout", task: "look" } }, ctx);
   emit("tool_execution_end", { toolCallId: "call-2", toolName: "subagent", isError: true, durationMs: 9 }, ctx);
+  const path = fileURLToPath(new URL("../../skills/engineering/references/debugging.md", import.meta.url));
+  emit("tool_execution_start", { toolCallId: "truncated", toolName: "read", args: { path } }, ctx);
+  emit("tool_execution_end", { toolCallId: "truncated", toolName: "read", isError: false,
+    result: { details: { truncation: { truncated: true } } } }, ctx);
   emit("agent_settled", {}, ctx);
   emit("before_agent_start", { messageType: "custom" }, ctx);
   emit("session_shutdown", { reason: "quit" }, ctx);
   emit("session_start", { reason: "startup" }, {});
 
   const events = readEvents({}, join(state, "agentkit", "telemetry"));
+  assert.equal(events.find(e => e.kind === "reference-read")?.readEvidence, "unverified");
   assert.ok(events.every((event) => event.host === "pi"));
   assert.equal(new Set(events.map((event) => event.session)).size, 1);
   const seen = events.map(({ kind, phase, name, outcome, origin }) => [kind, phase ?? "", name ?? "", outcome ?? "", origin ?? ""].join(":"));
@@ -50,4 +55,8 @@ test("the Pi extension records sessions, turns, tools, skill reads and subagents
   ]) assert.ok(seen.includes(expected), `${expected} in ${seen.join(", ")}`);
   assert.equal(events.filter((event) => event.kind === "turn" && event.phase === "start").length, 1);
   assert.equal(JSON.stringify(events).includes("pi-session-1"), false);
+  piHost()("before_agent_start", { messageType: "user", prompt: "continued" }, ctx);
+  const resumed = readEvents({}, join(state, "agentkit", "telemetry")).filter(e => e.kind === "turn" && e.phase === "start");
+  assert.equal(new Set(resumed.map(e => e.turnKey)).size, 2);
+  assert.ok(resumed.every(e => e.attribution === "inferred"));
 });

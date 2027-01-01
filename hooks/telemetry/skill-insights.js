@@ -35,8 +35,10 @@ function label(doc, tag, value, className = "") {
   return el;
 }
 
-/** @param {number} rate */
-function rateLevel(rate) { return rate >= .8 ? "good" : rate >= .6 ? "warn" : "bad"; }
+/** @param {import("./contracts.mjs").CoverageRatio} ratio */
+function coverageLabel(ratio) {
+  return ratio.total ? `${percentage.format(ratio.matched / ratio.total)} (${number.format(ratio.matched)}/${number.format(ratio.total)})` : "No data";
+}
 
 /** @param {Document} doc @param {string} id @param {string} toggleId @param {{name:string,count:number}[]} rows */
 function bars(doc, id, toggleId, rows) {
@@ -98,17 +100,11 @@ function skillTable(doc, data, skills, choose) {
     callFill.className = "c2";
     callTrack.append(callFill);
     calls.append(callTrack, label(doc, "span", number.format(row.calls), "n"));
-    const route = data.routing.find(item => item.skill === row.name && item.invocations > 0);
+    const coverage = data.coverage.skills.find(item => item.id === row.name);
     const rate = doc.createElement("div");
     rate.className = "routing-value";
-    rate.append(label(doc, "span", "Routing", "routing-label"));
-    if (route) {
-      const value = route.followed / route.invocations;
-      rate.classList.add(rateLevel(value));
-      rate.title = `${row.name} · ${route.followed} of ${route.invocations} invocations opened a reference`;
-      rate.append(label(doc, "span", percentage.format(value), "n"));
-    } else rate.append(label(doc, "span", "—", "n"));
-    rate.append(label(doc, "span", route ? `${number.format(route.followed)} of ${number.format(route.invocations)}` : "No data", "sr"));
+    rate.append(label(doc, "span", coverage ? `Sessions: ${coverageLabel(coverage.session)}` : "No data", "n"));
+    if (coverage) rate.append(label(doc, "span", `Turns: ${coverageLabel(coverage.turn)}`, "n"));
     const origins = Object.entries({ You: row.manual, Model: row.agent, Unknown: row.unknown }).map(([source, count]) => {
       const cell = label(doc, "span", number.format(count), "origin-count");
       cell.setAttribute("data-label", source);
@@ -121,14 +117,23 @@ function skillTable(doc, data, skills, choose) {
 
 /** @param {Document} doc @param {import("./contracts.mjs").OverviewResponse} data @param {(skill:string)=>void} choose */
 export function drawSkillInsights(doc, data, choose) {
-  const skills = rankedSkills(data.actions, "calls").filter(row => row.calls > 0);
+  const skills = rankedSkills(data.actions, "calls").filter(row => row.calls > 0 || data.coverage.skills.some(item => item.id === row.name && item.turn.total > 0));
   skillTable(doc, data, skills, choose);
   bars(doc, "subagent-reads", "subagent-expand", countRows(data.subagentReads));
   bars(doc, "version-counts", "versions-expand", countRows(data.versions));
   node(doc, "read-count").textContent = `${number.format(data.references.reduce((total,row) => total + row.count, 0))} reference reads`;
-  const { followed, total } = routingTotals(data);
-  node(doc, "routing-rate").textContent = total ? percentage.format(followed / total) : "—";
-  node(doc, "routing-count").textContent = total ? `${number.format(followed)} of ${number.format(total)} tracked invocations` : "No tracked invocations";
+  const { session, turn, historical, reads, excluded } = data.coverage;
+  node(doc, "routing-rate").textContent = session.total ? percentage.format(session.matched / session.total) : "—";
+  node(doc, "routing-count").textContent = session.total ? `${number.format(session.matched)} of ${number.format(session.total)} skill and session pairs` : "No invoked sessions";
+  node(doc, "turn-coverage").textContent = coverageLabel(turn);
+  node(doc, "historical-coverage").textContent = coverageLabel(historical);
+  node(doc, "coverage-reads").textContent = `Direct reads: ${number.format(reads.direct)} (${number.format(reads.earlier)} earlier, ${number.format(reads.unmatched)} unmatched). Unknown attribution: ${number.format(reads.unknown)}. Unverified: ${number.format(reads.unverified)}. Unresolved: ${number.format(reads.unresolved)}.`;
+  node(doc, "coverage-excluded").textContent = `${number.format(excluded.incomplete)} incomplete, ${number.format(excluded.inferred)} inferred, ${number.format(excluded.unknown)} unknown.`;
+  const coverageBreakdown = node(doc, "coverage-breakdown");
+  coverageBreakdown.replaceChildren();
+  for (const [title, rows] of /** @type {const} */ ([["Role", data.coverage.roles], ["Version", data.coverage.versions]])) {
+    for (const row of rows) coverageBreakdown.append(label(doc, "p", `${title} ${row.id}: sessions ${coverageLabel(row.session)}, turns ${coverageLabel(row.turn)}`, "t-detail"));
+  }
   const hostCounts = Object.entries(data.sessionHosts).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]);
   const sessionTotal = hostCounts.reduce((sum, [, count]) => sum + count, 0);
   const [top] = hostCounts;
@@ -141,7 +146,7 @@ export function drawSkillInsights(doc, data, choose) {
 
 /** @param {import("./contracts.mjs").OverviewResponse} data */
 function routingTotals(data) {
-  return { total: data.routing.reduce((sum,row) => sum + row.invocations, 0), followed: data.routing.reduce((sum,row) => sum + row.followed, 0) };
+  return { total: data.coverage.session.total, followed: data.coverage.session.matched };
 }
 
 /** Change badges compare with the previous period of equal length. No previous data, no badge.
@@ -169,7 +174,7 @@ export function drawDeltas(doc, data, previous) {
   if (!now.total || !before.total) badge("routing-delta", undefined, 0);
   else {
     const points = 100 * (now.followed / now.total - before.followed / before.total);
-    badge("routing-delta", `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(Math.round(points * 10) / 10)} pt`, Math.sign(points));
+    badge("routing-delta", `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(Math.round(points * 10) / 10)} pt`, 0);
   }
 }
 
@@ -257,7 +262,8 @@ export function routingChecks(report) {
       if (check.category !== "selection") continue;
       if (typeof check.expected !== "string" || typeof check.observed !== "string" || typeof check.coverageId !== "string" ||
           !["pass","fail","inconclusive"].includes(String(check.outcome))) throw new Error("Invalid selection result.");
-      checks.push({ ...check, caseId: trial.caseId, expected: check.expected, observed: check.observed, coverageId: check.coverageId, outcome: String(check.outcome) });
+      if (check.direction !== undefined && (typeof check.direction !== "string" || !["required", "forbidden", "alternative"].includes(check.direction))) throw new Error("Invalid selection direction.");
+      checks.push({ ...check, ...(typeof check.direction === "string" ? { direction: check.direction } : {}), caseId: trial.caseId, expected: check.expected, observed: check.observed, coverageId: check.coverageId, outcome: String(check.outcome) });
     }
   }
   return checks;
@@ -277,6 +283,21 @@ export function summarizeRouting(checks) {
   return [...skills.values()].sort((a, b) => a.skill.localeCompare(b.skill));
 }
 
+/** @param {ReturnType<typeof routingChecks>} checks */
+export function summarizeReferenceRouting(checks) {
+  /** @type {Map<string, {coverageId: string, caseId: string, direction: string, pass: number, fail: number, inconclusive: number}>} */
+  const rows = new Map();
+  for (const { coverageId, caseId, direction, outcome } of checks) {
+    if (coverageId.endsWith("/router")) continue;
+    const expectedDirection = typeof direction === "string" ? direction : "unknown";
+    const key = JSON.stringify([coverageId, caseId, expectedDirection]);
+    const row = rows.get(key) ?? { coverageId, caseId, direction: expectedDirection, pass: 0, fail: 0, inconclusive: 0 };
+    if (outcome === "pass" || outcome === "fail" || outcome === "inconclusive") row[outcome]++;
+    rows.set(key, row);
+  }
+  return [...rows.values()].sort((a, b) => a.coverageId.localeCompare(b.coverageId) || a.caseId.localeCompare(b.caseId) || a.direction.localeCompare(b.direction));
+}
+
 /** @param {Document} doc */
 export async function loadEvaluation(doc) {
   const picker = /** @type {HTMLInputElement} */ (node(doc, "eval-file"));
@@ -286,6 +307,7 @@ export async function loadEvaluation(doc) {
   results.replaceChildren();
   status.textContent = "";
   node(doc, "eval-summary").hidden = true;
+  node(doc, "eval-reference-summary").hidden = true;
   if (!file) return;
   try {
     if (file.size > 32 * 1024 * 1024) throw new Error("Choose an individual run report under 32 MB.");
@@ -303,11 +325,21 @@ export async function loadEvaluation(doc) {
       return row;
     }));
     node(doc, "eval-summary").hidden = !skills.length;
+    const references = summarizeReferenceRouting(checks);
+    node(doc, "eval-reference-rows").replaceChildren(...references.map(({ coverageId, caseId, direction, pass, fail, inconclusive }) => {
+      const row = doc.createElement("tr");
+      const heading = label(doc, "th", coverageId);
+      heading.setAttribute("scope", "row");
+      row.append(heading, label(doc, "td", caseId), label(doc, "td", direction),
+        ...[pass, fail, inconclusive].map(count => label(doc, "td", number.format(count))));
+      return row;
+    }));
+    node(doc, "eval-reference-summary").hidden = !references.length;
     for (const check of [...failed, ...unknown, ...checks.filter(c => c.outcome === "pass")]) {
       const row = doc.createElement("div");
       row.className = "evrow";
       row.append(label(doc, "span", `${check.outcome} · ${check.coverageId} · ${check.caseId}`, "t-item"),
-        label(doc, "span", `Expected: ${check.expected}. Observed: ${check.observed}.`, "t-detail"));
+        label(doc, "span", `Expected: ${check.expected}. Observed: ${check.observed}.${check.direction ? ` Direction: ${check.direction}.` : ""}`, "t-detail"));
       results.append(row);
     }
   } catch (error) {
@@ -408,14 +440,46 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   const hourly = data.seriesIntervalMs < 86_400_000;
   const calls = series.map(point => point.calls);
   const sessions = series.map(point => Object.values(point.hostSessions).reduce((sum, count) => sum + count, 0));
-  const rates = series.map(point => point.routeStarts ? point.routed / point.routeStarts : 0);
   const latest = series.at(-1);
   const partial = latest !== undefined && latest.at + data.seriesIntervalMs > Date.now();
-  for (const [id, values, color] of /** @type {const} */ ([["calls-spark", calls, "c2"], ["sessions-spark", sessions, "c4"], ["routing-spark", series.some(point => point.routeStarts) ? rates : [], "good"]])) {
+  for (const [id, values, color] of /** @type {const} */ ([["calls-spark", calls, "c2"], ["sessions-spark", sessions, "c4"]])) {
     const ceiling = Math.max(1, ...values) * 1.15;
     const holder = node(doc, id);
     holder.replaceChildren();
     if (values.length > 1) holder.append(chartLines(doc, [{ name: "", color, values }], ceiling, true, partial), ...endDots(doc, [{ name: "", color, values }], ceiling, partial));
+  }
+  for (const [id, kind, color] of /** @type {const} */ ([["routing-spark", "session", "c2"], ["turn-coverage-spark", "turn", "c4"]])) {
+    const holder = node(doc, id);
+    holder.replaceChildren();
+    const values = series.map(point => {
+      const ratio = point.coverage?.[kind];
+      return ratio?.total ? ratio.matched / ratio.total : null;
+    });
+    if (values.length < 2 || values.every(value => value === null)) continue;
+    const svg = doc.createElementNS(svgNamespace, "svg");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const group = doc.createElementNS(svgNamespace, "g");
+    group.setAttribute("class", color);
+    /** @type {[number, number][]} */
+    let points = [];
+    const flush = () => {
+      const first = points[0];
+      if (!first) return;
+      const path = doc.createElementNS(svgNamespace, "path");
+      path.setAttribute("class", "ln-s");
+      path.setAttribute("d", points.length === 1 ? `M${first[0].toFixed(2)},${first[1].toFixed(2)}h0.5` : curve(points));
+      group.append(path);
+      points = [];
+    };
+    values.forEach((value, i) => {
+      if (value === null) flush();
+      else points.push([100 * i / (values.length - 1), 100 - 100 * value]);
+    });
+    flush();
+    svg.append(group);
+    holder.append(svg);
   }
   const clients = /** @type {(keyof typeof clientNames)[]} */ (Object.keys(clientNames)).filter(name => data.availableClients.includes(name) && (!host || name === host));
   const all = clients.map(client => ({ name: clientNames[client], color: client, values: series.map(point => point.hostSessions[client]) }));
@@ -439,10 +503,12 @@ export function drawAdoptionTrend(doc, data, host, zoom) {
   drawSessions();
   node(doc, "trend-title").textContent = hourly ? "Skill invocations per hour" : intervalDays === 1 ? "Skill invocations per day" : `Skill invocations per ${intervalDays} days`;
   plotTrend(doc, "chart", dates, [{ name: "Invocations", color: "c2", values: calls }], intervalDays, zoom, true, hourly, partial);
-  node(doc, "chart-details").hidden = !series.some(point => point.calls || point.reads);
-  node(doc, "chart-table").replaceChildren(...series.map(({ at, calls, reads }) => {
+  node(doc, "chart-details").hidden = !series.some(point => point.calls || point.reads || point.coverage?.turn.total);
+  node(doc, "chart-table").replaceChildren(...series.map(({ at, calls, reads, coverage }) => {
     const row = doc.createElement("tr");
-    row.append(label(doc, "td", (hourly ? chartHour : chartDate).format(at)), label(doc, "td", number.format(calls)), label(doc, "td", number.format(reads)));
+    row.append(label(doc, "td", (hourly ? chartHour : chartDate).format(at)), label(doc, "td", number.format(calls)), label(doc, "td", number.format(reads)),
+      label(doc, "td", coverage ? coverageLabel(coverage.session) : "No data"),
+      label(doc, "td", coverage ? coverageLabel(coverage.turn) : "No data"));
     return row;
   }));
 }

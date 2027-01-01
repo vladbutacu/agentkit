@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { prepare, repositoryRoot } from '../fixtures.mts';
-import { codexHost, codexReadMarkers, codexRoutingEvidence, findCodexRead, hasUnresolvedCodexAccess, stageCodex } from './codex.mts';
+import { codexReferenceEvidence, codexHost, codexReadMarkers, codexRoutingEvidence, findCodexRead, hasUnresolvedCodexAccess, stageCodex } from './codex.mts';
 
 test('Codex staging preserves sibling skills for absent variants', () => {
   const source = mkdtempSync(join(tmpdir(), 'skill-host-source-'));
@@ -107,4 +107,18 @@ test('a later no-match search cannot erase a proven earlier cat read', () => {
   const event = { type: 'command_execution', exit_code: 1, command, aggregated_output: 'Write the invocation condition.' };
   assert.equal(findCodexRead([event], path, 'Write the invocation condition.'), event);
   assert.equal(findCodexRead([{ ...event, aggregated_output: '' }], path, 'Write the invocation condition.'), undefined);
+});
+
+test('reference absence requires independent trace and prior-context coverage', () => {
+  const path = '.agents/skills/engineering/references/data-integrity.md';
+  const proof = { completeActionTrace: true, priorContextAccountedFor: true };
+  assert.equal(codexReferenceEvidence([], path, 'guidance').status, 'unknown');
+  assert.equal(codexReferenceEvidence([], path, 'guidance', { ...proof, priorContextAccountedFor: false }).status, 'unknown');
+  assert.equal(codexReferenceEvidence([], path, 'guidance', proof).status, 'missing');
+  const unresolved = [{ type: 'command_execution', command: 'cat "$FILE"', exit_code: 0, aggregated_output: 'other' }];
+  assert.equal(codexReferenceEvidence(unresolved, path, 'guidance', proof).status, 'unknown');
+  const collision = [{ type: 'command_execution', command: 'cat .agents/skills/other/references/data-integrity.md',
+    exit_code: 0, aggregated_output: 'guidance' }];
+  assert.notEqual(codexReferenceEvidence(collision, path, 'guidance').status, 'found');
+  assert.equal(codexReferenceEvidence(collision, path, 'guidance', proof).status, 'missing');
 });

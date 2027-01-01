@@ -18,6 +18,7 @@ interface NormalizedCheck {
   id: string;
   category: string;
   coverageId?: string;
+  direction?: CheckInput['direction'];
   required: boolean;
   outcome: CheckOutcome;
   expected: string;
@@ -30,6 +31,7 @@ export function normalizeTrial(input: TrialInput) {
     id: check.id,
     category: check.category ?? 'behavior',
     ...(check.coverageId ? { coverageId: check.coverageId } : {}),
+    ...(check.direction ? { direction: check.direction } : {}),
     required: check.required !== false,
     outcome: check.pass === null || check.pass === undefined ? 'inconclusive' : check.pass ? 'pass' : 'fail',
     expected: String(check.expected ?? ''),

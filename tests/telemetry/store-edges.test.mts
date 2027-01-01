@@ -286,3 +286,22 @@ test("opening a new store gives up with the busy error once another writer holds
   blocker.exec("BEGIN EXCLUSIVE");
   assert.throws(() => writeEvents([{ host: "codex", session, kind: "session", at: now }], directory), /locked|busy/i);
 });
+
+test("overview derives only turn durations while the timeline retains tool timing and attribution", t => {
+  const directory = folder(t);
+  const scope = { host: "codex", session, turnKey: "t", actorKey: "a", role: "parent", attribution: "native", pluginVersion: "1.6.0" } as const;
+  writeEvents([
+    { ...scope, at: now - 100, kind: "turn", phase: "start", key: "turn" },
+    { ...scope, at: now - 40, kind: "tool", phase: "start", key: "tool" },
+    { ...scope, at: now - 10, kind: "tool", phase: "end", key: "tool", outcome: "failure" },
+    { ...scope, at: now - 5, kind: "reference-read", name: "engineering/debugging", readEvidence: "access" },
+    { ...scope, at: now, kind: "turn", phase: "end", key: "turn", tokens: 17 },
+  ], directory);
+  const since = now - 20;
+  const timeline = readEvents({ since }, directory);
+  assert.deepEqual(timeline.map(e => e.durationMs), [30, undefined, 100]);
+  const overview = readEvents({ since, turnDurationsOnly: true }, directory);
+  assert.deepEqual(overview, [{ ...timeline[0], durationMs: undefined }, ...timeline.slice(1)]);
+  assert.equal(overview[1]?.readEvidence, "access");
+  assert.equal(overview[2]?.tokens, 17);
+});

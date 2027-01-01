@@ -296,7 +296,7 @@ test("the stat cards carry change badges against the period before", async ({ pa
   // Nothing was timed with a routing start, so the routing card has no badge.
   await expect(page.locator("#routing-delta")).toBeHidden();
   await expect(page.locator("#routing-rate")).toHaveText("—");
-  await expect(page.locator("#routing-count")).toHaveText("No tracked invocations");
+  await expect(page.locator("#routing-count")).toHaveText("No invoked sessions");
   for (const range of ["all", "1", "90"] as const) {
     await page.locator(`#range button[data-range="${range}"]`).click();
     await expect(kpi(page).sessions).toHaveText(String(expected(rangeWindow(range)).sessions));
@@ -720,7 +720,7 @@ test("a heatmap cell selects the sessions behind it, and the chip clears it", as
 test("a routing results file adds a summary, and a bad file says why", async ({ page, control }) => {
   covers("analytics.sessions");
   await open(page, control.origin, control.launchUrl(), "sessions");
-  const check = (outcome: string, coverageId: string) => ({ category: "selection", expected: "audit", observed: "design", coverageId, outcome });
+  const check = (outcome: string, coverageId: string) => ({ category: "selection", expected: "audit", observed: "design", coverageId, outcome, direction: "required" });
   const report = { schemaVersion: 1, trials: [{ caseId: "case-1", checks: [check("pass", "audit/a"), check("fail", "audit/b"), check("inconclusive", "design/c"), { ...check("pass", "x"), category: "other" }] }] };
   await page.locator("#eval-file").setInputFiles({ name: "results.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(report)) });
   await expect(page.locator("#eval-status")).toHaveText("3 selection checks · 1 failed · 1 inconclusive · 1 passed");
@@ -728,6 +728,9 @@ test("a routing results file adds a summary, and a bad file says why", async ({ 
   await expect(page.locator("#eval-skills tr th")).toHaveText(["audit", "design"]);
   await expect(page.locator("#eval-skills tr").first().locator("td")).toHaveText(["1", "1", "0"]);
   await expect(page.locator("#eval-skills tr").nth(1).locator("td")).toHaveText(["0", "0", "1"]);
+  await expect(page.locator("#eval-reference-summary")).toBeVisible();
+  await expect(page.locator("#eval-reference-rows tr th")).toHaveText(["audit/a", "audit/b", "design/c"]);
+  await expect(page.locator("#eval-reference-rows tr").first().locator("td")).toHaveText(["case-1", "required", "1", "0", "0"]);
   const results = page.locator("#eval-results .evrow");
   await expect(results).toHaveCount(3);
   await expect(results.first()).toContainText("fail · audit/b · case-1");

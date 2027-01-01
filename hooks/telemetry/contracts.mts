@@ -5,8 +5,20 @@ export const phases = ["start", "end"] as const;
 export const outcomes = ["success", "failure"] as const;
 export const origins = ["manual", "agent"] as const;
 
+export const roles = ["parent", "subagent", "unknown"] as const;
+export const attributions = ["native", "inferred", "unknown"] as const;
+export const readEvidenceKinds = ["access", "mention", "unverified", "unresolved"] as const;
+export type EventContext = {
+  turnKey?: string;
+  actorKey?: string;
+  role?: typeof roles[number];
+  attribution?: typeof attributions[number];
+  readEvidence?: typeof readEvidenceKinds[number];
+  pluginVersion?: string;
+};
+
 export type Host = typeof hosts[number];
-export type TelemetryEvent = {
+export type TelemetryEvent = EventContext & {
   at: number;
   host: Host;
   session: string;
@@ -21,7 +33,7 @@ export type TelemetryEvent = {
 };
 
 export type DashboardEvent = Pick<TelemetryEvent, "at" | "kind"> &
-  Partial<Pick<TelemetryEvent, "name" | "phase" | "outcome" | "origin" | "durationMs" | "tokens">>;
+  Partial<Pick<TelemetryEvent, "name" | "phase" | "outcome" | "origin" | "durationMs" | "tokens" | "turnKey" | "actorKey" | "role" | "attribution" | "readEvidence" | "pluginVersion">>;
 export type SkillOrigins = { manual: number; agent: number; unknown: number };
 export type Action = { kind: TelemetryEvent["kind"]; name: string; count: number; origins?: SkillOrigins };
 export type SessionReview = { reason: "skill-expected" | "unnecessary" | "unobservable" | "uncertain"; skill: string | null };
@@ -31,12 +43,24 @@ export function isSessionReview(value: unknown): value is SessionReview {
     : (value.reason === "unnecessary" || value.reason === "unobservable" || value.reason === "uncertain") && value.skill === null);
 }
 export type SessionSummary = { calls: number; reads: number; tools: number; review?: SessionReview; host: Host; session: string; first: number; last: number; turns: number; actions: number; medianTurnMs: number | null };
-export type ActivityBucket = { at: number; count: number; sessions: number; invokingSessions: number; calls: number; reads: number; hostSessions: Record<Host, number>; routeStarts: number; routed: number };
+export type CoverageRatio = { matched: number; total: number };
+export type CoverageCounts = {
+  session: CoverageRatio; turn: CoverageRatio; historical: CoverageRatio;
+  reads: { direct: number; earlier: number; unmatched: number; unknown: number; unverified: number; unresolved: number };
+  excluded: { incomplete: number; inferred: number; unknown: number };
+};
+export type Coverage = CoverageCounts & {
+  skills: (CoverageCounts & { id: string })[];
+  roles: (CoverageCounts & { id: string })[];
+  versions: (CoverageCounts & { id: string })[];
+};
+export type ActivityBucket = { coverage?: { session: CoverageRatio; turn: CoverageRatio }; at: number; count: number; sessions: number; invokingSessions: number; calls: number; reads: number; hostSessions: Record<Host, number>; routeStarts: number; routed: number };
 
 export type OverviewResponse = {
   partialHistory?: boolean;
   availableClients: Host[];
   sessionHosts: Record<Host, number>;
+  coverage: Coverage;
   routing: { skill: string; invocations: number; followed: number }[];
   references: { id: string; count: number }[];
   subagentReads: { id: string; count: number }[];
@@ -107,8 +131,23 @@ export function isRetentionDays(value: unknown): value is number | null {
   return value === null || safeInteger(value, 1);
 }
 
+function validRatio(value: unknown): value is CoverageRatio {
+  return object(value) && safeInteger(value.matched) && safeInteger(value.total) && value.matched <= value.total;
+}
+
+function validCoverage(value: unknown): value is CoverageCounts {
+  return object(value) && [value.session, value.turn, value.historical].every(validRatio) &&
+    object(value.reads) && ["direct", "earlier", "unmatched", "unknown", "unverified", "unresolved"].every(key => safeInteger((value.reads as Record<string, unknown>)[key])) &&
+    object(value.excluded) && ["incomplete", "inferred", "unknown"].every(key => safeInteger((value.excluded as Record<string, unknown>)[key]));
+}
+
+function validCoverageRows(value: unknown): boolean {
+  return Array.isArray(value) && value.every(row => object(row) && typeof row.id === "string" && validCoverage(row));
+}
+
 export function isOverviewResponse(value: unknown): value is OverviewResponse {
   if (!object(value)) return false;
+  if (!object(value.coverage) || ![value.coverage.skills, value.coverage.roles, value.coverage.versions].every(validCoverageRows) || !validCoverage(value.coverage)) return false;
   const counts = value.counts;
   const performance = value.performance;
   if (value.partialHistory !== undefined && typeof value.partialHistory !== "boolean") return false;
@@ -128,6 +167,7 @@ export function isOverviewResponse(value: unknown): value is OverviewResponse {
       !(performance.medianTurnMs === null || (number(performance.medianTurnMs) && performance.medianTurnMs >= 0)) ||
       !safeInteger(value.invokingSessions) || value.invokingSessions > Number(counts.sessions) ||
       !Array.isArray(value.series) || value.series.length > 30 || !value.series.every((point) => object(point) && isTelemetryTimestamp(point.at) &&
+        (point.coverage === undefined || object(point.coverage) && validRatio(point.coverage.session) && validRatio(point.coverage.turn)) &&
         [point.count, point.sessions, point.invokingSessions, point.calls, point.reads, point.routeStarts, point.routed].every(n => safeInteger(n)) &&
         object(point.hostSessions) && Object.values(point.hostSessions).every(n => safeInteger(n)) &&
         Number(point.invokingSessions) <= Number(point.sessions)) ||
@@ -157,6 +197,12 @@ export function isSessionResponse(value: unknown): value is SessionResponse {
       (event.phase === undefined || oneOf(phases, event.phase)) &&
       (event.outcome === undefined || oneOf(outcomes, event.outcome)) &&
       (event.origin === undefined || oneOf(origins, event.origin)) &&
+      (event.turnKey === undefined || typeof event.turnKey === "string") &&
+      (event.actorKey === undefined || typeof event.actorKey === "string") &&
+      (event.role === undefined || oneOf(roles, event.role)) &&
+      (event.attribution === undefined || oneOf(attributions, event.attribution)) &&
+      (event.readEvidence === undefined || oneOf(readEvidenceKinds, event.readEvidence)) &&
+      (event.pluginVersion === undefined || typeof event.pluginVersion === "string") &&
       (event.durationMs === undefined || safeInteger(event.durationMs)) &&
       (event.tokens === undefined || safeInteger(event.tokens)));
 }

@@ -4,13 +4,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { cleanupAfterFailure, isRecord } from "../runtime/value.mts";
-import { isSessionReview, type SessionReview, hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp, type Host, type TelemetryEvent } from "./contracts.mts";
+import { roles, attributions, readEvidenceKinds, isSessionReview, type SessionReview, hosts, kinds, outcomes, origins, phases, isNonnegativeSafeInteger, isRetentionDays, isTelemetryHost, isTelemetryTimestamp, type Host, type TelemetryEvent } from "./contracts.mts";
 
 export function hash(...values: string[]): string {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
 }
 
-type Filters = { since?: number; until?: number; host?: Host; session?: string; kind?: TelemetryEvent["kind"]; descending?: boolean };
+type TurnScope = { host: Host; session: string; turnKey: string };
+type Filters = { turnDurationsOnly?: boolean; turns?: readonly TurnScope[]; since?: number; until?: number; host?: Host; session?: string; kind?: TelemetryEvent["kind"]; descending?: boolean };
 type EventRow = Pick<TelemetryEvent, "at" | "host" | "session" | "kind"> & {
   [K in Exclude<keyof TelemetryEvent, "at" | "host" | "session" | "kind">]-?: NonNullable<TelemetryEvent[K]> | null;
 };
@@ -97,6 +98,34 @@ function openStore(directory = join(process.env.XDG_STATE_HOME ?? join(homedir()
   }
 }
 
+const contextColumns = ["turn_key", "actor_key", "role", "attribution", "read_evidence", "plugin_version"] as const;
+
+function contextColumnsPresent(db: DatabaseSync): Set<string> {
+  return new Set(db.prepare("PRAGMA table_info(events)").all().map(row => String(row.name)));
+}
+
+function validContext(field: string, value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (field === "role") return includes(roles, value);
+  if (field === "attribution") return includes(attributions, value);
+  if (field === "readEvidence") return includes(readEvidenceKinds, value);
+  if (field === "pluginVersion") return typeof value === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(value);
+  return typeof value === "string" && /^[a-zA-Z0-9:_-]{1,256}$/.test(value);
+}
+
+function ensureContextColumns(db: DatabaseSync): void {
+  const columns = contextColumnsPresent(db);
+  const hasIndex = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'events_by_turn'").get();
+  if (contextColumns.every(column => columns.has(column)) && hasIndex) return;
+  transaction(db, () => {
+    const present = contextColumnsPresent(db);
+    for (const column of contextColumns) {
+      if (!present.has(column)) db.exec(`ALTER TABLE events ADD COLUMN ${column} TEXT`);
+    }
+    db.exec("CREATE INDEX IF NOT EXISTS events_by_turn ON events (host, session, turn_key, at) WHERE turn_key IS NOT NULL");
+  });
+}
+
 function connectStore(path: string, timeout: number): DatabaseSync {
   const db = new DatabaseSync(path, { timeout });
   try {
@@ -134,6 +163,7 @@ function connectStore(path: string, timeout: number): DatabaseSync {
     }
     if (version() !== 1) throw new Error("Unsupported telemetry database version");
     db.exec(`PRAGMA busy_timeout = ${writeTimeoutMs}`);
+    ensureContextColumns(db);
     return db;
   } catch (error) {
     cleanupAfterFailure(error, "telemetry database initialization", () => db.close());
@@ -195,6 +225,9 @@ export function writeEvents(events: readonly TelemetryEvent[], stateDirectory?: 
         throw new TypeError(`Invalid telemetry event ${index}: ${field} is unsupported`);
       }
     }
+    for (const field of ["turnKey", "actorKey", "role", "attribution", "readEvidence", "pluginVersion"] as const) {
+      if (!validContext(field, event[field])) throw new TypeError(`Invalid telemetry event ${index}: ${field} is unsupported`);
+    }
     for (const field of ["at", "durationMs", "tokens"] as const) {
       const value: unknown = event[field];
       const valid = field === "at" ? isTelemetryTimestamp(value) : value === undefined || isNonnegativeSafeInteger(value);
@@ -206,31 +239,44 @@ export function writeEvents(events: readonly TelemetryEvent[], stateDirectory?: 
   }
   using db = openStore(stateDirectory);
   transaction(db, () => {
-    const insert = db.prepare(`INSERT INTO events (at, host, session, kind, name, phase, key, outcome, origin, duration_ms, tokens)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
+    const insert = db.prepare(`INSERT INTO events (at, host, session, kind, name, phase, key, outcome, origin, duration_ms, tokens, turn_key, actor_key, role, attribution, read_evidence, plugin_version)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
+    const manualSkill = db.prepare(`SELECT 1 FROM events WHERE host = ? AND session = ? AND kind = 'skill'
+      AND origin = 'manual' AND name = ? AND turn_key = ? AND actor_key IS ? LIMIT 1`);
     const lastTurn = db.prepare(`SELECT key FROM events WHERE session = ? AND host = 'claude'
       AND kind = 'turn' AND phase = 'start' AND at <= ? ORDER BY at DESC, id DESC LIMIT 1`);
-    for (const { at, host, session, kind, name, phase, key, outcome, origin, durationMs, tokens } of events) {
+    for (const { at, host, session, kind, name, phase, key, outcome, origin, durationMs, tokens, turnKey, actorKey, role, attribution, readEvidence, pluginVersion } of events) {
       // Claude's command hooks do not include a turn ID. Use the latest observed prompt in that chat.
       const operation = key ?? (host === "claude" && kind === "turn"
         ? phase === "start" ? randomBytes(32).toString("hex") : lastTurn.get(session, at)?.key
         : null);
+      if (kind === "skill" && origin === "agent" && turnKey && name &&
+          manualSkill.get(host, session, name, turnKey, actorKey ?? null)) continue;
       insert.run(at, host, session, kind, name ?? null, phase ?? null, operation ?? null, outcome ?? null,
-        origin ?? null, durationMs ?? null, tokens ?? null);
+        origin ?? null, durationMs ?? null, tokens ?? null, turnKey ?? null, actorKey ?? null, role ?? null, attribution ?? null, readEvidence ?? null, pluginVersion ?? null);
     }
     prune(db);
   });
 }
 
-export function recordCodexActivation(session: string, turnKey: string, name: string, at: number, version?: string): void {
-  using db = openStore();
+export function skillOperationKey(turnKey: string, name: string, actorKey?: string | null): string {
+  return actorKey ? `${turnKey}:${actorKey}:${name}` : `${turnKey}:${name}`;
+}
+
+export function recordCodexActivation(session: string, turnKey: string, name: string, at: number, version?: string,
+  actorKey?: string, stateDirectory?: string): void {
+  if (!validContext("turnKey", turnKey) || !validContext("pluginVersion", version) || !validContext("actorKey", actorKey) ||
+      !isTelemetryTimestamp(at) || typeof session !== "string" || !session ||
+      typeof name !== "string" || !name) throw new TypeError("Invalid Codex activation");
+  using db = openStore(stateDirectory);
   transaction(db, () => {
     prune(db);
-    const activation = db.prepare(`INSERT INTO events (at, host, session, kind, name, key, origin, phase)
-      SELECT ?, 'codex', ?, 'skill', ?, ?, 'agent', 'start'
+    const activation = db.prepare(`INSERT INTO events (at, host, session, kind, name, key, origin, phase, turn_key, actor_key, role, attribution, plugin_version)
+      SELECT ?, 'codex', ?, 'skill', ?, ?, 'agent', 'start', ?, ?, ?, 'native', ?
       WHERE EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='turn' AND phase='start' AND key=?)
-      AND NOT EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='skill' AND key=? AND name=?)
-      ON CONFLICT DO NOTHING`).run(at, session, name, turnKey + ":" + name, session, turnKey, session, turnKey, name);
+      AND NOT EXISTS (SELECT 1 FROM events WHERE host='codex' AND session=? AND kind='skill' AND name=?
+        AND (key=? OR (origin='manual' AND turn_key=? AND actor_key IS ?)))
+      ON CONFLICT DO NOTHING`).run(at, session, name, skillOperationKey(turnKey, name, actorKey), turnKey, actorKey ?? null, actorKey ? "subagent" : "unknown", version ?? null, session, turnKey, session, name, skillOperationKey(turnKey, name, actorKey), turnKey, actorKey ?? null);
     if (version && activation.changes) {
       db.prepare(`INSERT INTO events(at, host, session, kind, name) VALUES (?, 'codex', ?, 'plugin-version', ?)`)
         .run(at, session, version);
@@ -273,6 +319,12 @@ function eventName(kind: TelemetryEvent["kind"], name?: string): string | undefi
   return name;
 }
 
+function optionalText(value: unknown, key: string): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value !== "string") throw new Error(`Invalid telemetry event ${key} in database`);
+  return value;
+}
+
 export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): Generator<TelemetryEvent> {
   using db = openExistingStore(stateDirectory);
   if (!db) return;
@@ -292,42 +344,59 @@ export function* iterateEvents(filters: Filters = {}, stateDirectory?: string): 
     where.push(`event.${clause}`);
     values.push(value);
   }
+  if (filters.turns !== undefined) {
+    if (!filters.turns.length) return;
+    where.push("(event.host, event.session, event.turn_key) IN (SELECT json_extract(value, '$.host'), json_extract(value, '$.session'), json_extract(value, '$.turnKey') FROM json_each(?)) AND event.turn_key IS NOT NULL");
+    values.push(JSON.stringify(filters.turns));
+  }
+  const present = contextColumnsPresent(db);
+  if (filters.turns !== undefined && !present.has("turn_key")) return;
+  const contextProjection = contextColumns.map(column => present.has(column) ? `event.${column}` : `NULL AS ${column}`).join(", ");
   const order = filters.descending ? "DESC" : "ASC";
-  const rows = db.prepare(`SELECT event.at, event.host, event.session, event.kind, event.name, event.phase, event.key, event.outcome,
-    event.origin, event.tokens, coalesce(event.duration_ms, CASE WHEN event.phase = 'end' AND event.key IS NOT NULL THEN (
+  // The overview uses tool outcomes, but only turns need a lookup of the matching start.
+  const durationScope = filters.turnDurationsOnly ? "event.kind = 'turn' AND " : "";
+  const statement = db.prepare(`SELECT event.at, event.host, event.session, event.kind, event.name, event.phase, event.key, event.outcome,
+    event.origin, event.tokens, ${contextProjection}, coalesce(event.duration_ms, CASE WHEN ${durationScope}event.phase = 'end' AND event.key IS NOT NULL THEN (
       SELECT CASE WHEN event.at - start.at <= 9007199254740991 THEN event.at - start.at END
       FROM events AS start WHERE start.host = event.host AND start.session = event.session
         AND start.kind = event.kind AND start.key = event.key AND start.key IS NOT NULL
         AND coalesce(start.phase, '') = 'start' AND start.at <= event.at
-    ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`)
-    .iterate(...values) as IterableIterator<Record<string, unknown>>;
-  for (const row of rows) {
-    if (!isTelemetryTimestamp(row.at)) continue;
+    ) END) AS durationMs FROM events AS event ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY event.at ${order}, event.id ${order}`);
+  // SQLite's array mode avoids building a second keyed object for each event.
+  statement.setReturnArrays(true);
+  const rows = statement.iterate(...values) as unknown as Iterable<unknown[]>;
+  for (const [at, host, session, kind, name, rawPhase, key, rawOutcome, rawOrigin, tokens,
+    rawTurn, rawActor, rawRole, rawAttribution, rawEvidence, rawVersion, durationMs] of rows) {
+    if (!isTelemetryTimestamp(at)) continue;
     // A newer Agentkit may record hosts or kinds this build does not know yet; skip them so its Analytics keeps working.
-    if (typeof row.host === "string" && !includes(hosts, row.host) || typeof row.kind === "string" && !includes(kinds, row.kind)) continue;
-    if (!includes(hosts, row.host) || typeof row.session !== "string" || !includes(kinds, row.kind)) {
+    if (typeof host === "string" && !includes(hosts, host) || typeof kind === "string" && !includes(kinds, kind)) continue;
+    if (!includes(hosts, host) || typeof session !== "string" || !includes(kinds, kind)) {
       throw new Error("Invalid telemetry event row in database");
     }
-    const optional = (key: string): string | undefined => {
-      const value = row[key];
-      if (value === null || value === undefined) return undefined;
-      if (typeof value !== "string") throw new Error(`Invalid telemetry event ${key} in database`);
-      return value;
-    };
-    const phase = optional("phase");
-    const outcome = optional("outcome");
-    const origin = optional("origin");
+    const phase = optionalText(rawPhase, "phase");
+    const outcome = optionalText(rawOutcome, "outcome");
+    const origin = optionalText(rawOrigin, "origin");
     if ((phase !== undefined && !includes(phases, phase)) || (outcome !== undefined && !includes(outcomes, outcome)) ||
         (origin !== undefined && !includes(origins, origin))) throw new Error("Invalid telemetry event enum in database");
-    const number = (key: "durationMs" | "tokens"): number | undefined => {
-      const value = row[key];
-      return isNonnegativeSafeInteger(value) ? value : undefined;
-    };
+    const turnKey = optionalText(rawTurn, "turn_key");
+    const actorKey = optionalText(rawActor, "actor_key");
+    const role = optionalText(rawRole, "role");
+    const attribution = optionalText(rawAttribution, "attribution");
+    const readEvidence = optionalText(rawEvidence, "read_evidence");
+    const pluginVersion = optionalText(rawVersion, "plugin_version");
+    if (!validContext("turnKey", turnKey) || !validContext("actorKey", actorKey) ||
+        !validContext("role", role) || !validContext("attribution", attribution) ||
+        !validContext("readEvidence", readEvidence) || !validContext("pluginVersion", pluginVersion)) {
+      throw new Error("Invalid telemetry event context in database");
+    }
     yield {
-      host: row.host, session: row.session, kind: row.kind, at: row.at,
-      name: eventName(row.kind, optional("name")), phase: phase as TelemetryEvent["phase"], key: optional("key"),
+      turnKey, actorKey, role: role as TelemetryEvent["role"], attribution: attribution as TelemetryEvent["attribution"],
+      readEvidence: readEvidence as TelemetryEvent["readEvidence"], pluginVersion,
+      host, session, kind, at,
+      name: eventName(kind, optionalText(name, "name")), phase: phase as TelemetryEvent["phase"], key: optionalText(key, "key"),
       outcome: outcome as TelemetryEvent["outcome"], origin: origin as TelemetryEvent["origin"],
-      durationMs: number("durationMs"), tokens: number("tokens"),
+      durationMs: isNonnegativeSafeInteger(durationMs) ? durationMs : undefined,
+      tokens: isNonnegativeSafeInteger(tokens) ? tokens : undefined,
     };
   }
 }
@@ -403,4 +472,12 @@ export function saveReview(host: Host, session: string, review: SessionReview, d
     });
   } finally { db.close(); }
   return saved;
+}
+
+// Review operations share the event writer lock so pruning and review writes cannot race.
+export function withReviewStore<T>(directory: string | undefined, operation: (db: DatabaseSync) => T): T {
+  using db = openStore(directory);
+  let result!: T;
+  transaction(db, () => { prune(db); result = operation(db); });
+  return result;
 }

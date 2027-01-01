@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { isRecord } from "../runtime/value.mts";
 import { isDashboardCommand } from "./commands.mts";
 import { fromFreehand, fromVibe } from "./host-events.mts";
-import { hash, completedTurns, latestTurnKey, recordCodexActivation, writeEvents } from "./store.mts";
-import { skillNames, type Host, type TelemetryEvent } from "./contracts.mts";
+import { hash, completedTurns, latestTurnKey, recordCodexActivation, skillOperationKey, writeEvents } from "./store.mts";
+import { skillNames, type Host, type TelemetryEvent, type EventContext } from "./contracts.mts";
 
 type Input = Record<string, unknown>;
 type Activity = Omit<TelemetryEvent, "at" | "host" | "session">;
@@ -107,6 +107,10 @@ function outcomeOf(host: Host, kind: string, category: string, event: Input): Ou
     return code === undefined ? "success" : code === "0" ? "success" : "failure";
   }
   if (host !== "codex") return "success";
+  if (category === "shell" && typeof result === "string") {
+    const code = /(?:^|\n)(?:Process exited with code (\d+)|Exit code: (\d+))\s*(?:\n|$)/i.exec(result.slice(0, 512));
+    return code ? (Number(code[1] ?? code[2]) === 0 ? "success" : "failure") : undefined;
+  }
   if (!isRecord(result)) return;
   if (category === "shell" && typeof result.exit_code === "number") return result.exit_code === 0 ? "success" : "failure";
   if (category === "mcp" && (typeof result.isError === "boolean" || Array.isArray(result.content))) {
@@ -131,9 +135,9 @@ function expandBraces(word: string): string[] {
   return results;
 }
 
-/** Split a shell line into words, honouring quotes. A word is undefined when it needs expansion beyond `~`, `$HOME` or braces.
+/** Split a shell line into words, honouring quotes. Words needing dynamic expansion remain unknown.
  * On Windows a backslash separates path parts, so it is kept rather than read as an escape. */
-function shellWords(segment: string): (string | undefined)[] {
+function shellWords(segment: string, literals: Map<string, string>): (string | undefined)[] {
   const windows = process.platform === "win32";
   const pattern = windows ? /'([^']*)'|"([^"]*)"|([^\s'"]+)/g : /'([^']*)'|"((?:[^"\\]|\\.)*)"|((?:[^\s'"\\]|\\.)+)/g;
   const words: (string | undefined)[] = [];
@@ -142,25 +146,72 @@ function shellWords(segment: string): (string | undefined)[] {
       words.push(single);
       continue;
     }
-    const word = (double ?? bare)!.replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, homedir());
+    const raw = double ?? bare;
+    const variable = /^(?:\$([A-Za-z_][A-Za-z_0-9]*)|\$\{([A-Za-z_][A-Za-z_0-9]*)\})$/.exec(raw!);
+    if (variable && literals.has(variable[1] ?? variable[2]!)) {
+      words.push(literals.get(variable[1] ?? variable[2]!));
+      continue;
+    }
+    const word = raw!;
     for (const item of bare === undefined ? [word] : expandBraces(word)) {
-      words.push(/[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
+      words.push(/^~|[$`*?]/.test(item) ? undefined : windows ? item : item.replace(/\\(.)/g, "$1"));
     }
   }
   return words;
 }
 
+/** Split only at shell operators outside quotes. Substitutions are deliberately unsupported. */
+function shellSegments(command: string): string[] {
+  if (command.includes("$(") || command.includes("`")) return [];
+  const segments: string[] = [];
+  let quote = "";
+  let start = 0;
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index]!;
+    if (char === "\\" && quote !== "'") { index++; continue; }
+    if (quote) {
+      if (char === quote) quote = "";
+      continue;
+    }
+    if (char === "'" || char === '"') { quote = char; continue; }
+    if (char === "#" && (index === start || /\s/.test(command[index - 1]!))) {
+      segments.push(command.slice(start, index));
+      const newline = command.indexOf("\n", index);
+      if (newline < 0) return segments;
+      index = newline;
+      start = index + 1;
+    } else if (char === ";" || char === "|" || char === "\n" || (char === "&" && command[index + 1] === "&")) {
+      segments.push(command.slice(start, index));
+      if ((char === "|" || char === "&") && command[index + 1] === char) index++;
+      start = index + 1;
+    }
+  }
+  if (quote) return [];
+  segments.push(command.slice(start));
+  return segments;
+}
+
 /** Literal file arguments of plain read commands, in every part of a compound shell command. */
-function shellReadPaths(command: string): string[] {
+function shellReadPaths(command: string): { paths: string[]; unresolved: boolean } {
   const paths: string[] = [];
-  for (const raw of command.split(/\n|;|&&|\|\||\|/)) {
-    const words = shellWords(raw.trim().replace(/^(?:(?:do|then|else|\{|\()\s+)+/, ""));
+  let unresolved = false;
+  const literals = new Map<string, string>();
+  const segments = shellSegments(command);
+  if (!segments.length && command.split(/[^a-zA-Z0-9_-]+/).some(word => readCommands.has(word))) unresolved = true;
+  // Only a standalone literal assignment followed by one unconditional command is safe to substitute.
+  const assignment = segments.length === 2 && command.trimStart().startsWith(segments[0]!.trim() + ";")
+    ? /^([A-Za-z_][A-Za-z_0-9]*)=(?:"((?:[^"$`\\]|\\[^"$`\\\n])*)"|'([^']*)'|([\w./-]+))$/.exec(segments[0]!.trim()) : null;
+  if (assignment) literals.set(assignment[1]!, assignment[2] ?? assignment[3] ?? assignment[4]!);
+  for (const raw of assignment ? segments.slice(1) : segments) {
+    const segment = raw.trim().replace(/^(?:(?:do|then|else|\{|\()\s+)+/, "");
+    const words = shellWords(segment, literals);
+    literals.clear();
     const name = words[0];
     if (!name || !readCommands.has(basename(name))) continue;
     let scriptPending = basename(name) === "sed";
     for (let index = 1; index < words.length; index++) {
       const word = words[index];
-      if (word === undefined) continue;
+      if (word === undefined) { unresolved = true; continue; }
       if (/^(?:\d*>>?|&>|<)$/.test(word)) { index++; continue; }
       if (/^(?:\d*>>?|&>)/.test(word)) continue;
       if (word.startsWith("-")) {
@@ -170,24 +221,25 @@ function shellReadPaths(command: string): string[] {
       }
       if (scriptPending) { scriptPending = false; continue; }
       paths.push(word);
-      if (paths.length >= maxShellReads) return paths;
+      if (paths.length >= maxShellReads) return { paths, unresolved };
     }
   }
-  return paths;
+  return { paths, unresolved };
 }
 
-function readPaths(event: Input, category: string): string[] {
+function readPaths(event: Input, category: string): { paths: string[]; unresolved: boolean } {
   const input = event.tool_input;
-  if (!isRecord(input)) return [];
+  if (!isRecord(input)) return { paths: [], unresolved: false };
   if (category === "read") {
     const path = input.file_path ?? input.path ?? input.filePath;
-    return typeof path === "string" ? [path] : [];
+    return { paths: typeof path === "string" ? [path] : [], unresolved: typeof path !== "string" };
   }
   const command = Array.isArray(input.command) && input.command.every(part => typeof part === "string")
     ? input.command.at(-1) : input.command;
-  if (category !== "shell" || typeof command !== "string") return [];
+  if (category !== "shell" || typeof command !== "string") return { paths: [], unresolved: false };
   const cwd = typeof event.cwd === "string" ? event.cwd : undefined;
-  return [...new Set(shellReadPaths(command).map(path => isAbsolute(path) || !cwd ? path : resolve(cwd, path)))];
+  const result = shellReadPaths(command);
+  return { paths: [...new Set(result.paths.map(path => isAbsolute(path) || !cwd ? path : resolve(cwd, path)))], unresolved: result.unresolved };
 }
 
 const installRoots = new Map<string, boolean>([[root.split(sep).join("/").replace(/\/$/, ""), true]]);
@@ -208,22 +260,25 @@ function isAgentkitRoot(directory: string): boolean {
   return result;
 }
 
-function ownReference(path: string | undefined): string | undefined {
+function ownReference(path: string | undefined, host: Host) {
   if (!path || !isAbsolute(path) || !path.endsWith(".md")) return;
   try {
     const file = realpathSync(path).split(sep).join("/");
     const match = /\/(?:skills\/([a-z][a-z0-9-]*)|features\/obsidian\/(vault))\/references\/([\w./-]+)\.md$/.exec(file);
     const skill = match?.[1] ?? match?.[2];
-    if (match && skill && skills.has(skill) && isAgentkitRoot(file.slice(0, match.index))) return `${skill}/${match[3]}`;
+    if (match && skill && skills.has(skill)) {
+      const installation = file.slice(0, match.index);
+      if (isAgentkitRoot(installation)) return { name: `${skill}/${match[3]}`, pluginVersion: pluginVersion(host, installation) };
+    }
   } catch {
     // The host can report a path from a sandbox that has already closed.
   }
 }
 
-function pluginVersion(host: Host): string | undefined {
+function pluginVersion(host: Host, installation = root): string | undefined {
   try {
     const directory: Record<Host, string> = { codex: ".codex-plugin", claude: ".claude-plugin", cursor: ".cursor-plugin", kiro: ".codex-plugin", crew: ".codex-plugin", pi: ".codex-plugin", opencode: ".codex-plugin", kilo: ".codex-plugin", vibe: ".codex-plugin", freehand: ".codex-plugin" };
-    const manifest: unknown = JSON.parse(readFileSync(join(root, directory[host], "plugin.json"), "utf8"));
+    const manifest: unknown = JSON.parse(readFileSync(join(installation, directory[host], "plugin.json"), "utf8"));
     if (isRecord(manifest) && typeof manifest.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(manifest.version)) return manifest.version;
   } catch {
     // Version metadata may be absent from an older package.
@@ -239,6 +294,17 @@ function reportedDuration(event: Input): number | undefined {
   return typeof value === "number" ? integer(Math.round(value)) : undefined;
 }
 
+function partialRead(event: Input): boolean {
+  const input = event.tool_input;
+  if (isRecord(input) && ["offset", "limit", "range", "start_line", "end_line", "startLine", "endLine", "pages"]
+    .some(field => input[field] !== undefined)) return true;
+  const response = event.tool_response;
+  if (!isRecord(response)) return false;
+  const file = response.file;
+  return response.truncated === true || (isRecord(response.metadata) && response.metadata.truncated === true) ||
+    (isRecord(file) && typeof file.numLines === "number" && typeof file.totalLines === "number" && file.numLines < file.totalLines);
+}
+
 function toolActivity(host: Host, kind: string, event: Input, key?: string, turnKey?: string): Activity[] {
   const name = toolCategory(event.tool_name);
   if (!name) return [];
@@ -251,16 +317,23 @@ function toolActivity(host: Host, kind: string, event: Input, key?: string, turn
       ? namedSkill(host, event.tool_input.skill ?? event.tool_input.name ?? event.tool_input.id, true) : undefined;
     if (nameFromTool) events.push({ kind: "skill", phase: "start", name: nameFromTool, key: host !== "claude" && turnKey ? `${turnKey}:${nameFromTool}` : key, origin: "agent" });
     const seen = new Set<string>();
-    for (const path of readPaths(event, name)) {
-      const reference = ownReference(path);
+    const reads = readPaths(event, name);
+    const evidence = name === "read" ? partialRead(event) ? "unverified" : "access"
+      : outcome === "success" ? "mention" : "unverified";
+    if (reads.unresolved) {
+      events.push({ kind: "reference-read", readEvidence: "unresolved", key: key && hash(key, "unresolved") });
+    }
+    for (const path of reads.paths) {
+      const source = ownReference(path, host);
+      const reference = source?.name;
       if (reference && !seen.has(reference)) {
         // One command can read several files, so each read gets its own key and the store keeps them all.
         const readKey = key && hash(key, reference);
         seen.add(reference);
-        events.push({ kind: "reference-read", name: reference, key: readKey });
+        events.push({ kind: "reference-read", name: reference, key: readKey, readEvidence: evidence, pluginVersion: source.pluginVersion });
         const agent = event.agent_type ?? event.subagent_type;
         const slug = typeof agent === "string" ? agent.replace(/^agentkit:/, "") : "";
-        if (id(event.agent_id ?? event.subagent_id) || (host === "cursor" && event.subagent_type)) {
+        if (evidence !== "unverified" && (id(event.agent_id ?? event.subagent_id) || (host === "cursor" && event.subagent_type))) {
           const scope = subagents.has(slug) ? slug : "other";
           events.push({ kind: "subagent-reference", name: `${reference.split("/", 1)[0]}/${scope}`, key: readKey });
         }
@@ -269,9 +342,9 @@ function toolActivity(host: Host, kind: string, event: Input, key?: string, turn
         const nameFromRead = ownSkillFile(path);
         if (nameFromRead && !seen.has(nameFromRead)) {
           seen.add(nameFromRead);
-          events.push({ kind: "skill-access", name: nameFromRead, key: key && hash(key, nameFromRead) });
+          events.push({ kind: "skill-access", name: nameFromRead, key: key && hash(key, nameFromRead), readEvidence: evidence });
           // Reading a router directly loads it. The key matches a Codex activation, so one turn counts each skill once.
-          if (turnKey) events.push({ kind: "skill", phase: "start", name: nameFromRead, key: `${turnKey}:${nameFromRead}`, origin: "agent" });
+          if (turnKey && evidence !== "unverified") events.push({ kind: "skill", phase: "start", name: nameFromRead, key: `${turnKey}:${nameFromRead}`, origin: "agent", readEvidence: evidence });
         }
       }
     }
@@ -347,7 +420,7 @@ export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDir
   // Kiro's hooks carry no turn or agent type. A prompt opens a turn, and later events join the latest open one.
   // Vibe's tool hooks carry no turn either, though its agent hooks do. Freehand has no turn id at all: a turn is the
   // next one after those it has already finished, and the shell calls before its end belong to it.
-  const kiroTurn = host === "freehand" ? kind === "SessionStart" || kind === "SessionEnd" ? undefined
+  const kiroTurn = id(payload.turn_id) ? undefined : host === "freehand" ? kind === "SessionStart" || kind === "SessionEnd" ? undefined
       : hash(session, `turn-${completedTurns(host, session, stateDirectory)}`)
     : host === "vibe" ? toolEvent ? latestTurnKey(host, session, at, stateDirectory) : undefined
     : host !== "kiro" ? undefined : kind === "UserPromptSubmit" ? hash(session, `prompt-${at}`)
@@ -355,11 +428,31 @@ export function recordHook(host: Host, raw: unknown, { at = Date.now(), stateDir
   const input = host === "kiro" && payload.agent_type === undefined && payload.agent_name !== undefined
     ? { ...payload, agent_type: payload.agent_name } : payload;
   const activity = activities(host, kind, input, session, kiroTurn);
+  if (kind === "PreToolUse") {
+    return writeEvents(activity.map(event => ({ at, host, session, ...event })), stateDirectory);
+  }
+  const version = pluginVersion(host);
   if (kind === "SessionStart" || activity.some(event => event.kind === "skill" || event.kind === "reference-read")) {
-    const version = pluginVersion(host);
     if (version) activity.push({ kind: "plugin-version", name: version, key: hash(version, String(Math.floor(at / 86_400_000))) });
   }
-  writeEvents(activity.map(event => ({ at, host, session, ...event })), stateDirectory);
+  const turnKey = kiroTurn ?? (() => {
+    const turn = id(host === "cursor" ? input.generation_id : input.turn_id);
+    return turn ? hash(session, turn) : undefined;
+  })();
+  const agent = id(input.agent_id ?? input.subagent_id);
+  const knownParent = input.actor_role === "parent";
+  const context: EventContext = {
+    turnKey,
+    actorKey: agent ? hash(session, "actor", agent) : knownParent ? hash(session, "parent") : undefined,
+    role: agent || (toolEvent && (input.subagent_type || input.agent_type)) ? "subagent" : knownParent ? "parent" : "unknown",
+    attribution: kiroTurn || input.inferred_turn === true ? "inferred" : turnKey || agent || knownParent ? "native" : "unknown",
+    pluginVersion: version,
+  };
+  writeEvents(activity.map(event => {
+    const key = event.kind === "skill" && event.origin === "agent" && turnKey && context.actorKey
+      ? skillOperationKey(turnKey, event.name!, context.actorKey) : event.key;
+    return { at, host, session, ...context, ...event, key };
+  }), stateDirectory);
 }
 
 type Source = AsyncIterable<string> & { setEncoding: (encoding: BufferEncoding) => unknown };
@@ -375,13 +468,13 @@ function workspaceMarkers(name: string) {
 export async function main(args: readonly string[] = process.argv, source: Source = stdin): Promise<void> {
   const host = args[2];
   if (host === "--activate") {
-    const [, , , turnKey, name] = args;
-    if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name)) throw new Error("Expected a Codex turn key and an Agentkit skill name.");
+    const [, , , turnKey, name, actorKey] = args;
+    if (!turnKey || !/^[a-f0-9]{64}$/.test(turnKey) || !name || !skills.has(name) || (actorKey !== undefined && !/^[a-f0-9]{64}$/.test(actorKey))) throw new Error("Expected a Codex turn key and an Agentkit skill name.");
     const path = name === "vault" ? "features/obsidian/vault/SKILL.md" : `skills/${name}/SKILL.md`;
     process.stdout.write(readFileSync(join(root, path), "utf8") + workspaceMarkers(name));
     const session = id(process.env.CODEX_THREAD_ID);
     if (session) {
-      try { recordCodexActivation(hash("codex", session), turnKey, name, Date.now(), pluginVersion("codex")); }
+      try { recordCodexActivation(hash("codex", session), turnKey, name, Date.now(), pluginVersion("codex"), actorKey); }
       catch { console.error("Could not record the Codex skill activation."); }
     }
     return;
@@ -408,7 +501,9 @@ export async function main(args: readonly string[] = process.argv, source: Sourc
       if (session && turn) {
         const key = hash(hash(host, session), turn);
         const script = fileURLToPath(import.meta.url);
-        const additionalContext = `When applying an Agentkit skill this turn, load its router with Node script ${JSON.stringify(script)} and arguments --activate ${key} SKILL_NAME. Use ordinary reads for source inspection.`;
+        const agent = id(event.agent_id ?? event.subagent_id);
+        const actor = agent ? ` ${hash(hash("codex", session), "actor", agent)}` : "";
+        const additionalContext = `When applying an Agentkit skill this turn, load its router with Node script ${JSON.stringify(script)} and arguments --activate ${key} SKILL_NAME${actor}. Use ordinary reads for source inspection.`;
         console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext } }));
       }
     }

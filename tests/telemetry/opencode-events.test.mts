@@ -83,7 +83,7 @@ test("the OpenCode plugin records sessions, turns, tools, skills and subagents f
     "subagent:start:other::", "subagent:end:other:failure:",
   ]) assert.ok(seen.includes(expected), `${expected} in ${seen.join(", ")}`);
   assert.equal(events.filter((event) => event.kind === "turn" && event.phase === "start").length, 1);
-  assert.equal(seen.filter((line) => line.startsWith("skill:start:")).length, 3); // design activation, frontend skill tool, engineering read
+  assert.equal(seen.filter((line) => line.startsWith("skill:start:")).length, 4); // The child has its own engineering activation.
   assert.equal(seen.some((line) => line.includes("my-own-skill")), false);
   const text = JSON.stringify(events);
   for (const leaked of ["SECRET", "ses_1", "call-1"]) assert.equal(text.includes(leaked), false);
@@ -95,4 +95,21 @@ test("the OpenCode plugin keeps working when the event stream or recorder fails"
   await run([], { event: { subscribe: async function* () { throw new Error("stream dropped"); } } });
   await run([null as never, { type: "session.tool.success", data: null } as never, { type: "session.created", data: { sessionID: 3 } } as never]);
   await run([], { event: undefined });
+});
+
+test("a session first observed after creation has unknown ancestry", async (t) => {
+  const { store } = sandbox(t);
+  await run([
+    at("session.execution.started", 1001, { sessionID: "existing" }),
+    at("session.skill.activated", 1002, { sessionID: "existing", name: "agentkit:design" }),
+  ]);
+  const skill = readEvents({}, store).find(e => e.kind === "skill");
+  assert.equal(skill?.role, "unknown");
+  assert.equal(skill?.actorKey, undefined);
+});
+
+test("OpenCode fallback timestamps cannot earn native turn credit", async t => {
+  const { store } = sandbox(t);
+  await run([at("session.execution.started", 1001, { sessionID: "existing" }, { id: undefined })]);
+  assert.equal(readEvents({}, store).find(e => e.kind === "turn")?.attribution, "inferred");
 });

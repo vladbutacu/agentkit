@@ -1,3 +1,4 @@
+import { coverageFixture } from "./coverage-fixture.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -7,6 +8,7 @@ import {
 
 const hostCounts = { codex: 1, claude: 0, cursor: 0, kiro: 0, crew: 0, pi: 0, opencode: 0, kilo: 0, vibe: 0, freehand: 0 };
 const valid = (): Record<string, any> => ({
+  coverage: coverageFixture(1, 2),
   assessments: { reviewed: 1, expected: { design: 1 }, unnecessary: 0, unobservable: 0, uncertain: 0 },
   availableClients: ["claude"], sessionHosts: hostCounts,
   routing: [{ skill: "design", invocations: 2, followed: 1 }], references: [{ id: "a/b", count: 1 }], versions: [{ id: "0.26.0", count: 1 }],
@@ -116,5 +118,28 @@ test("a review names a known skill when the skill was expected and none otherwis
   for (const value of [{ reason: "skill-expected", skill: null }, { reason: "skill-expected", skill: "bogus" }, { reason: "skill-expected", skill: 5 },
     { reason: "unnecessary", skill: "design" }, { reason: "unnecessary" }, { reason: "bogus", skill: null }, null, "x", []]) {
     assert.equal(isSessionReview(value), false, JSON.stringify(value));
+  }
+});
+
+test("coverage validates cohort rows, denominators and observed chart values", () => {
+  const overview = valid();
+  const base = coverageFixture(1, 2);
+  overview.coverage.versions = [{ id: "1.6.0", ...base }];
+  overview.series[0].coverage = { session: base.session, turn: base.turn };
+  assert.ok(isOverviewResponse(overview));
+  for (const coverage of [null, { ...base, skills: [null] }, { ...base, roles: [{ id: 2, ...base }] },
+    { ...base, turn: { matched: 3, total: 2 } }, { ...base, reads: null }, { ...base, excluded: { ...base.excluded, unknown: -1 } }]) {
+    assert.equal(isOverviewResponse({ ...overview, coverage }), false);
+  }
+  assert.equal(isOverviewResponse({ ...overview, series: [{ ...overview.series[0], coverage: { session: base.session, turn: null } }] }), false);
+});
+
+test("timeline validates attribution and evidence independently", () => {
+  const event = { at: 1, kind: "reference-read", turnKey: "t", actorKey: "a", attribution: "native",
+    role: "parent", readEvidence: "mention", pluginVersion: "1.6.0" };
+  const page = { events: [event], page: 0, pageSize: 10, hasOlder: false, hasNewer: false };
+  assert.ok(isSessionResponse(page));
+  for (const field of ["turnKey", "actorKey", "attribution", "role", "readEvidence", "pluginVersion"]) {
+    assert.equal(isSessionResponse({ ...page, events: [{ ...event, [field]: 2 }] }), false, field);
   }
 });

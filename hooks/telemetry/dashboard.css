@@ -162,3 +162,21 @@
 
 /* The bucket still filling: a dashed tail, so a low "so far" value does not read as a fall. */
 .ln-s.partial{stroke-dasharray:3 4;opacity:.7}
+
+.coverage-panel{margin-bottom:var(--s4)}
+.coverage-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s2) var(--s4);margin:var(--s3) 0}
+.coverage-list dt{font-size:13px;color:var(--muted)}
+.coverage-list dd{margin:0;font:14px/1.5 var(--font-ui);color:var(--ink)}
+.coverage-breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--s2);max-height:12rem;overflow:auto;overflow-wrap:anywhere}
+.coverage-breakdown p{margin:0}
+.routing-value{flex-direction:column;align-items:flex-end;gap:0}
+.routing-value .n{white-space:normal;overflow-wrap:anywhere}
+
+#turn-review .turn-version{display:flex;flex-wrap:wrap;gap:var(--s2);border:1px solid var(--rule);border-radius:var(--r-ctl);padding:var(--s2)}
+#turn-review .turn-version label{display:grid;gap:var(--s1);max-width:7rem}
+#turn-review .turn-check{display:flex;align-items:center;gap:var(--s2)}
+#turn-review :is(#turn-groups,#turn-optionals,#turn-checks,#turn-read-judgments){display:grid;gap:var(--s2)}
+#turn-review :is(#turn-groups,#turn-checks) fieldset{min-width:0;border:1px solid var(--rule);border-radius:var(--r-ctl);padding:var(--s3)}
+#turn-review .field{gap:var(--s1)}
+#turn-review :is(select,input){max-width:100%}
+#turn-review #turn-summaries{display:grid;gap:var(--s3);overflow-wrap:anywhere}

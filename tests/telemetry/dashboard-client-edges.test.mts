@@ -1,3 +1,4 @@
+import { coverageFixture } from "./coverage-fixture.mts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 const { startDashboardClient } = await import(new URL("../../dist/hooks/telemetry/dashboard-client.js", import.meta.url).href) as typeof import("../../hooks/telemetry/dashboard-client.js");
@@ -14,6 +15,7 @@ function session(extra: Record<string, unknown> = {}) {
 
 function overview(extra: Record<string, unknown> = {}) {
   return {
+    coverage: coverageFixture(),
     assessments: { reviewed: 3, expected: { design: 1, frontend: 2 }, unnecessary: 1, unobservable: 0, uncertain: 0 },
     availableClients: ["claude", "codex"],
     sessionHosts: { ...noHosts, claude: 1 }, routing: [], references: [{ id: "design/a", count: 1 }, { id: "audit/b", count: 2 }], versions: [], subagentReads: [],
@@ -132,9 +134,9 @@ test("sessions open, show every kind of event, and report failures plainly", asy
     events: [
       { at: 1, kind: "session", phase: "end" },
       { at: 2, kind: "tool" },
-      { at: 3, kind: "tool", name: "weird" },
+      { at: 3, kind: "tool", name: "weird", role: "parent" },
       { at: 4, kind: "subagent", phase: "end", name: "helper" },
-      { at: 5, kind: "skill", name: "design", origin: "agent", outcome: "success" },
+      { at: 5, kind: "skill", name: "design", origin: "agent", outcome: "success", role: "subagent", pluginVersion: "1.6.0", readEvidence: "mention" },
       { at: 6, kind: "command", name: "other" },
       { at: 7, kind: "session", name: "last-user-activity" },
     ], page: 0, pageSize: 100, hasOlder: false, hasNewer: false,
@@ -144,7 +146,7 @@ test("sessions open, show every kind of event, and report failures plainly", asy
   const labels = node("event-list").children.map((event) => event.children[0]!.children[0]!.textContent);
   assert.deepEqual(labels, ["Session ended", "Other tool", "Other tool", "Subagent stop · helper", "Skill use · design", "Command", "Last user activity"]);
   const details = node("event-list").children[4]!.children[0]!.children[1]!.textContent;
-  assert.equal(details, "Agent-selected · Completed");
+  assert.equal(details, "Shell path mention · Subagent · Plugin 1.6.0 · Agent-selected · Completed");
 
   sessionReply = () => { throw "boom"; };
   await node("event-next").fire("click");

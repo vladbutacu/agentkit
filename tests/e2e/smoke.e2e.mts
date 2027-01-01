@@ -11,6 +11,7 @@ const pages = [
   { name: "analytics skills", query: "view=analytics&tab=skills", heading: "Analytics" },
   { name: "analytics references", query: "view=analytics&tab=references", heading: "Analytics" },
   { name: "analytics sessions", query: "view=analytics&tab=sessions", heading: "Analytics" },
+  { name: "analytics task review", query: "view=analytics&tab=review", heading: "Analytics" },
 ] as const;
 const sizes = [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }] as const;
 const themes = ["light", "dark"] as const;
@@ -23,7 +24,8 @@ async function open(page: Page, origin: string, launch: string, query: string, t
   await expect(page.locator("#control-auth-status")).toHaveText("");
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   if (query.includes("view=overview")) await expect(page.locator("#control-inventory-rows .tr").first()).toBeVisible();
-  if (query.includes("view=analytics")) await expect(page.locator("#updated")).not.toHaveText("loading");
+  if (query.includes("tab=review")) await expect(page.locator("#turn-sample")).toBeVisible();
+  else if (query.includes("view=analytics")) await expect(page.locator("#updated")).not.toHaveText("loading");
   if (query.includes("view=setup")) await expect(page.locator("#control-setup")).not.toBeEmpty();
   if (query.includes("view=settings")) await expect(page.locator("#control-service-state")).not.toHaveText("Checking…");
 }

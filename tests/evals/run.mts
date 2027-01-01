@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { cases, repositoryRoot, caseManifests, git, prepare, snapshot } from './fixtures.mts';
 import { score } from './scorer.mts';
 import { normalizeTrial, traceEffort, validateTrial } from './results.mts';
-import { codexReadMarkers, findCodexRead, hasUnresolvedCodexAccess } from './hosts/codex.mts';
+import { codexReadMarkers, codexRouterPresence, codexSelectionEvidence, codexSelectionValues, findCodexRead } from './hosts/codex.mts';
 import { readRouting } from './hosts/codex-routing.mts';
 import { reasoningEffort, selectCases, suiteFingerprint } from './settings.mts';
 import { type HandoffTurn, handoffEvidence, handoffVerification, runCodexHandoff, stageHandoffRoles } from './hosts/codex-handoff.mts';
@@ -210,7 +210,7 @@ try {
       id: row.response?.sessionId,
       cwd: join(temp, label),
       prompts: observation?.turns?.map(({ prompt }) => prompt) ?? [item.prompt],
-    });
+    }, Array.isArray(raw.items) ? { items: raw.items, freshHome: true, freshWorkspace: !item.id.startsWith('handoff-') } : undefined);
     const routerEvidenceFor = (name: string): TraceItem | undefined => routing?.injected.includes(name)
       ? { type: 'native_skill_injection', router: name }
       : matchingRead(`.agents/skills/${name}/SKILL.md`, sourceSkillFile(name, 'SKILL.md'));
@@ -223,18 +223,25 @@ try {
       return event ? [{ router, event }] : [];
     });
     const routerRead = routerReads.find(({ router }) => router === (item.expectedRouter ?? 'design'))?.event;
-    const absentRead = (path: string) => routing?.complete && Array.isArray(raw.items) &&
-      !hasUnresolvedCodexAccess(raw.items, path) ? false : null;
+    // A completed turn does not establish that all access paths or prior context were observed.
+    const routerPresenceFor = (name: string) => codexRouterPresence(raw.items ?? [], name,
+      readFileSync(join(source, sourceSkillFile(name, 'SKILL.md')), 'utf8'),
+      routing?.injected.includes(name) ?? false, routing?.accessProof);
     const forbiddenRouters = Object.fromEntries((item.forbiddenRouters ?? []).map((name) =>
-      [name, routerEvidenceFor(name) ? true : absentRead(`.agents/skills/${name}/SKILL.md`)]));
+      [name, routerPresenceFor(name)]));
     const expectedReferenceIds = item.expectedReferences ?? (item.expectedReference ? [`${router}/${item.expectedReference}`] : []);
-    const referenceReads = expectedReferenceIds.flatMap((id) => {
+    const referenceIds = [...new Set([...expectedReferenceIds, ...(item.referenceGroups ?? []).flatMap(group => group.anyOf),
+      ...(item.optionalReferences ?? [])])];
+    const referenceEvidence = codexSelectionEvidence(raw.items ?? [], referenceIds.map(id => {
+      const [skill, ...segments] = id.split('/');
+      const file = `references/${segments.join('/')}.md`;
+      const content = readFileSync(join(source, sourceSkillFile(skill!, file)), 'utf8');
+      return { id, path: `.agents/skills/${skill}/${file}`, content };
+    }), routing?.accessProof);
+    const referenceReads = referenceIds.flatMap((id) => {
       if (!catalog.coverage.some((coverage) => coverage.id === id && coverage.kind === 'reference')) return [];
-        const [router, ...segments] = id.split('/');
-        const reference = segments.join('/');
-        const relativeFile = `references/${reference}.md`;
-        const event = matchingRead(`.agents/skills/${router}/${relativeFile}`, sourceSkillFile(router!, relativeFile));
-        return event ? [{ id, event }] : [];
+      const evidence = referenceEvidence[id];
+      return evidence?.status === 'found' ? [{ id, event: evidence.event }] : [];
     });
     const resourceReads = (item.expectedResources ?? []).flatMap((resource) => {
       if (!catalog.coverage.some((coverage) => coverage.id === resource.id && coverage.kind === 'resource')) return [];
@@ -243,12 +250,15 @@ try {
       const event = matchingRead(`.agents/skills/${path}`, sourceSkillFile(skill!, `references/${segments.join('/')}.md`));
       return event ? [{ id: resource.id, event }] : [];
     });
-    const forbiddenReferences = Object.fromEntries((item.forbiddenReferences ?? []).map(({ id }) => {
+    const forbiddenSpecs = (item.forbiddenReferences ?? []).filter(({ id }) => !id.endsWith('/router')).map(({ id }) => {
       const [skill, ...segments] = id.split('/');
       const file = `references/${segments.join('/')}.md`;
-      const event = matchingRead(`.agents/skills/${skill}/${file}`, sourceSkillFile(skill!, file));
-      return [id, event ? true : absentRead(`.agents/skills/${skill}/${file}`)];
-    }));
+      return { id, path: `.agents/skills/${skill}/${file}`, content: readFileSync(join(source, sourceSkillFile(skill!, file)), 'utf8') };
+    });
+    const forbiddenEvidence = codexSelectionValues(codexSelectionEvidence(raw.items ?? [], forbiddenSpecs, routing?.accessProof));
+    const forbiddenReferences = Object.fromEntries((item.forbiddenReferences ?? []).map(({ id }) =>
+      [id, id.endsWith('/router') ? routerPresenceFor(id.split('/')[0]!) :
+        forbiddenEvidence[id] === false ? false : forbiddenEvidence[id] ? true : null]));
     const selection = {
       router: routerRead ? router : null,
       routers: Object.fromEntries(routerReads.map(({ router }) => [router, router])),
@@ -257,7 +267,7 @@ try {
       routerEvidence: routerRead,
       routerEvidenceById: Object.fromEntries(routerReads.map(({ router, event }) => [router, event])),
       referenceEvidence: referenceReads.length ? referenceReads : null,
-      referenceEvidenceById: Object.fromEntries(referenceReads.map(({ id, event }) => [id, event])),
+      referenceEvidenceById: codexSelectionValues(referenceEvidence),
       forbiddenRouters,
       forbiddenReferences,
       resources: Object.fromEntries(resourceReads.map(({ id }) => [id, true])),
@@ -269,7 +279,8 @@ try {
       expectedResourceChecks: item.expectedResources,
       commandEvents: raw.items ?? [],
       expectedReference: item.expectedReference, expectedRouter: item.expectedRouter,
-      expectedRouters: item.expectedRouters, expectedReferences: item.expectedReferences, selection,
+      expectedRouters: item.expectedRouters, expectedReferences: item.expectedReferences,
+      referenceGroups: item.referenceGroups, selection,
     }) : { checks: [], reason: undefined };
     const failureText = String(snapshotErrors.get(label) || row.response?.error || row.error || '');
     const failedWithoutGrade = Boolean(row.error && !row.gradingResult) || Boolean(row.response?.error);
@@ -292,7 +303,7 @@ try {
       trialId, caseId, error,
       checks: scoreResult.checks.map((check) => ({
         ...check,
-        coverageId: Object.entries(item.coverageChecks).find(([, ids]) => ids.includes(check.id))?.[0],
+        coverageId: check.coverageId ?? Object.entries(item.coverageChecks).find(([, ids]) => ids.includes(check.id))?.[0],
         evidence: [artifact],
       })),
       evidence: [artifact],

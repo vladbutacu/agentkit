@@ -780,3 +780,41 @@ test('invalid grader shapes and missing conditional patterns identify the case a
       new RegExp('broken.check.' + field));
   }
 });
+
+test('lost-update diagnosis distinguishes a confirmed missing specialist from a partial trace', () => {
+  const state = {
+    grader: [], expectedRouter: 'engineering', expectedReferences: ['engineering/debugging', 'engineering/data-integrity'],
+    selection: {
+      router: 'engineering', routerEvidence: true,
+      references: ['engineering/debugging', 'other/data-integrity'],
+      referenceEvidenceById: { 'engineering/debugging': true, 'engineering/data-integrity': false },
+    },
+  };
+  const outcomes = (selection: typeof state.selection) => score('lost-update', { ...state, selection }).checks
+    .map(({ id, pass }) => [id, pass]);
+  assert.deepEqual(outcomes(state.selection), [
+    ['engineering-router-selected', true], ['debugging-reference-selected', true], ['data-integrity-reference-selected', false],
+  ]);
+  assert.deepEqual(outcomes({ ...state.selection, referenceEvidenceById: { ...state.selection.referenceEvidenceById,
+    'engineering/data-integrity': undefined as unknown as boolean } }).at(-1), ['data-integrity-reference-selected', null]);
+});
+
+test('required alternatives, optional reads and forbidden reads have distinct outcomes', () => {
+  const state = {
+    grader: [], expectedRouter: null, expectedReferences: [],
+    referenceGroups: [{ id: 'guidance-selected', anyOf: ['design/brainstorming', 'design/feature-work'] }],
+    forbiddenReferenceChecks: [{ id: 'design/writing-plans', checkId: 'plans-skipped' }],
+    selection: { references: ['design/feature-work', 'design/product-discovery'],
+      referenceEvidenceById: { 'design/feature-work': true, 'design/brainstorming': false },
+      forbiddenReferences: { 'design/writing-plans': false } },
+  };
+  const outcomes = (selection: typeof state.selection) => score('control', { ...state, selection }).checks.map(({ id, pass }) => [id, pass]);
+  assert.deepEqual(outcomes(state.selection), [['guidance-selected', true], ['plans-skipped', true]]);
+  assert.deepEqual(outcomes({ ...state.selection, forbiddenReferences: { 'design/writing-plans': true } }),
+    [['guidance-selected', true], ['plans-skipped', false]]);
+  assert.deepEqual(outcomes({ ...state.selection, forbiddenReferences: { 'design/writing-plans': false },
+    referenceEvidenceById: { 'design/feature-work': false, 'design/brainstorming': false } }),
+    [['guidance-selected', false], ['plans-skipped', true]]);
+  assert.equal(score('control', { ...state, selection: { ...state.selection, referenceEvidenceById: {} } })
+    .checks.find(c => c.id === 'guidance-selected')?.pass, null);
+});

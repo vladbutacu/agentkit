@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { TraceItem } from '../contracts.mts';
 import { stageBundle } from './stage.mts';
+import { literalCat, unwrapCodexCommand } from './codex-routing.mts';
 import { Codex, type ModelReasoningEffort } from '@openai/codex-sdk';
 
 export const codexHost = Object.freeze({
@@ -74,6 +75,41 @@ export function findCodexRead(events: TraceItem[], path: string, markers: string
     const excerpt = ('\n' + output).slice(offset + label.length).split(/\n(?:\.agents\/skills\/|knowledge\/)/, 1)[0];
     return expected.some((marker) => excerpt?.includes(marker));
   });
+}
+
+interface AccessProof {
+  completeActionTrace: boolean;
+  priorContextAccountedFor: boolean;
+}
+
+// Full content is deliberately required. A matching line can come from an unrelated section.
+export function codexReferenceEvidence(events: TraceItem[], path: string, content: string, proof?: AccessProof) {
+  const event = findCodexRead(events, path, [content.trim()]);
+  if (content.trim() && event) return { status: 'found' as const, event };
+  // Only literal reads of other files are safe to exclude from a controlled trace.
+  const unresolved = events.some(item => {
+    if (item.type !== 'command_execution') return !['agent_message', 'reasoning'].includes(item.type);
+    const command = unwrapCodexCommand(item.command ?? '');
+    const file = command.trim().split(/\s+/)[1];
+    return !literalCat(command) || file?.toLowerCase() === path.toLowerCase() || item.exit_code !== 0;
+  });
+  return { status: proof?.completeActionTrace && proof.priorContextAccountedFor && !unresolved
+    ? 'missing' as const : 'unknown' as const };
+}
+
+export function codexRouterPresence(events: TraceItem[], name: string, content: string, injected: boolean, proof?: AccessProof) {
+  const path = `.agents/skills/${name}/SKILL.md`;
+  if (injected || findCodexRead(events, path, codexReadMarkers(content))) return true;
+  return codexReferenceEvidence(events, path, content, proof).status === 'missing' ? false : null;
+}
+
+export function codexSelectionEvidence(events: TraceItem[], references: { id: string; path: string; content: string }[], proof?: AccessProof) {
+  return Object.fromEntries(references.map(({ id, path, content }) => [id, codexReferenceEvidence(events, path, content, proof)]));
+}
+
+export function codexSelectionValues(evidence: ReturnType<typeof codexSelectionEvidence>) {
+  return Object.fromEntries(Object.entries(evidence).map(([id, result]) =>
+    [id, result.status === 'found' ? result.event : result.status === 'missing' ? false : null]));
 }
 
 export function codexRoutingEvidence(events: TraceItem[], skillPath: string, heading: string | string[]) {

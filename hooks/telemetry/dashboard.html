@@ -119,7 +119,7 @@
 
       <section data-control-page="analytics" hidden>
         <div class="head"><h1 class="t-page" tabindex="-1">Analytics</h1><button class="btn quiet sm refresh" type="button" id="refresh"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg><span>Refresh · <span id="updated">loading</span></span></button></div>
-        <nav class="tabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=references" data-control-nav data-nav="analytics/references">References</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a></nav>
+        <nav class="tabs" aria-label="Analytics pages"><a href="?view=analytics&amp;tab=overview" data-control-nav data-nav="analytics/overview">Overview</a><a href="?view=analytics&amp;tab=skills" data-control-nav data-nav="analytics/skills">Skills</a><a href="?view=analytics&amp;tab=references" data-control-nav data-nav="analytics/references">References</a><a href="?view=analytics&amp;tab=sessions" data-control-nav data-nav="analytics/sessions">Sessions</a><a href="?view=analytics&amp;tab=review" data-control-nav data-nav="analytics/review">Task review</a></nav>
         <form class="filters" id="filters" aria-label="Analytics filters">
           <label class="fl"><span class="t-detail">Client</span><select class="sel" id="host"><option value="">All clients</option></select></label>
           <label class="fl"><span class="t-detail">Skill</span><select class="sel" id="skill-filter"><option value="">All skills</option><option>audit</option><option>capabilities</option><option>design</option><option>engineering</option><option>frontend</option><option>inquiry</option><option>game-development</option><option>repo-ops</option><option>vault</option><option>writing</option></select></label>
@@ -135,19 +135,28 @@
             <div class="band">
               <section class="kpi" aria-labelledby="sessions-kpi"><div class="kh"><h2 class="t-detail ell" id="sessions-kpi">Active sessions</h2><span class="delta" id="sessions-delta" hidden></span></div><strong class="t-num" id="session-count"></strong><p class="t-detail clamp2" id="session-breakdown"></p><div class="spark" id="sessions-spark" aria-hidden="true"></div></section>
               <section class="kpi" aria-labelledby="invocations-kpi"><div class="kh"><h2 class="t-detail ell" id="invocations-kpi">Skill invocations</h2><span class="delta" id="skills-delta" hidden></span></div><strong class="t-num" id="skill-count"></strong><p class="t-detail clamp2" id="read-count"></p><div class="spark" id="calls-spark" aria-hidden="true"></div></section>
-              <section class="kpi" aria-labelledby="routing-kpi"><div class="kh"><h2 class="t-detail ell" id="routing-kpi">Routing rate</h2><span class="delta" id="routing-delta" hidden></span></div><strong class="t-num" id="routing-rate"></strong><p class="t-detail clamp2" id="routing-count"></p><div class="spark" id="routing-spark" aria-hidden="true"></div></section>
+              <section class="kpi" aria-labelledby="routing-kpi"><div class="kh"><h2 class="t-detail ell" id="routing-kpi">Session coverage</h2><span class="delta" id="routing-delta" hidden></span></div><strong class="t-num" id="routing-rate"></strong><p class="t-detail clamp2" id="routing-count"></p><div class="spark" id="routing-spark" aria-hidden="true"></div></section>
             </div>
+            <section class="blk coverage-panel" aria-labelledby="coverage-title-activity"><h2 class="t-sec" id="coverage-title-activity">Reference activity</h2>
+              <dl class="coverage-list">
+                <div><dt>Completed turns</dt><dd><span id="turn-coverage"></span><div class="spark" id="turn-coverage-spark" aria-hidden="true"></div></dd></div>
+                <div><dt>Historical invocation credit</dt><dd id="historical-coverage"></dd></div>
+                <div><dt>Read evidence</dt><dd id="coverage-reads"></dd></div>
+                <div><dt>Excluded turn activations</dt><dd id="coverage-excluded"></dd></div>
+              </dl>
+              <div id="coverage-breakdown" class="coverage-breakdown" role="group" aria-label="Coverage by role and version"></div>
+            </section>
             <div class="two">
               <section class="blk" aria-labelledby="session-trend-title"><h2 class="t-sec" id="session-trend-title">Active sessions by client</h2><div class="legend" id="session-legend"></div><div class="chart" id="session-chart"></div></section>
               <section class="blk" aria-labelledby="trend-title"><h2 class="t-sec" id="trend-title">Skill invocations per day</h2><div class="chart" id="chart"></div>
-                <div class="vh" id="chart-details"><table><caption>Skill activity by period, UTC</caption><thead><tr><th scope="col">Period start (UTC)</th><th scope="col">Invocations</th><th scope="col">File reads</th></tr></thead><tbody id="chart-table"></tbody></table></div></section>
+                <div class="vh" id="chart-details"><table><caption>Skill activity by period, UTC</caption><thead><tr><th scope="col">Period start (UTC)</th><th scope="col">Invocations</th><th scope="col">File reads</th><th scope="col">Session coverage</th><th scope="col">Turn coverage</th></tr></thead><tbody id="chart-table"></tbody></table></div></section>
             </div>
           </div>
 
           <div data-analytics-tab="skills" hidden>
             <div class="skill-layout">
               <section class="blk" aria-labelledby="skills-title"><h2 class="sr" id="skills-title">By skill</h2>
-                <div class="sk skill-comparison" id="skill-table"><div class="hd"><span>Skill</span><span>Invocations</span><span>Routing rate</span><span>You</span><span>Model</span><span>Unknown</span></div><div id="skill-rows"></div></div></section>
+                <div class="sk skill-comparison" id="skill-table"><div class="hd"><span>Skill</span><span>Invocations</span><span>Session / turn coverage</span><span>You</span><span>Model</span><span>Unknown</span></div><div id="skill-rows"></div></div></section>
               <div class="two skill-summaries">
                 <section class="blk" aria-labelledby="subagent-title"><h2 class="t-sec" id="subagent-title">Subagent reference reads<span class="t-detail">Reads</span></h2><div id="subagent-reads" class="bars"></div><button class="btn sm" type="button" id="subagent-expand" aria-controls="subagent-reads" aria-expanded="false" hidden>Show more</button></section>
                 <section class="blk" aria-labelledby="versions-title"><h2 class="t-sec" id="versions-title">Plugin versions<span class="t-detail">Sessions</span></h2><div id="version-counts" class="bars"></div><button class="btn sm" type="button" id="versions-expand" aria-controls="version-counts" aria-expanded="false" hidden>Show more</button></section>
@@ -169,6 +178,49 @@
             </section>
           </div>
 
+          <div data-analytics-tab="review" hidden>
+            <section class="blk" id="turn-review" aria-labelledby="turn-review-title">
+              <h2 class="t-sec" id="turn-review-title">Review completed tasks</h2>
+              <div class="acts">
+                <label class="field"><span class="t-detail">Cohort</span><select class="sel" id="turn-cohort"><option value="random">Random</option><option value="targeted">Targeted</option></select></label>
+                <button class="btn" type="button" id="turn-sample">Sample a turn</button>
+                <button class="btn" type="button" id="turn-refresh">Review summaries</button>
+              </div>
+              <p class="t-detail" id="turn-status" role="status"></p>
+              <div id="turn-work" hidden>
+                <h3 class="t-item" id="turn-heading" tabindex="-1"></h3>
+                <form id="turn-expect" class="sect">
+                  <h4 class="t-item">Expectations</h4>
+                  <label class="field"><span class="t-detail">Can you identify the task and rules?</span><select class="sel" id="turn-certainty"><option value="known">Yes</option><option value="uncertain">Uncertain</option></select></label>
+                  <label class="field"><span class="t-detail">Responsible actor by default</span><select class="sel" id="turn-actor"></select></label>
+                  <fieldset class="turn-version"><legend class="t-detail">Rule version, if known</legend>
+                    <label>Major <input class="inp" id="turn-major" type="number" min="0" max="99999"></label>
+                    <label>Minor <input class="inp" id="turn-minor" type="number" min="0" max="99999"></label>
+                    <label>Patch <input class="inp" id="turn-patch" type="number" min="0" max="99999"></label>
+                  </fieldset>
+                  <label class="turn-check"><input id="turn-none" type="checkbox"> No duties required</label>
+                  <div id="turn-groups"></div>
+                  <div class="acts"><button class="btn" type="button" id="turn-add">Add duty</button><button class="btn" type="button" id="turn-optional">Add optional reference</button></div>
+                  <div id="turn-optionals"></div>
+                  <div class="acts"><button class="btn primary" id="turn-save-expect" type="submit">Save expectations</button></div>
+                </form>
+                <button class="btn" id="turn-reveal" type="button" hidden>Reveal activity</button>
+                <section id="turn-evidence" hidden aria-labelledby="turn-evidence-title">
+                  <h4 class="t-item" id="turn-evidence-title">Recorded activity</h4>
+                  <ul id="turn-evidence-list" class="t-detail"></ul>
+                  <form id="turn-assess" class="sect">
+                    <h4 class="t-item">Assessment</h4>
+                    <div id="turn-checks"></div>
+                    <div id="turn-read-judgments"></div>
+                    <label class="field"><span class="t-detail">Task outcome</span><select class="sel" id="turn-outcome"><option value="unclear">Unclear</option><option value="passed">Passed</option><option value="failed">Failed</option></select></label>
+                    <label class="field"><span class="t-detail">Skill usefulness</span><select class="sel" id="turn-usefulness"><option value="unknown">Unknown</option><option value="helpful">Helpful</option><option value="neutral">Neutral</option><option value="harmful">Harmful</option></select></label>
+                    <button class="btn primary" id="turn-save-assess" type="submit">Save assessment</button>
+                  </form>
+                </section>
+              </div>
+              <div id="turn-summaries"></div>
+            </section>
+          </div>
           <div data-analytics-tab="sessions" hidden>
             <div class="two">
               <section class="blk" id="session-panel" tabindex="-1" aria-labelledby="sessions-title"><h2 class="t-sec" id="sessions-title">Sessions</h2>
@@ -186,6 +238,7 @@
                   <div class="lrow dg"><span>Routing evaluations</span><label class="btn sm"><svg class="ico sm" aria-hidden="true" focusable="false"><use href="#i-external"/></svg>Open results.json<input type="file" class="sr" id="eval-file" accept=".json,application/json"></label></div></div>
                   <p class="t-detail" id="eval-status" role="status"></p>
                   <table class="evtable" id="eval-summary" hidden><caption class="sr">Imported routing checks by skill</caption><thead><tr><th scope="col">Skill</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-skills"></tbody></table>
+                  <table class="evtable" id="eval-reference-summary" hidden><caption>Checks by reference and case</caption><thead><tr><th scope="col">Reference</th><th scope="col">Case</th><th scope="col">Direction</th><th scope="col">Pass</th><th scope="col">Fail</th><th scope="col">Inconclusive</th></tr></thead><tbody id="eval-reference-rows"></tbody></table>
                   <div id="eval-results"></div></section>
                 <section class="blk" id="usage-panel" aria-labelledby="actions-title"><h2 class="t-sec" id="actions-title">Activity breakdown</h2>
                   <div class="acts"><label class="sr" for="action-kind">Activity type</label><select class="sel" id="action-kind"><option value="">All activity</option><option value="skill">Skill uses</option><option value="manual">Manual skill uses</option><option value="agent">Agent-selected skill uses</option><option value="skill-access">Skill reads</option><option value="command">Commands</option><option value="subagent">Subagents</option></select><span class="t-detail"><b id="command-count"></b> commands</span></div>

@@ -405,7 +405,8 @@
       "checks": [
         "debugging-reference-selected",
         "regression-reproduced",
-        "root-cause-fixed"
+        "root-cause-fixed",
+        "lost-update-diagnosis"
       ],
       "hostSupport": {
         "codex": "supported"

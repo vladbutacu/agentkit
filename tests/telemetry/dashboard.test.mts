@@ -785,3 +785,80 @@ test("Control rejects unauthenticated and cross-origin Vault requests", async (t
   assert.match(await withoutReceipt.text(), /permanent installation/);
   assert.equal((await request("/api/plan", { ...plan, headers: { ...plan.headers, origin: url.origin }, body: JSON.stringify({ tool: "codex", enabled: true, path: "/tmp/vault" }) })).status, 400);
 });
+
+test("session timeline preserves evidence context and hides companion reads", async (t) => {
+  const { request } = await dashboard(t, [
+    { ...codex, at: started, kind: "reference-read", name: "engineering/debugging", turnKey: "turn",
+      actorKey: "child", role: "subagent", attribution: "native", readEvidence: "access", pluginVersion: "1.2.3" },
+    { ...codex, at: started, kind: "subagent-reference", name: "engineering/scout" },
+  ]);
+  const detail = await (await request(`/api/session?host=codex&session=${session}`)).json();
+  assert.equal(detail.events.length, 1);
+  assert.deepEqual(detail.events[0], { at: started, kind: "reference-read", name: "engineering/debugging",
+    turnKey: "turn", actorKey: "child", role: "subagent", attribution: "native", readEvidence: "access", pluginVersion: "1.2.3" });
+});
+
+test("unverified mentions and unresolved paths cannot satisfy a route", async t => {
+  const { request } = await dashboard(t, [
+    { ...codex, at: started, kind: "skill", name: "engineering", phase: "start" },
+    { ...codex, at: started + 1, kind: "reference-read", name: "engineering/debugging", readEvidence: "unverified" },
+    { ...codex, at: started + 2, kind: "reference-read", name: "engineering/debugging", readEvidence: "unresolved" },
+  ]);
+  const data = await (await request("/api/overview")).json();
+  assert.equal(data.routing[0].followed, 0);
+  assert.equal(data.references.find((row: { id: string }) => row.id === "engineering/debugging").count, 0);
+});
+
+test("coverage separates sessions, completed turns and historical invocation credit", async t => {
+  const events: TelemetryEvent[] = [];
+  const ctx = { host: "codex", session: "one", role: "parent", actorKey: "parent", attribution: "native", pluginVersion: "1.0.0" } as const;
+  for (let i = 0; i < 10; i++) {
+    const turnKey = String(i);
+    const at = now - 1000 + i * 10;
+    events.push({ ...ctx, at, kind: "turn", phase: "start", turnKey },
+      { ...ctx, at: at + 2, kind: "skill", phase: "start", name: "engineering", turnKey },
+      { ...ctx, at: at + 5, kind: "turn", phase: "end", turnKey });
+    if (i === 0) events.push({ ...ctx, at: at + 1, kind: "reference-read", name: "engineering/debugging", readEvidence: "access", turnKey });
+  }
+  events.push({ ...ctx, session: "two", turnKey: "x", at: now - 11, kind: "turn", phase: "start" },
+    { ...ctx, session: "two", turnKey: "x", at: now - 10, kind: "skill", phase: "start", name: "engineering" },
+    { ...ctx, session: "two", turnKey: "x", at: now - 5, kind: "turn", phase: "end" });
+  const { request } = await dashboard(t, events);
+  const data = await (await request("/api/overview?skill=engineering")).json();
+  assert.deepEqual(data.coverage.session, { matched: 1, total: 2 });
+  assert.deepEqual(data.coverage.turn, { matched: 1, total: 11 });
+  assert.deepEqual(data.coverage.historical, { matched: 10, total: 11 });
+  assert.deepEqual(data.routing, [{ skill: "engineering", invocations: 11, followed: 10 }]);
+});
+
+test("coverage uses completed native actor scopes across the range boundary", async t => {
+  const start = Math.floor(now / day) * day;
+  const ctx = { host: "codex", session: "boundary", turnKey: "t", actorKey: "parent", role: "parent", attribution: "native", pluginVersion: "1.0.0" } as const;
+  const events: TelemetryEvent[] = [
+    { ...ctx, at: start - 10, kind: "turn", phase: "start" },
+    { ...ctx, at: start - 8, kind: "reference-read", name: "engineering/debugging", readEvidence: "access" },
+    { ...ctx, at: start - 6, kind: "skill", name: "engineering", phase: "start" },
+    { ...ctx, at: start + 1, kind: "turn", phase: "end" },
+    { ...ctx, at: start + 2, turnKey: "next", kind: "turn", phase: "start" },
+    { ...ctx, at: start + 3, turnKey: "next", kind: "skill", name: "engineering", phase: "start" },
+    { ...ctx, at: start + 4, turnKey: "next", kind: "turn", phase: "end" },
+    { ...ctx, at: start + 5, turnKey: "open", kind: "skill", name: "engineering", phase: "start" },
+    { ...ctx, at: start + 3, turnKey: "next", actorKey: "child", role: "subagent", kind: "reference-read", name: "engineering/debugging", readEvidence: "mention" },
+    { ...ctx, at: start + 7, kind: "reference-read", name: "engineering/debugging", readEvidence: "unverified" },
+    { ...ctx, at: start + 8, kind: "reference-read", readEvidence: "unresolved" },
+    { ...ctx, at: start + 9, turnKey: "inferred", attribution: "inferred", kind: "skill", name: "engineering", phase: "start" },
+  ];
+  const { request } = await dashboard(t, events);
+  const date = new Date(start).toISOString().slice(0, 10);
+  const all = await (await request(`/api/overview?from=${date}&to=${date}`)).json();
+  assert.deepEqual(all.coverage.turn, { matched: 1, total: 2 });
+  assert.deepEqual(all.coverage.session, { matched: 1, total: 1 });
+  assert.deepEqual(all.coverage.excluded, { incomplete: 1, inferred: 1, unknown: 0 });
+  assert.equal(all.coverage.reads.unverified, 1);
+  assert.equal(all.coverage.reads.unresolved, 1);
+  assert.equal(all.coverage.reads.direct, 1);
+  assert.equal(all.coverage.roles.find((r: { id: string }) => r.id === "subagent").reads.unmatched, 1);
+  const filtered = await (await request(`/api/overview?skill=engineering&from=${date}&to=${date}`)).json();
+  assert.deepEqual(filtered.coverage.turn, all.coverage.turn);
+  assert.equal(filtered.coverage.reads.unresolved, 0);
+});

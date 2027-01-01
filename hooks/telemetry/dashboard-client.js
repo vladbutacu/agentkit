@@ -5,6 +5,7 @@ import { renderInventory } from "./inventory-view.js";
 import { expireSettings } from "./session-token.js";
 import { icon } from "./control-icons.js";
 import { closeSheet, openSheet, sheetPane, useSheetDocument } from "./control-sheet.js";
+import { startTurnReview } from "./turn-review-ui.js";
 import { startVaultControls } from "./dashboard-vault.js";
 import { skillNames, isSessionReview, isOverviewResponse, isSessionResponse, isRetentionSettings } from "./contracts.mjs";
 
@@ -71,6 +72,7 @@ const detail = byId("session-detail");
 useSheetDocument(document);
 const openDetail = () => sheetPane() === "session-detail";
 const inventoryRoot = byId("inventory-tools");
+startTurnReview(document, api);
 const reviewToolAction = startVaultControls({ api, byId, write, button, select, dialog, document, listen, refreshInventory: () => refreshInventory() });
 
 /** @param {{quiet?: boolean}} [options] A quiet refresh runs in the background and does not announce itself. */
@@ -373,7 +375,7 @@ async function previousPeriod(signal) {
 }
 
 async function refresh(requestedPage = page) {
-  if (!active) return;
+  if (!active || document.getElementById("filters")?.hidden) return;
   overviewRequest?.abort();
   overviewRequest = new AbortController();
   const { signal } = overviewRequest;
@@ -464,6 +466,9 @@ function drawEvent(event) {
   const label = element("div");
   label.append(element("div", eventLabel(event), "t-item"));
   const meta = [];
+  if (event.readEvidence) meta.push(({ access: "Confirmed access", mention: "Shell path mention", unverified: "Unverified read", unresolved: "Unresolved read" })[event.readEvidence]);
+  if (event.role && event.role !== "unknown") meta.push(event.role === "parent" ? "Parent" : "Subagent");
+  if (event.pluginVersion) meta.push(`Plugin ${event.pluginVersion}`);
   if (event.origin) meta.push(event.origin === "manual" ? "Manual" : "Agent-selected");
   if (event.outcome === "failure") meta.push("Failed");
   if (event.outcome === "success") meta.push(event.kind === "tool" ? "Succeeded" : "Completed");
@@ -702,6 +707,10 @@ listen(button("save-settings"), "click", () => {
   return saveRetention(days.valueAsNumber);
 });
 
+listen(document, "agentkit:analytics-tab", () => {
+  if (document.getElementById("filters")?.hidden) overviewRequest?.abort();
+  else if (!overview) void refresh();
+});
 void refresh();
 const timer = setInterval(() => {
   if (!document.hidden && !openDetail() && !byId("sessions").contains(document.activeElement)) void refresh();

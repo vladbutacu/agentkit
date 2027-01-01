@@ -173,7 +173,7 @@ test("records skill file access apart from invocations and keeps supported Codex
   report({ hook_event_name: "UserPromptSubmit", prompt: "$engineering" });
   const shell = { tool_name: "Bash", tool_use_id: "shell-1", tool_input: { command: `cat '${skill}'` } };
   report({ hook_event_name: "PreToolUse", ...shell }, 10);
-  report({ hook_event_name: "PostToolUse", ...shell, tool_response: "contents" }, 35);
+  report({ hook_event_name: "PostToolUse", ...shell, tool_response: { exit_code: 0 } }, 35);
   report({ hook_event_name: "PostToolUse", ...shell, tool_use_id: "shell-2", tool_input: { command: `echo '${skill}'` } }, 40);
   report({ hook_event_name: "PostToolUse", tool_name: "mcp__service__describe", tool_use_id: "mcp-1", tool_response: { isError: true, content: [] } }, 45);
   report({ hook_event_name: "PostToolUse", tool_name: "mcp__service__describe", tool_use_id: "mcp-2", tool_response: { content: [] } }, 47);
@@ -183,7 +183,7 @@ test("records skill file access apart from invocations and keeps supported Codex
     [["skill-access", "engineering", undefined], ["skill", "engineering", "agent"]]);
   const tools = events.filter(({ kind, phase }) => kind === "tool" && phase === "end");
   assert.deepEqual(tools.map(({ name, outcome, durationMs }) => [name, outcome, durationMs]), [
-    ["shell", undefined, 25], ["shell", undefined, undefined], ["mcp", "failure", undefined], ["mcp", "success", undefined],
+    ["shell", "success", 25], ["shell", undefined, undefined], ["mcp", "failure", undefined], ["mcp", "success", undefined],
   ]);
   assert.equal(events.at(-1)?.durationMs, 50);
 });
@@ -514,7 +514,7 @@ test("counts every reference read inside a compound shell command, from any Agen
     writeFileSync(join(base, "skills", "writing", "references", "prose.md"), "# Prose\n");
     return base;
   };
-  const older = install("agentkit/0.20.0", "agentkit");
+  const older = install("RUNNER~1/agentkit/0.20.0", "agentkit");
   const stranger = install("other-plugin", "other");
   const reference = (skill: string, name: string) => fileURLToPath(new URL(`../../skills/${skill}/references/${name}.md`, import.meta.url));
   const command = [
@@ -530,9 +530,18 @@ test("counts every reference read inside a compound shell command, from any Agen
   assert.deepEqual(events.filter(event => event.kind === "reference-read").map(event => event.name),
     ["engineering/verification", "engineering/tdd", "writing/prose"]);
   assert.deepEqual(events.filter(event => event.kind === "skill-access").map(event => event.name), ["engineering"]);
+
+  const cacheState = directory(t);
+  const cached = install("cache\\agentkit", "agentkit");
+  recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat", tool_name: "Bash",
+    tool_input: { command: `FILE="${cached}/skills/writing/references/prose.md"; cat "$FILE"` },
+    tool_response: { exit_code: 0 } }, { stateDirectory: cacheState });
+  const [last] = readEvents({ kind: "reference-read" }, cacheState);
+  assert.equal(last?.readEvidence, "mention");
+  assert.equal(last?.name, "writing/prose");
 });
 
-test("expands the home directory in shell read paths", t => {
+test("does not resolve shell paths from the environment", t => {
   const stateDirectory = directory(t);
   const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   const home = mkdtempSync(join(tmpdir(), "agentkit-home-"));
@@ -553,7 +562,7 @@ test("expands the home directory in shell read paths", t => {
   recordHook("codex", { hook_event_name: "PostToolUse", session_id: "chat", turn_id: "turn", tool_name: "Bash", tool_use_id: "home",
     tool_input: { command: "head -45 ~/kit/skills/writing/references/prose.md; cat $HOME/kit/skills/writing/references/prose.md" },
     tool_response: { exit_code: 0 } }, { stateDirectory });
-  assert.deepEqual(readEvents({}, stateDirectory).filter(event => event.kind === "reference-read").map(event => event.name), ["writing/prose"]);
+  assert.deepEqual(readEvents({}, stateDirectory).filter(event => event.kind === "reference-read").map(event => [event.name, event.readEvidence]), [[undefined, "unresolved"]]);
 });
 
 test("expands brace lists in shell reads and counts a direct router read as one load per turn", t => {
