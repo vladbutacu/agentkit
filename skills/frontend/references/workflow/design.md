@@ -82,6 +82,8 @@ Apply the [interface copy check](../qa-gates.md#interface-copy) to the first ren
 
 ### 5. Add purposeful motion
 
+Before implementing animated typography, an interactive background, a pointer effect or another component or effect covered by [React Bits](https://reactbits.dev/), inspect a matching demo. Use the technique only if it fits the project's stack and visual direction. Check accessibility, mobile performance and dependency cost before reusing component code.
+
 Use Transitions.dev (`transitions-dev`) when interaction motion genuinely communicates state or materially improves interaction. Then use Transitions Polish if existing/new motion needs timing/easing/distance/blur/scale consistency. Respect `prefers-reduced-motion`.
 
 ### 6. Verify the design
